@@ -1,14 +1,16 @@
 # Response Anomaly
 
+This document describes preparation, Default Mode (Token-Only Sequence), Compatible Mode (Legacy topk_logprobs), and API references for the msProbe Response Anomaly detection tool. It is intended for developers and testers who detect output collapse anomalies online or offline in inference services such as vLLM.
+
 ## 1. Introduction
 
 Response Anomaly is an online/offline inference output anomaly detection tool provided by msProbe. Under non-intrusive, zero-reference-knowledge conditions, it detects output crash failures in enterprise-grade GenAI inference services in real time. The module supports two detection paths: **Default Mode (Token-Only Sequence)** and **Compatible Mode (Legacy topk_logprobs)**.
 
 **Features**
 
-- **Default Mode (Token-Only Sequence)**: Without collecting `topk_logprobs`, relying on auxiliary judge models, or running offline vocabulary generation scripts, it detects rare-character/garbled text and repetition anomalies using only generated token ID sequences and the model tokenizer.
+- **Default Mode (Token-Only Sequence)**: Without collecting `topk_logprobs`, maintaining external configuration files, or running offline vocabulary generation scripts, it uses built-in rules and scoring weights with generated token ID sequences and the model tokenizer to detect rare-character/UTF-8 garbled text and repetition/circling reasoning out of the box, automatically detects reasoning end boundaries, and automatically skips closed paired `tool_call` spans across mainstream protocols.
 - **Compatible Mode (Legacy topk_logprobs)**: When `topk_logprobs` are explicitly supplied, it runs the sliding-window token-and-logprob detection pipeline to identify rare characters, garbled text, repetition, and `NaN`/`Inf` anomalies.
-- **Flexible integration**: Provides both the convenience function `analyze_output_anomaly` for single/batch calls and the `ILLDetector` class for reusing cached vocabulary tables in long-running services.
+- **Flexible integration**: Provides both the convenience function `analyze_output_anomaly` for single/batch calls and the reusable `ILLDetector` class for long-running services.
 
 For initialization latency, single-request detection latency, and batch throughput reference data in Default Mode (Token-Only Sequence), see [Performance Baseline Report of the Response Anomaly Detection Tool](../baseline/response_anomaly_baseline.md).
 
@@ -20,7 +22,7 @@ Install msProbe by referring to [*msProbe Installation Guide*](../install_guide/
 
 **Default Mode (Token-Only Sequence) Preparation**
 
-Prepare the tokenizer of the target model (a local model directory path, a `tokenizer.json` file path, or an in-memory tokenizer instance loaded in the inference process) for vocabulary parsing; before passing a local model directory or tokenizer file, ensure that it comes from a trusted source. The repetition detection rule configuration [repetition.json](../../../python/msprobe/response_anomaly/configs/repetition.json) (thresholds adjustable as needed) and the rare-character scoring model weights [rare_chars_model.npz](../../../python/msprobe/response_anomaly/tables/rare_chars_model.npz) are built into the package, so no manual vocabulary mapping generation is required.
+Prepare the tokenizer of the target model (a trusted local model directory path, a `tokenizer.json` file path, or an in-memory tokenizer instance loaded in the inference process) for vocabulary parsing; before passing a local model directory or tokenizer file, ensure that it comes from a trusted source. Repetition rules and rare-character scoring weights are built into the package, so no external threshold configuration or manual vocabulary mapping generation is required.
 
 **Compatible Mode (Legacy topk_logprobs) Preparation**
 
@@ -76,10 +78,10 @@ Configure the following files only when using Compatible Mode (Legacy topk_logpr
    python gen_model_config.py --model-path /home/Qwen3-30B-A3B --model-name Qwen3-30B-A3B
    ```
 
-   | Parameter         | Optional/Mandatory | Description                                                         |
-   | ------------ | --------- | ------------------------------------------------------------ |
-   | `--model-path` | Mandatory      | Path to the model.                                               |
-   | `--model-name` | Mandatory      | Model name, which determines the naming of the mapping file and the key in `mtype_config.json`. Enter the actual model name in the following format:<br>&#8226; Naming convention: Use `-_.` as the model name separator, e.g., `Qwen3-30B-A3B`, `glm-4.7-FP8`.<br>&#8226; msProbe converts the model name to lowercase and replaces the symbols `-_.` in the model name with `-`.<br>&#8226; Ensure consistency with the model name passed via the `model_configs` parameter of the [analyze_output_anomaly](#51-analyze_output_anomaly) API. |
+   | Parameter | Optional/Mandatory | Description |
+   | :--- | :--- | :--- |
+   | `--model-path` | Mandatory | Path to the model. |
+   | `--model-name` | Mandatory | Model name, which determines the naming of the mapping file and the key in `mtype_config.json`. Enter the actual model name in the following format:<br>&#8226; Naming convention: Use `-_.` as the model name separator, e.g., `Qwen3-30B-A3B`, `glm-4.7-FP8`.<br>&#8226; msProbe converts the model name to lowercase and replaces the symbols `-_.` in the model name with `-`.<br>&#8226; Ensure consistency with the model name passed via the `model_configs` parameter of the [analyze_output_anomaly](#51-analyze_output_anomaly) API. |
 
    After the script executes successfully, the generated `mtype_config.json` directly replaces the original file content in the `response_anomaly/configs` directory, and the token ID-to-character category mapping file is generated in the `response_anomaly/token2category` directory.
 
@@ -87,12 +89,12 @@ Configure the following files only when using Compatible Mode (Legacy topk_logpr
 
 **Function Description**
 
-Default Mode (Token-Only Sequence) uses only generated token ID sequences and the model tokenizer vocabulary to detect the following output anomalies:
+Default Mode (Token-Only Sequence) uses only generated token ID sequences and the model tokenizer vocabulary with built-in rules and weights to detect the following output anomalies:
 
 - **Rare characters / garbled text (`ill_type = 1`)**: Incremental UTF-8 corruption, rare-script characters scored by a built-in GBDT model, and abrupt cross-script anomalies.
 - **Repetition / circling (`ill_type = 3`)**: Periodic token prefix loops, long single-character runs, rolling n-gram reuse, and MinHash sentence-level circling loops.
 - **Multi-anomaly arbitration**: When both detectors trigger on the same sequence, the anomaly with the smaller `fired_at` prefix position is reported (`ill_type = 1` wins exact ties).
-- **Sensitivity tiers and reasoning segmentation**: Supports `"intercept"` (default) and `"monitor"` sensitivity tiers, and automatically identifies reasoning end markers via `think_end="auto"` to separate reasoning from final answers.
+- **Automatic boundary and tool-call handling**: Automatically detects reasoning end markers from the tokenizer to separate reasoning from final answers, and automatically skips closed paired `tool_call` spans across mainstream protocols (Qwen/GLM/DeepSeek including DSML/Kimi-K2/Kimi-K3/Llama; unclosed tool-call spans remain subject to normal detection) while protecting explicit `<think>...</think>` blocks, retaining completed-sentence paraphrase history across skipped tool calls within the same inspected sequence to detect long-horizon reflective circling, and preserving original 1-based `fired_at` coordinates; as a fallback, 32 or more consecutive identical closed tool calls with no intervening output text are flagged as repetition anomalies (distinct-argument batch calls and fixed non-reflective transitions remain unflagged).
 
 **Usage Example**
 
@@ -107,11 +109,10 @@ Default Mode (Token-Only Sequence) uses only generated token ID sequences and th
 
     # Set the sampling parameters (no logprobs needed).
     sampling_params = SamplingParams(temperature=0.8, top_p=0.95)
-   +model_path = "/home/Qwen3-30B-A3B"
+    model_path = "/home/Qwen3-30B-A3B"
 
     # Initialize the model.
-   -llm = LLM(model="/home/Qwen3-30B-A3B")
-   +llm = LLM(model=model_path)
+    llm = LLM(model=model_path)
 
     # Execute inference.
     outputs = llm.generate(prompts, sampling_params)
@@ -128,9 +129,15 @@ Default Mode (Token-Only Sequence) uses only generated token ID sequences and th
    from msprobe.response_anomaly import ILLDetector
 
    detector = ILLDetector("/home/Qwen3-30B-A3B")
+
+   # Single-sequence check -> DetectionResult
+   res = detector.detect(outputs[0].outputs[0].token_ids)
+   print(res.is_ill, res.ill_type, res.fired_at, res.reason)
+
+   # Batch check -> [[is_ill, ill_type], ...] by default; pass return_detail=True for List[DetectionResult]
    results = detector.run([out.token_ids for out in outputs[0].outputs], return_detail=True)
-   for res in results:
-       print(res.is_ill, res.ill_type, res.fired_at, res.reason)
+   for item in results:
+       print(item.is_ill, item.ill_type, item.fired_at, item.reason)
    ```
 
 > [!NOTE]
@@ -140,7 +147,7 @@ Default Mode (Token-Only Sequence) uses only generated token ID sequences and th
 APIs used in the examples:
 
 - [analyze_output_anomaly](#51-analyze_output_anomaly): Convenience entry point for single or batch inference output anomaly detection.
-- [ILLDetector](#52-illdetector): Reusable detector class encapsulating vocabulary lookup caches and detection logic.
+- [ILLDetector](#52-illdetector): Reusable detector class encapsulating vocabulary lookup and detection logic.
 
 For more API details, see [5. API Introduction](#5-api-introduction).
 
@@ -152,7 +159,7 @@ By default, `analyze_output_anomaly` and `detector.run` return `[[is_ill, ill_ty
 is_ill:False,ill_type:0
 ```
 
-When `return_detail=True` is passed (or when calling `detector.detect` / `detector.detector`), [DetectionResult](#53-detectionresult) objects are returned. Example 2 prints output similar to the following when a periodic repetition loop is detected:
+When calling `detector.detect` or passing `return_detail=True`, [DetectionResult](#53-detectionresult) objects are returned. Example 2 prints output similar to the following when a periodic repetition loop is detected:
 
 ```text
 True 3 192 vllm[32,2000]x3
@@ -177,6 +184,7 @@ When `topk_logprobs` are explicitly supplied, the tool runs Compatible Mode (Leg
 - **NaN Value (`ill_type = 4`)**: `nan`/`inf` values appear in `logprobs`.
 
 > [!NOTE]
+>
 > In Compatible Mode (Legacy topk_logprobs), when `nan`/`inf` values appear in `logprobs`, NaN Value (`ill_type = 4`) is returned directly, indicating that model inference is already abnormal, and rare character, garbled text, and repetition detection will not be performed.
 
 **Usage Example**
@@ -191,8 +199,8 @@ After completing the Compatible Mode (Legacy topk_logprobs) configuration in [2.
  prompts = "Hello, my name is"
 
  # Set the sampling parameters.
- topk = 20 # Collect topk logprobs.
- sampling_params = SamplingParams(temperature=0.8, top_p=0.95,logprobs=topk,prompt_logprobs=1)
+ topk = 20  # Collect topk logprobs.
+ sampling_params = SamplingParams(temperature=0.8, top_p=0.95, logprobs=topk, prompt_logprobs=1)
 
  # Initialize the model.
  llm = LLM(model="/home/Qwen3-30B-A3B")
@@ -201,13 +209,11 @@ After completing the Compatible Mode (Legacy topk_logprobs) configuration in [2.
  outputs = llm.generate(prompts, sampling_params)
 
 +topk_logprobs = [
-+    {token_id:logprobs[token_id].logprob for token_id in logprobs}
-+        for logprobs in outputs[0].outputs[0].logprobs
++    {token_id: logprobs[token_id].logprob for token_id in logprobs}
++    for logprobs in outputs[0].outputs[0].logprobs
 +]
 +tokens = outputs[0].outputs[0].token_ids
-
-+model_configs = 'Qwen3-30B-A3B'
-
++model_configs = "Qwen3-30B-A3B"
 +# Call the API to perform response anomaly detection.
 +result = analyze_output_anomaly([topk_logprobs], [tokens], [model_configs])
 +# Print the anomaly detection results.
@@ -226,30 +232,21 @@ Output fields in Compatible Mode (Legacy topk_logprobs):
 
 - `is_ill`: `True` if an anomaly is detected; `False` if normal.
 - `ill_type`: `0` indicates normal, `1` indicates rare characters, `2` indicates garbled text, `3` indicates repetition, and `4` indicates NaN Value.
-- When `return_detail=True` is passed via `ILLDetector` to obtain [DetectionResult](#53-detectionresult) objects, `fired_at` is fixed to `-1` and `reason` is fixed to `""` in Compatible Mode (Legacy topk_logprobs).
+- When calling `detector(...)` or passing `return_detail=True` to `run(...)` via `ILLDetector` to obtain [DetectionResult](#53-detectionresult) objects, `fired_at` is fixed to `-1` and `reason` is fixed to `""` in Compatible Mode (Legacy topk_logprobs).
 
 ## 5. API Introduction
 
-### 5.1 `analyze_output_anomaly`
+### 5.1 analyze_output_anomaly
 
 **Function**
 
-Detects anomalous responses during inference in real time. Runs Default Mode (Token-Only Sequence) by default; when non-empty `topk_logprobs` are supplied (including per-request mixed batches), automatically routes those requests through Compatible Mode (Legacy topk_logprobs).
+Detects anomalous responses during inference in real time. Runs Default Mode (Token-Only Sequence) when `topk_logprobs` is omitted; runs Compatible Mode (Legacy topk_logprobs) when `topk_logprobs` is explicitly supplied.
 
 **Prototype**
 
 ```python
 # 1) Default Mode (Token-Only Sequence) signature (no logprobs required)
-analyze_output_anomaly(
-    tokens,
-    model_configs=None,
-    *,
-    tier="intercept",
-    think_end="auto",
-    repetition_config=None,
-    rare_chars_model_path=None,
-    return_detail=False,
-)
+analyze_output_anomaly(tokens, model_configs, *, return_detail=False)
 
 # 2) Compatible Mode (Legacy topk_logprobs) signature
 analyze_output_anomaly(topk_logprobs, tokens, model_configs)
@@ -259,13 +256,9 @@ analyze_output_anomaly(topk_logprobs, tokens, model_configs)
 
 - **`tokens`** (`Sequence[int]` | `Sequence[Sequence[int]]` | `np.ndarray`): Required. A 1D token ID sequence or 2D batch of sequences.
 - **`model_configs`** (`str` | `os.PathLike` | tokenizer object | `List[Any]`):
-  - **Required in Default Mode (Token-Only Sequence)**: path to a trusted local model directory (parses `tokenizer.json` first, or falls back to built-in slow tokenizers offline with `trust_remote_code=False`), a `tokenizer.json` file, an in-memory tokenizer object (HuggingFace fast/slow tokenizer, `tokenizers.Tokenizer`, `tiktoken`, etc.; pass an in-memory tokenizer object for models requiring custom tokenization code), or a batch-length list of them; a single target is broadcast across the batch.
-  - **Optional in Compatible Mode (Legacy topk_logprobs)**: model name(s) consistent with `--model-name`, e.g., `['Qwen3-30B-A3B']*3` (passing a local model directory path works for both modes).
-- **`topk_logprobs`** (`List[Optional[List[Dict[int, float]]]]`, optional): Per-request top-k logprobs. When omitted, `None`, or `None` for an individual request, Default Mode (Token-Only Sequence) is used for that request (requires a model directory, `tokenizer.json` path, or tokenizer instance in `model_configs`; passing only a bare model name raises `ValueError`).
-- **`tier`** (`str`, optional, default `"intercept"`): Sensitivity tier for Default Mode (Token-Only Sequence) (`"intercept"` or `"monitor"`).
-- **`think_end`** (`"auto"` | `int` | `None`, optional, default `"auto"`): Token ID separating reasoning from the final answer in Default Mode (Token-Only Sequence).
-- **`repetition_config`** (`dict` | `str` | `os.PathLike`, optional, default `None`): Custom repetition detection rule dictionary or JSON file path in Default Mode (Token-Only Sequence); uses bundled [repetition.json](../../../python/msprobe/response_anomaly/configs/repetition.json) when `None`.
-- **`rare_chars_model_path`** (`str` | `os.PathLike`, optional, default `None`): Custom rare-character scoring model path in Default Mode (Token-Only Sequence); uses bundled [rare_chars_model.npz](../../../python/msprobe/response_anomaly/tables/rare_chars_model.npz) when `None`.
+  - **Required in Default Mode (Token-Only Sequence)**: Path to a trusted local model directory, a `tokenizer.json` file, or an in-memory tokenizer instance (e.g., `llm.get_tokenizer()`; pass an in-memory tokenizer instance for models requiring custom tokenization code); a single target applies to the entire batch.
+  - **Optional in Compatible Mode (Legacy topk_logprobs)**: Model name(s) consistent with `--model-name`, e.g., `['Qwen3-30B-A3B'] * 3`.
+- **`topk_logprobs`** (`List[List[Dict[int, float]]]`, optional): Compatible Mode parameter containing per-request top-k logprobs. Only **omitting** this parameter runs Default Mode (Token-Only Sequence); passing it explicitly enters Compatible Mode (a per-request `None` or `[]` returns normal per legacy compatibility without falling back to Default Mode, and passing batch-level `None` raises `TypeError`).
 - **`return_detail`** (`bool`, optional, default `False`): Returns `[[is_ill, ill_type], ...]` when `False`, or `List[DetectionResult]` when `True`.
 
 > [!NOTE]
@@ -278,37 +271,31 @@ Default return format: `[[is_ill, ill_type], ...]` (or `[DetectionResult(...), .
 
 Each request contains:
 
-- `is_ill`: `bool`. Whether the output is anomalous (`True` indicates anomalous, `False` indicates normal).
-- `ill_type`: `int`, anomaly type:
-  - `0`: normal
-  - `1`: rare characters (in Default Mode (Token-Only Sequence), covers both rare characters and UTF-8 corruption)
-  - `2`: garbled text (Compatible Mode (Legacy topk_logprobs))
-  - `3`: repetition
-  - `4`: NaN Value (Compatible Mode (Legacy topk_logprobs))
+- **`is_ill`**: `bool`. Whether the output is anomalous (`True` indicates anomalous, `False` indicates normal).
+- **`ill_type`**: `int`, anomaly type:
+  - `0`: normal.
+  - `1`: rare characters (in Default Mode, covers both rare characters and UTF-8 corruption).
+  - `2`: garbled text (Compatible Mode).
+  - `3`: repetition.
+  - `4`: NaN Value (Compatible Mode).
 
 **Example**
 
 See the usage examples in [3. Default Mode (Token-Only Sequence)](#3-default-mode-token-only-sequence) and [4. Compatible Mode (Legacy topk_logprobs)](#4-compatible-mode-legacy-topk_logprobs).
 
-### 5.2 `ILLDetector`
+### 5.2 ILLDetector
 
 **Function**
 
-Reusable detector holding configuration parameters, tokenizer lookup tables, and caches for high-throughput online or offline checks.
+Reusable detector holding tokenizer lookup tables and detection logic for high-throughput online or offline checks.
 
 **Prototype**
 
 ```python
-# 1) Default Mode (Token-Only Sequence) initialization (also supports Compatible Mode (Legacy topk_logprobs) calls)
-detector = ILLDetector(
-    model_or_tokenizer,
-    *,
-    think_end="auto",
-    repetition_config=None,
-    rare_chars_model_path=None,
-)
+# 1) Default Mode (Token-Only Sequence) initialization
+detector = ILLDetector(model_or_tokenizer)
 
-# 2) Compatible Mode (Legacy topk_logprobs) config-path initialization (defaults to bundled configs when omitted)
+# 2) Compatible Mode (Legacy topk_logprobs) config-path initialization
 detector = ILLDetector(
     config_path="./configs/config.yaml",
     mtype_path="./configs/mtype_config.json",
@@ -318,29 +305,29 @@ detector = ILLDetector(
 
 **Parameters**
 
-- **`model_or_tokenizer`**: Path to a trusted local model directory (falls back offline with `trust_remote_code=False` when `tokenizer.json` is absent), path to a `tokenizer.json` file, or an in-memory tokenizer instance (pass an in-memory tokenizer instance for models requiring custom tokenization code) for Default Mode (Token-Only Sequence) initialization.
-- **`think_end`**: Reasoning end token ID in Default Mode (Token-Only Sequence); defaults to `"auto"`.
-- **`repetition_config`**: Optional custom repetition configuration dictionary or JSON path; defaults to bundled [repetition.json](../../../python/msprobe/response_anomaly/configs/repetition.json).
-- **`rare_chars_model_path`**: Optional custom rare-character scoring model path; defaults to bundled [rare_chars_model.npz](../../../python/msprobe/response_anomaly/tables/rare_chars_model.npz).
-- **`config_path`** / **`mtype_path`** / **`tk2cat_path`**: Optional configuration file, model metadata file, and token-to-category directory paths for Compatible Mode (Legacy topk_logprobs).
+- **`model_or_tokenizer`**: Path to a trusted local model directory, path to a `tokenizer.json` file, or an in-memory tokenizer instance (pass an in-memory tokenizer instance for models requiring custom tokenization code) for Default Mode (Token-Only Sequence) initialization.
+- **`config_path`** / **`mtype_path`** / **`tk2cat_path`**: Optional configuration file, model metadata file, and token-to-category directory paths for Compatible Mode (Legacy topk_logprobs) (when all three are omitted and the full default trio exists in the working directory, those working-directory files are used; otherwise any omitted path falls back to the bundled default).
 
 **Returns**
 
 `detector` is an instance of `ILLDetector` providing the following methods for single-sequence or batch detection:
 
-- `detect(tokens, tier="intercept", *, model_config=None) -> DetectionResult`: Runs Default Mode (Token-Only Sequence) detection on a single sequence.
-- `detector(tokens, model_config=None, *, tier="intercept") -> DetectionResult` (or `detector(topk_logprobs, tokens, model_config=None)`): Single-request entry point returning [DetectionResult](#53-detectionresult).
-- `run(tokens, model_configs=None, *, tier="intercept", return_detail=False)` (or `run(topk_logprobs, tokens, model_configs=None, *, return_detail=False)`): Batch entry point.
+- Default Mode (Token-Only Sequence):
+  - `detect(tokens) -> DetectionResult`: Checks a single sequence.
+  - `run(tokens, return_detail=False)`: Checks a batch of sequences.
+- Compatible Mode (Legacy topk_logprobs):
+  - `detector(topk_logprobs, tokens, model_config=None) -> DetectionResult`: Checks a single request.
+  - `run(topk_logprobs, tokens, model_configs=None)`: Checks a batch of requests.
 
 > [!TIP]
 >
-> Cold vocabulary parsing happens at startup; in long-running services, create and reuse `ILLDetector` instances (`detect` and `run` are stateless and safe to call repeatedly). In multi-model scenarios, cached lookup-table memory scales linearly with distinct tokenizers up to a process-wide dual-cap LRU limit (`64` entries and a default `256 MiB` byte budget, configurable via `MSPROBE_VOCAB_CACHE_MB`). A vocabulary exceeding the budget still works without evicting hot entries, and live detectors bound to an evicted vocabulary continue to function normally.
+> Cold vocabulary parsing happens at startup; in long-running services, create and reuse `ILLDetector` instances (`detect` and `run` are stateless and safe to call repeatedly).
 
 **Example**
 
 See the usage examples in [3. Default Mode (Token-Only Sequence)](#3-default-mode-token-only-sequence).
 
-### 5.3 `DetectionResult`
+### 5.3 DetectionResult
 
 **Function**
 
@@ -359,7 +346,9 @@ class DetectionResult:
 
 **Attributes**
 
-- **`is_ill`**: Whether an anomaly was detected.
-- **`ill_type`**: Anomaly type code (`0`–`4`).
-- **`fired_at`**: First checkpoint prefix length (1-based token count) where an anomaly triggers in Default Mode (Token-Only Sequence) (rule-dependency prefix for rare-character checks; 64-token block boundaries or sequence tail for repetition checks); `-1` when normal or in Compatible Mode (Legacy topk_logprobs).
-- **`reason`**: Matched rule description in Default Mode (Token-Only Sequence); `""` when normal or in Compatible Mode (Legacy topk_logprobs).
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| **`is_ill`** | `bool` | Whether an anomaly was detected (`True` for anomalous, `False` for normal). |
+| **`ill_type`** | `int` | Anomaly type code (`0` normal, `1` rare characters or Default Mode UTF-8 corruption, `2` Compatible Mode garbled text, `3` repetition, `4` Compatible Mode NaN Value). |
+| **`fired_at`** | `int` | First checkpoint prefix length (1-based token count) where an anomaly triggers in Default Mode (rule-dependency prefix for rare-character checks; 64-token block boundaries, sequence tail, or closed tool-call boundary for repetition checks); `-1` when normal or in Compatible Mode. |
+| **`reason`** | `str` | Matched rule description in Default Mode; `""` when normal or in Compatible Mode. |

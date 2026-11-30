@@ -44,6 +44,7 @@ from msprobe.core.common.file_utils import (
 )
 from msprobe.response_anomaly._rare_chars import RareCharDetector
 from msprobe.response_anomaly._repetition import RepetitionDetector
+from msprobe.response_anomaly._tool_spans import split_non_tool_segments
 import msprobe.response_anomaly._vocab as _vocab_mod
 from msprobe.response_anomaly._vocab import (
     extract_tokenizer_target,
@@ -54,7 +55,7 @@ from msprobe.response_anomaly._vocab import (
 
 # 区分“调用方未传参”与“显式传入 None”的内部哨兵对象
 _UNSET = object()
-# 包目录与传统 logprob 模式的历史相对默认路径（未显式传参或工作目录不存在同名相对路径时回退至包内置文件）
+# 包目录与传统 logprob 模式的历史相对默认路径（未显式传参时按工作目录存在性回退至包内置文件）
 _PKG_DIR = os.path.dirname(os.path.realpath(__file__))
 _DEFAULT_CONFIG_REL = "./configs/config.yaml"
 _DEFAULT_MTYPE_REL = "./configs/mtype_config.json"
@@ -63,12 +64,11 @@ _DEFAULT_TK2CAT_REL = "./token2category/"
 _DYNAMIC_CACHE_MAX = 16
 
 
-def _resolve_default_path(given: Any, default_rel: str, pkg_rel: str) -> str:
-    """解析兼容模式默认配置路径：未显式传参时始终使用包内置路径，避免误读调用方工作目录同名文件。"""
+def _resolve_default_path(given: Any, default_rel: str, pkg_rel: str, prefer_cwd: bool = False) -> str:
+    """解析传统 logprob 模式配置路径：显式传入路径原样返回（缺件直接报错）；未传时按 prefer_cwd 决定是否优先读工作目录。"""
     if given is _UNSET:
-        return os.path.join(_PKG_DIR, pkg_rel)
-    # 兼容外部显式传入历史默认相对路径（如 "./configs/config.yaml"）且当前工作目录无该文件的调用方式
-    if given == default_rel and not os.path.exists(default_rel):
+        if prefer_cwd and os.path.exists(default_rel):
+            return default_rel
         return os.path.join(_PKG_DIR, pkg_rel)
     return given
 
@@ -77,12 +77,20 @@ def _default_cfg_paths(
     config_path: Any = _UNSET,
     mtype_path: Any = _UNSET,
     tk2cat_path: Any = _UNSET,
+    *,
+    allow_cwd_defaults: bool = False,
 ) -> Tuple[str, str, str]:
     """统一解析传统 logprob 模式所需的算法配置、模型映射表与 token2category 目录路径。"""
+    all_omitted = config_path is _UNSET and mtype_path is _UNSET and tk2cat_path is _UNSET
+    prefer_cwd = (
+        allow_cwd_defaults
+        and all_omitted
+        and all(os.path.exists(p) for p in (_DEFAULT_CONFIG_REL, _DEFAULT_MTYPE_REL, _DEFAULT_TK2CAT_REL))
+    )
     return (
-        _resolve_default_path(config_path, _DEFAULT_CONFIG_REL, "configs/config.yaml"),
-        _resolve_default_path(mtype_path, _DEFAULT_MTYPE_REL, "configs/mtype_config.json"),
-        _resolve_default_path(tk2cat_path, _DEFAULT_TK2CAT_REL, "token2category/"),
+        _resolve_default_path(config_path, _DEFAULT_CONFIG_REL, "configs/config.yaml", prefer_cwd),
+        _resolve_default_path(mtype_path, _DEFAULT_MTYPE_REL, "configs/mtype_config.json", prefer_cwd),
+        _resolve_default_path(tk2cat_path, _DEFAULT_TK2CAT_REL, "token2category/", prefer_cwd),
     )
 
 
@@ -343,14 +351,7 @@ class ILLDetector:
     """推理输出异常检测器，支持纯 Token 序列实时/离线检测（默认）与 topk_logprobs 滑窗检测（兼容）。"""
 
     @overload
-    def __init__(
-        self,
-        model_or_tokenizer: Any = ...,
-        *,
-        think_end: Any = "auto",
-        repetition_config: Any = None,
-        rare_chars_model_path: Optional[str] = None,
-    ) -> None: ...
+    def __init__(self, model_or_tokenizer: Any = ...) -> None: ...
 
     @overload
     def __init__(
@@ -367,9 +368,6 @@ class ILLDetector:
         tk2cat_path: Any = _UNSET,
         *,
         config_path: Any = _UNSET,
-        think_end: Any = "auto",
-        repetition_config: Any = None,
-        rare_chars_model_path: Optional[str] = None,
     ) -> None:
         """初始化双模式检测器：可绑定分词器目标用于高频纯 Token 检测，或按传统三路径加载 logprob 滑窗配置。
 
@@ -399,19 +397,11 @@ class ILLDetector:
             resolved_model = model_or_tokenizer
             explicit_logprob = False
 
-        # 2) 预校验 think_end 参数（仅接受 "auto"、None 或非负整数 token ID，排除布尔值）
-        if not (think_end is None or (isinstance(think_end, str) and think_end == "auto")):
-            bad_think = isinstance(think_end, (bool, np.bool_)) or not isinstance(think_end, (int, np.integer))
-            if bad_think or int(think_end) < 0:
-                raise ValueError(f"invalid think_end={think_end!r}")
-
-        self._think_end_cfg = think_end
-        self._repetition_config = repetition_config
-        self._rare_chars_model_path = rare_chars_model_path
         self._bound_target = _UNSET
         self._dynamic_lock = RLock()
         self._dynamic_detectors: OrderedDict[Any, Any] = OrderedDict()
         self.think_end: Optional[int] = None
+        self.tool_call_markers: Tuple[Any, ...] = ()
         self.vocab_size: int = 0
         self.rare_detector: Optional[RareCharDetector] = None
         self.repetition_detector: Optional[RepetitionDetector] = None
@@ -420,27 +410,25 @@ class ILLDetector:
         self.mtype2vocab: Dict[str, int] = {}
         self.tk2cat_path: Optional[str] = None
 
-        # 3) 记录传统配置路径；纯 Token 构造时不主动读取 YAML/JSON 配置，直到实际收到非空 topk_logprobs 再惰性加载
-        self._cfg_paths = _default_cfg_paths(resolved_config, mtype_path, tk2cat_path)
+        # 2) 记录传统配置路径；纯 Token 构造时不主动读取 YAML/JSON 配置，直到实际收到非空 topk_logprobs 再惰性加载
+        self._cfg_paths = _default_cfg_paths(
+            resolved_config,
+            mtype_path,
+            tk2cat_path,
+            allow_cwd_defaults=explicit_logprob,
+        )
         if explicit_logprob:
             self._init_logprob_config(*self._cfg_paths)
 
-        # 4) 若提供了分词器目标，预构建词表查表数组并绑定 RareCharDetector 与 RepetitionDetector 实例
+        # 3) 若提供了分词器目标，预构建词表查表数组并绑定 RareCharDetector 与 RepetitionDetector 实例
         if resolved_model is not _UNSET:
-            rare_tables, rep_tables, rare_model, resolved_think = load_vocab_bundle(
-                resolved_model,
-                think_end=think_end,
-                model_path=rare_chars_model_path,
-            )
+            rare_tables, rep_tables, rare_model, resolved_think = load_vocab_bundle(resolved_model)
             self._bound_target = resolved_model
             self.think_end = resolved_think
             self.vocab_size = len(rare_tables["rcls"])
             self.rare_detector = RareCharDetector(rare_tables, rare_model, think_end=resolved_think)
-            self.repetition_detector = RepetitionDetector(
-                rep_tables,
-                think_end=resolved_think,
-                config=repetition_config,
-            )
+            self.repetition_detector = RepetitionDetector(rep_tables, think_end=resolved_think)
+            self.tool_call_markers = self.rare_detector.tool_call_markers
 
     def _init_logprob_config(self, config_path: str, mtype_path: str, tk2cat_path: str) -> None:
         """加载并校验传统 logprob 模式所需的 YAML 阈值配置、模型 EOS 映射及 token2category 词表索引。"""
@@ -788,15 +776,6 @@ class ILLDetector:
             for topk_logprob in topk_logprobs
         ]
 
-    def _can_resolve_token_only(self, model_config: Any = None) -> bool:
-        """判断当前请求是否具备纯 Token 检测条件（请求级 model_config 含有效分词器目标，或实例已绑定默认检测器）。"""
-        target, _ = extract_tokenizer_target(model_config)
-        if target is not None:
-            return True
-        return (
-            getattr(self, "rare_detector", None) is not None and getattr(self, "repetition_detector", None) is not None
-        )
-
     def _get_token_detectors(self, model_config: Any = None) -> Tuple[RareCharDetector, RepetitionDetector]:
         """按请求解析并获取 (RareCharDetector, RepetitionDetector) 实例对，优先复用构造期绑定实例与有界 LRU 缓存。"""
         target, _ = extract_tokenizer_target(model_config)
@@ -819,14 +798,7 @@ class ILLDetector:
             return bound_rare, bound_rep
 
         # 3) 动态加载或命中模块级词表缓存；以查表数组对象 id 作为检测器 LRU 键，当内存分词器扩容重构查表时自动失效旧条目
-        think_end = getattr(self, "_think_end_cfg", "auto")
-        rare_path = getattr(self, "_rare_chars_model_path", None)
-        rep_cfg = getattr(self, "_repetition_config", None)
-        rare_tables, rep_tables, rare_model, resolved_think = load_vocab_bundle(
-            target,
-            think_end=think_end,
-            model_path=rare_path,
-        )
+        rare_tables, rep_tables, rare_model, resolved_think = load_vocab_bundle(target)
         cache = getattr(self, "_dynamic_detectors", None)
         lock = getattr(self, "_dynamic_lock", None)
         ckey = (id(rare_tables), id(rep_tables), id(rare_model), resolved_think)
@@ -838,12 +810,12 @@ class ILLDetector:
                         cache.move_to_end(ckey)
                     return (
                         RareCharDetector(rare_tables, rare_model, think_end=resolved_think),
-                        RepetitionDetector(rep_tables, think_end=resolved_think, config=entry[2]),
+                        RepetitionDetector(rep_tables, think_end=resolved_think),
                     )
                 cache.pop(ckey, None)
 
         rare_det = RareCharDetector(rare_tables, rare_model, think_end=resolved_think)
-        rep_det = RepetitionDetector(rep_tables, think_end=resolved_think, config=rep_cfg)
+        rep_det = RepetitionDetector(rep_tables, think_end=resolved_think)
         bsize = _vocab_mod._bundle_size_bytes((rare_tables, rep_tables, resolved_think))
         if cache is not None and lock is not None and bsize <= _vocab_mod._BUNDLE_CACHE_MAX_BYTES:
             self_ref = weakref.ref(self)
@@ -856,7 +828,7 @@ class ILLDetector:
                             inst._dynamic_detectors.pop(_k, None)
 
             try:
-                refs = (weakref.ref(rare_tables, _evict_cb), weakref.ref(rep_tables, _evict_cb), rep_det.cfg)
+                refs = (weakref.ref(rare_tables, _evict_cb), weakref.ref(rep_tables, _evict_cb))
             except TypeError:
                 refs = None
             if refs is not None:
@@ -872,11 +844,8 @@ class ILLDetector:
         self,
         tokens: Sequence[int],
         model_config: Any = None,
-        tier: str = "intercept",
     ) -> DetectionResult:
         """执行单条序列的纯 Token 异常检测，综合生僻字/乱码（ill_type=1）与重复/兜圈（ill_type=3）按最早触发位置仲裁。"""
-        if tier not in ("intercept", "monitor"):
-            raise ValueError(f"tier must be 'intercept' or 'monitor', got {tier!r}")
         if isinstance(tokens, (str, bytes)):
             raise ValueError("tokens must be a 1D sequence of integer token IDs")
         tok = np.asarray(tokens, dtype=np.int64)
@@ -885,8 +854,19 @@ class ILLDetector:
         if len(tok) == 0:
             return DetectionResult()
         rare_det, rep_det = self._get_token_detectors(model_config)
-        rc_at, rc_reason = rare_det.detect(tok, tier=tier)
-        rep_at, rep_reason = rep_det.detect(tok, tier=tier)
+        if rare_det.tool_call_markers == rep_det.tool_call_markers and rare_det.think_pairs == rep_det.think_pairs:
+            tok = rare_det._check_tokens(tok)
+            tool_spans: List[Tuple[int, int]] = []
+            segs = (
+                split_non_tool_segments(tok, rare_det.tool_call_markers, rare_det.think_pairs, tool_spans=tool_spans)
+                if rare_det.tool_call_markers
+                else [(0, len(tok))]
+            )
+            rc_at, rc_reason = rare_det._detect_segments(tok, segs)
+            rep_at, rep_reason = rep_det._detect_segments(tok, segs, tool_spans=tool_spans)
+        else:
+            rc_at, rc_reason = rare_det.detect(tok)
+            rep_at, rep_reason = rep_det.detect(tok)
         # 同时命中生僻字/乱码 (1) 与重复 (3) 时返回更早触发位置 fired_at；同位置并列时优先返回生僻字/乱码 (1)
         if rc_at >= 0 and (rep_at < 0 or rc_at <= rep_at):
             return DetectionResult(is_ill=True, ill_type=1, fired_at=rc_at, reason=rc_reason)
@@ -969,40 +949,32 @@ class ILLDetector:
         topk_logprobs: Any,
         tokens: Any,
         model_config: Any = None,
-        tier: str = "intercept",
     ) -> DetectionResult:
-        """单请求双模式路由：有非空 logprobs 走滑窗算法；为 None/未传走纯 Token 算法；空列表按分词器可用性兜底。"""
+        """单请求双模式路由：省略 topk_logprobs 走纯 Token 算法；显式传入则按传统 logprobs 语义处理。"""
+        if topk_logprobs is _UNSET:
+            return self._detect_token_only(tokens, model_config=model_config)
         if _has_logprobs(topk_logprobs):
             if _is_empty_sequence(tokens):
                 return DetectionResult()
             return self._detect_with_logprobs(topk_logprobs, tokens, model_config)
-        if topk_logprobs is _UNSET or topk_logprobs is None:
-            return self._detect_token_only(tokens, model_config=model_config, tier=tier)
-        # 兼容传统调用 detector([], tokens)：若可用分词器则回退纯 Token 检测，否则保持旧版行为返回正常结果
-        if _is_empty_sequence(tokens):
-            return DetectionResult()
-        if self._can_resolve_token_only(model_config):
-            return self._detect_token_only(tokens, model_config=model_config, tier=tier)
+        # 显式传入 topk_logprobs=None 或空序列 []，严格保持 #1177 之前（3dba894）的兼容语义直接返回正常结果
         return DetectionResult()
 
     def detect(
         self,
         tokens: Sequence[int],
-        tier: str = "intercept",
         *,
         model_config: Any = None,
     ) -> DetectionResult:
         """基于纯 Token ID 序列检测单个请求的生僻字/乱码（1）与重复/兜圈（3）异常，返回含 fired_at 与 reason 的结果。"""
-        return self._detect_token_only(tokens, model_config=model_config, tier=tier)
+        return self._detect_token_only(tokens, model_config=model_config)
 
-    # 主流程（默认无 logprob，传入 topk_logprobs 时走传统检测流程）
+    # 主流程（默认省略 topk_logprobs 走纯 Token，显式传入 topk_logprobs 时走传统检测流程）
     @overload
     def detector(
         self,
         tokens: Sequence[int],
         model_config: Any = None,
-        *,
-        tier: str = "intercept",
     ) -> DetectionResult: ...
 
     @overload
@@ -1011,8 +983,6 @@ class ILLDetector:
         topk_logprobs: Optional[List[Dict[int, float]]],
         tokens: Sequence[int],
         model_config: Any = None,
-        *,
-        tier: str = "intercept",
     ) -> DetectionResult: ...
 
     def detector(self, *args: Any, **kwargs: Any) -> DetectionResult:
@@ -1020,11 +990,8 @@ class ILLDetector:
 
         返回 DetectionResult（包含 is_ill、ill_type，以及纯 Token 模式下的首次触发位置 fired_at 与命中规则 reason）。
         """
-        tier = kwargs.pop("tier", "intercept")
-        if tier not in ("intercept", "monitor"):
-            raise ValueError(f"tier must be 'intercept' or 'monitor', got {tier!r}")
         topk_logprobs, tokens, model_config = _parse_detect_args(*args, **kwargs)
-        return self._route_single(topk_logprobs, tokens, model_config=model_config, tier=tier)
+        return self._route_single(topk_logprobs, tokens, model_config=model_config)
 
     # 批量处理多个请求
     @overload
@@ -1033,7 +1000,6 @@ class ILLDetector:
         tokens: Sequence[Sequence[int]],
         model_configs: Any = None,
         *,
-        tier: str = "intercept",
         return_detail: Literal[False] = False,
     ) -> List[List[Any]]: ...
 
@@ -1043,30 +1009,25 @@ class ILLDetector:
         tokens: Sequence[Sequence[int]],
         model_configs: Any = None,
         *,
-        tier: str = "intercept",
         return_detail: Literal[True],
     ) -> List[DetectionResult]: ...
 
     @overload
     def run(
         self,
-        topk_logprobs: Optional[List[Optional[List[Dict[int, float]]]]],
+        topk_logprobs: List[Optional[List[Dict[int, float]]]],
         tokens: Sequence[Sequence[int]],
         model_configs: Any = None,
         *,
-        tier: str = "intercept",
         return_detail: bool = False,
     ) -> Union[List[List[Any]], List[DetectionResult]]: ...
 
     def run(self, *args: Any, **kwargs: Any) -> Union[List[List[Any]], List[DetectionResult]]:
-        """批请求统一检测入口，支持整批纯 Token 序列、整批 topk_logprobs 或逐请求混合路由。
+        """批请求统一检测入口，省略 topk_logprobs 走纯 Token 序列，显式传入 topk_logprobs 走传统兼容路径。
 
         默认返回兼容二维列表 [[is_ill, ill_type], ...]；传入 return_detail=True 时返回 List[DetectionResult]。
         """
-        tier = kwargs.pop("tier", "intercept")
         return_detail = kwargs.pop("return_detail", False)
-        if tier not in ("intercept", "monitor"):
-            raise ValueError(f"tier must be 'intercept' or 'monitor', got {tier!r}")
         topk_logprobs, tokens, model_configs = _parse_batch_args("run", *args, **kwargs)
 
         # 校验二维批次输入形态（拒绝字符串/字节串与非二维 NumPy 数组），并对齐每条请求的 model_config
@@ -1080,15 +1041,13 @@ class ILLDetector:
             nums = len(tokens)
 
         mc_list = _normalize_model_configs(model_configs, nums)
-        # 未提供 topk_logprobs 时整批直走纯 Token 路径；否则逐请求按是否存在 logprobs 混合路由
-        if topk_logprobs is _UNSET or topk_logprobs is None:
-            results = [self._detect_token_only(tokens[i], model_config=mc_list[i], tier=tier) for i in range(nums)]
+        # 省略 topk_logprobs 时整批直走纯 Token 路径；显式传入 topk_logprobs 时委托 self.detector 保持 3dba894 兼容语义
+        if topk_logprobs is _UNSET:
+            results = [self._detect_token_only(tokens[i], model_config=mc_list[i]) for i in range(nums)]
         else:
             if len(topk_logprobs) != nums:
                 raise ValueError(f"topk_logprobs length ({len(topk_logprobs)}) does not match tokens length ({nums})")
-            results = [
-                self._route_single(topk_logprobs[i], tokens[i], model_config=mc_list[i], tier=tier) for i in range(nums)
-            ]
+            results = [self.detector(topk_logprobs[i], tokens[i], mc_list[i]) for i in range(nums)]
 
         if return_detail:
             return results

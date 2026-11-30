@@ -36,6 +36,7 @@ from msprobe.response_anomaly._rare_chars import (
     load_rare_model,
 )
 from msprobe.response_anomaly._repetition import build_repetition_tables
+from msprobe.response_anomaly._tool_spans import SPAN_RELEVANT_PIECES, detect_span_markers
 
 
 def _default_cache_max_bytes(default_mb: int = 256) -> int:
@@ -80,8 +81,26 @@ def _steps(node):
                 yield from _steps(sub)
 
 
-def _parse_spec(spec, extra_special=()):
-    """解析 HuggingFace tokenizer.json 结构，还原每个 token ID 对应的原始 UTF-8 字节串与特殊标记集合。"""
+def _make_encode_fn(tok_obj: Any, *, tiktoken: bool = False):
+    """构造兼容 HF Fast / tokenizers / tiktoken / 慢速分词器的安全编码回调。"""
+    enc = getattr(tok_obj, "encode", None)
+    if not callable(enc):
+        enc = getattr(getattr(tok_obj, "backend_tokenizer", None), "encode", None)
+    if not callable(enc):
+        return None
+    kw = {"allowed_special": "all"} if tiktoken else {"add_special_tokens": False}
+
+    def _enc(text: str) -> Any:
+        try:
+            return enc(text, **kw)
+        except TypeError:
+            return enc(text)
+
+    return _enc
+
+
+def _parse_spec_with_spans(spec, extra_special=(), encode_fn=None, extra_pieces=None):
+    """解析 HuggingFace tokenizer.json 结构，还原原始 UTF-8 字节串、特殊标记及工具/思考起止标记。"""
     model = spec.get("model") if isinstance(spec, dict) else None
     vocab_raw = model.get("vocab") if isinstance(model, dict) else None
     # Unigram 模型的 vocab 为 [[piece, score], ...] 列表；BPE 模型通常为 {piece: id} 字典
@@ -150,16 +169,32 @@ def _parse_spec(spec, extra_special=()):
             b = p.encode("utf-8")
         chunks.append(b)
     think_det = next((int(p2i[m]) for m in THINK_MARKERS if m in p2i), None)
-    return chunks, piece_lens, missing_ids, sp_ids, think_det
+    merges = model.get("merges") if isinstance(model, dict) else None
+    p2i_spans = {**extra_pieces, **p2i} if extra_pieces else p2i
+    space_char = "\u0120" if is_bl else ("\u2581" if is_spm else None)
+    tool_markers, think_pairs = detect_span_markers(
+        p2i_spans, chunks=chunks, merges=merges, encode_fn=encode_fn, space_char=space_char
+    )
+    return chunks, piece_lens, missing_ids, sp_ids, think_det, tool_markers, think_pairs
 
 
-def _parse_object(tok_obj):
+def _parse_spec(spec, extra_special=()):
+    """解析 HuggingFace tokenizer.json 结构，还原每个 token ID 对应的原始 UTF-8 字节串与特殊标记集合。"""
+    return _parse_spec_with_spans(spec, extra_special)[:5]
+
+
+def _parse_object_with_spans(tok_obj, extra_pieces=None):
     """按优先级解析内存分词器实例：tokenizers.Tokenizer -> HF Fast -> tiktoken -> 慢速 get_vocab()。"""
     extra = {int(x) for x in (getattr(tok_obj, "all_special_ids", None) or ())}
+    raw_json = None
     if hasattr(tok_obj, "to_str") and callable(tok_obj.to_str) and hasattr(tok_obj, "get_vocab_size"):
-        return _parse_spec(json.loads(tok_obj.to_str()), extra)
-    if hasattr(tok_obj, "backend_tokenizer") and hasattr(tok_obj.backend_tokenizer, "to_str"):
-        return _parse_spec(json.loads(tok_obj.backend_tokenizer.to_str()), extra)
+        raw_json = tok_obj.to_str()
+    elif hasattr(tok_obj, "backend_tokenizer") and hasattr(tok_obj.backend_tokenizer, "to_str"):
+        raw_json = tok_obj.backend_tokenizer.to_str()
+    if raw_json is not None:
+        return _parse_spec_with_spans(
+            json.loads(raw_json), extra, encode_fn=_make_encode_fn(tok_obj), extra_pieces=extra_pieces
+        )
     if hasattr(tok_obj, "mergeable_ranks") or hasattr(tok_obj, "_mergeable_ranks"):
         ranks = getattr(tok_obj, "mergeable_ranks", None) or getattr(tok_obj, "_mergeable_ranks")
         id_b = {int(v): (k if isinstance(k, bytes) else str(k).encode("utf-8")) for k, v in ranks.items()}
@@ -175,7 +210,11 @@ def _parse_object(tok_obj):
         lens = [len(b.decode("utf-8", "ignore")) if b else 0 for b in chunks]
         piece_lens = np.array(lens, dtype=np.int32)
         think_det = next((p2i[m] for m in THINK_MARKERS if m in p2i), None)
-        return chunks, piece_lens, missing_ids, extra, think_det
+        p2i_spans = {**extra_pieces, **p2i} if extra_pieces else p2i
+        tool_markers, think_pairs = detect_span_markers(
+            p2i_spans, chunks=chunks, encode_fn=_make_encode_fn(tok_obj, tiktoken=True)
+        )
+        return chunks, piece_lens, missing_ids, extra, think_det, tool_markers, think_pairs
     if hasattr(tok_obj, "get_vocab") and callable(tok_obj.get_vocab):
         vd = tok_obj.get_vocab()
         if not isinstance(vd, dict) or not vd:
@@ -195,7 +234,9 @@ def _parse_object(tok_obj):
             "decoder": dec,
             "_lenient": True,
         }
-        return _parse_spec(lenient_spec, extra)
+        return _parse_spec_with_spans(
+            lenient_spec, extra, encode_fn=_make_encode_fn(tok_obj), extra_pieces=extra_pieces
+        )
     raise ValueError(f"unsupported tokenizer target: {type(tok_obj).__name__}")
 
 
@@ -214,13 +255,13 @@ def _decode_and_build(chunks, piece_lens, missing_ids, sp_ids, rare_model):
     return rare_tables, rep_tables
 
 
-def _resolve_think(think_end, detected, vocab_size):
-    if think_end == "auto" or think_end is None:
-        return detected if think_end == "auto" else None
-    bad_type = isinstance(think_end, (bool, np.bool_)) or not isinstance(think_end, (int, np.integer))
-    if bad_type or not 0 <= int(think_end) < vocab_size:
-        raise ValueError(f"invalid think_end={think_end!r} for vocab size {vocab_size}")
-    return int(think_end)
+def _attach_spans(rare_tables, rep_tables, tool_markers, think_pairs):
+    """在查表对象属性上挂载自动识别的工具调用与思考起止标记，不污染查表字典键集合。"""
+    tm = tuple(tool_markers)
+    tp = tuple(think_pairs)
+    for tables in (rare_tables, rep_tables):
+        tables.tool_call_markers = tm
+        tables.think_pairs = tp
 
 
 def _dir_vocab_signature(abspath: str) -> Tuple[Tuple[str, int, int], ...]:
@@ -242,8 +283,8 @@ def _value_size_bytes(val: Any) -> int:
     nbytes = getattr(val, "nbytes", None)
     if isinstance(nbytes, int):
         return sys.getsizeof(val) + nbytes
-    if isinstance(val, list):
-        return sys.getsizeof(val) + sum(map(sys.getsizeof, val))
+    if isinstance(val, (list, tuple)):
+        return sys.getsizeof(val) + sum(map(_value_size_bytes, val))
     return sys.getsizeof(val)
 
 
@@ -252,6 +293,8 @@ def _bundle_size_bytes(bundle: Tuple[Any, Any, Any]) -> int:
     size = sys.getsizeof(bundle) + sys.getsizeof(think_det)
     for tables in (rare_tables, rep_tables):
         size += sys.getsizeof(tables) + sum(map(_value_size_bytes, tables.values()))
+        size += _value_size_bytes(getattr(tables, "tool_call_markers", ()))
+        size += _value_size_bytes(getattr(tables, "think_pairs", ()))
     return size
 
 
@@ -332,7 +375,7 @@ def _object_vocab_sig(tok_obj: Any) -> Tuple[Any, ...]:
     return size_part, special, tik_part, added_len
 
 
-def _load_object_bundle(target: Any, think_end: Any, rare_model: Any):
+def _load_object_bundle(target: Any, rare_model: Any):
     sig = (rare_model["mkey"], _object_vocab_sig(target))
     okey = (id(target), rare_model["mkey"])
     cached = None
@@ -346,8 +389,9 @@ def _load_object_bundle(target: Any, think_end: Any, rare_model: Any):
                 break
 
     if cached is None or cached[0] != sig:
-        chunks, piece_lens, missing_ids, sp_ids, think_det = _parse_object(target)
+        chunks, piece_lens, missing_ids, sp_ids, think_det, tool_markers, think_pairs = _parse_object_with_spans(target)
         rare_tables, rep_tables = _decode_and_build(chunks, piece_lens, missing_ids, sp_ids, rare_model)
+        _attach_spans(rare_tables, rep_tables, tool_markers, think_pairs)
         cached = (sig, rare_tables, rep_tables, think_det)
         size = _bundle_size_bytes((rare_tables, rep_tables, think_det))
         evicted: list = []
@@ -385,48 +429,49 @@ def _load_object_bundle(target: Any, think_end: Any, rare_model: Any):
                     _evict_caches_locked(evicted)
         del evicted
 
-    return cached[1], cached[2], rare_model, _resolve_think(think_end, cached[3], len(cached[1]["rcls"]))
+    return cached[1], cached[2], rare_model, cached[3]
 
 
-def load_vocab_bundle(target, think_end="auto", model_path=None):
+def load_vocab_bundle(target):
     """Parse and cache rare-character and repetition lookup tables for a tokenizer target."""
-    rare_model = load_rare_model(model_path)
+    rare_model = load_rare_model()
     if isinstance(target, os.PathLike):
         target = os.fspath(target)
     if not isinstance(target, str):
-        return _load_object_bundle(target, think_end, rare_model)
+        return _load_object_bundle(target, rare_model)
 
     expanded = os.path.expanduser(target)
-    extra, cfg_think = set(), None
+    extra, cfg_think, cfg_pieces = set(), None, {}
     if os.path.isdir(expanded):
         abspath = check_read_dir(expanded)
-        # 补充读取 tokenizer_config.json 中声明的特殊 token 与思考结束标记（部分模型未写入 tokenizer.json）
+        # 补充读取 tokenizer_config.json 中声明的特殊 token、思考与工具调用标记（部分模型未写入 tokenizer.json）
         cfg_candidate = os.path.join(abspath, "tokenizer_config.json")
         if os.path.isfile(cfg_candidate):
             cfg_path = check_read_file(cfg_candidate)
             with open(cfg_path, encoding="utf-8") as f:
                 for tid_s, meta in (json.load(f).get("added_tokens_decoder") or {}).items():
                     if isinstance(meta, dict):
+                        tid_i = int(tid_s)
                         if meta.get("special", False):
-                            extra.add(int(tid_s))
-                        if cfg_think is None and meta.get("content") in THINK_MARKERS:
-                            cfg_think = int(tid_s)
+                            extra.add(tid_i)
+                        content = meta.get("content")
+                        if isinstance(content, str):
+                            if content in SPAN_RELEVANT_PIECES:
+                                cfg_pieces[content] = tid_i
+                            if cfg_think is None and content in THINK_MARKERS:
+                                cfg_think = tid_i
         json_candidate = os.path.join(abspath, "tokenizer.json")
         json_path = check_read_file(json_candidate) if os.path.isfile(json_candidate) else None
     else:
         json_path = check_read_file(expanded)
 
+    cfg_span_key = tuple(sorted(cfg_pieces.items()))
+    extra_key = tuple(sorted(extra))
+    tail_key = (extra_key, cfg_think, cfg_span_key, rare_model["mkey"])
     if json_path is None:
-        bkey = (
-            "dir_fallback",
-            abspath,
-            _dir_vocab_signature(abspath),
-            tuple(sorted(extra)),
-            cfg_think,
-            rare_model["mkey"],
-        )
+        bkey = ("dir_fallback", abspath, _dir_vocab_signature(abspath), *tail_key)
     else:
-        bkey = (json_path, os.stat(json_path).st_mtime_ns, tuple(sorted(extra)), cfg_think, rare_model["mkey"])
+        bkey = (json_path, os.stat(json_path).st_mtime_ns, *tail_key)
     bundle = _get_bundle_cache(bkey)
     if bundle is None:
         if json_path is None:
@@ -446,15 +491,20 @@ def load_vocab_bundle(target, think_end="auto", model_path=None):
                         "pass an initialized in-memory tokenizer instance (e.g., llm.get_tokenizer()) instead."
                     ) from exc
                 raise
-            chunks, piece_lens, missing_ids, sp_ids, think_det = _parse_object(tok_obj)
+            chunks, piece_lens, missing_ids, sp_ids, think_det, tool_markers, think_pairs = _parse_object_with_spans(
+                tok_obj, extra_pieces=cfg_pieces
+            )
             sp_ids |= extra
         else:
             with open(json_path, encoding="utf-8") as f:
-                chunks, piece_lens, missing_ids, sp_ids, think_det = _parse_spec(json.load(f), extra)
+                chunks, piece_lens, missing_ids, sp_ids, think_det, tool_markers, think_pairs = _parse_spec_with_spans(
+                    json.load(f), extra, extra_pieces=cfg_pieces
+                )
         rare_tables, rep_tables = _decode_and_build(chunks, piece_lens, missing_ids, sp_ids, rare_model)
+        _attach_spans(rare_tables, rep_tables, tool_markers, think_pairs)
         bundle = _put_bundle_cache(bkey, (rare_tables, rep_tables, cfg_think if think_det is None else think_det))
     rare_tables, rep_tables, think_det = bundle
-    return rare_tables, rep_tables, rare_model, _resolve_think(think_end, think_det, len(rare_tables["rcls"]))
+    return rare_tables, rep_tables, rare_model, think_det
 
 
 def is_yaml_path(value: Any) -> bool:

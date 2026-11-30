@@ -47,23 +47,11 @@ def _is_single_token_sequence(tokens: Any) -> bool:
     return isinstance(first, (int, np.integer)) and not isinstance(first, (bool, np.bool_))
 
 
-def _all_none_or_unset(topk_logprobs: Any) -> bool:
-    if topk_logprobs is _UNSET or topk_logprobs is None:
-        return True
-    if isinstance(topk_logprobs, Sequence) and not isinstance(topk_logprobs, (str, bytes)):
-        return len(topk_logprobs) > 0 and all(item is None for item in topk_logprobs)
-    return False
-
-
 @overload
 def analyze_output_anomaly(
     tokens: Union[Sequence[int], Sequence[Sequence[int]], np.ndarray],
     model_configs: Any = None,
     *,
-    tier: str = "intercept",
-    think_end: Any = "auto",
-    repetition_config: Any = None,
-    rare_chars_model_path: Optional[str] = None,
     return_detail: Literal[False] = False,
 ) -> List[List[Any]]: ...
 
@@ -73,24 +61,16 @@ def analyze_output_anomaly(
     tokens: Union[Sequence[int], Sequence[Sequence[int]], np.ndarray],
     model_configs: Any = None,
     *,
-    tier: str = "intercept",
-    think_end: Any = "auto",
-    repetition_config: Any = None,
-    rare_chars_model_path: Optional[str] = None,
     return_detail: Literal[True],
 ) -> List[DetectionResult]: ...
 
 
 @overload
 def analyze_output_anomaly(
-    topk_logprobs: Optional[List[Optional[List[Dict[int, float]]]]],
+    topk_logprobs: List[Optional[List[Dict[int, float]]]],
     tokens: Sequence[Sequence[int]],
     model_configs: Any = None,
     *,
-    tier: str = "intercept",
-    think_end: Any = "auto",
-    repetition_config: Any = None,
-    rare_chars_model_path: Optional[str] = None,
     return_detail: bool = False,
 ) -> Union[List[List[Any]], List[DetectionResult]]: ...
 
@@ -99,18 +79,9 @@ def analyze_output_anomaly(*args: Any, **kwargs: Any) -> Union[List[List[Any]], 
     """
     推理输出异常检测便捷入口。
 
-    默认以纯 Token 序列模式执行（无需传入 topk_logprobs）；
-    当传入 topk_logprobs 时，自动走兼容的 logprob 检测算法。
+    默认以纯 Token 序列模式执行（省略 topk_logprobs）；
+    当显式传入 topk_logprobs 时，按兼容模式（传统 topk_logprobs）检测算法执行。
     """
-    if "model_or_tokenizer" in kwargs:
-        if "model_configs" in kwargs:
-            raise TypeError("analyze_output_anomaly() got multiple values for 'model_configs'/'model_or_tokenizer'")
-        kwargs["model_configs"] = kwargs.pop("model_or_tokenizer")
-
-    tier = kwargs.pop("tier", "intercept")
-    think_end = kwargs.pop("think_end", "auto")
-    repetition_config = kwargs.pop("repetition_config", None)
-    rare_chars_model_path = kwargs.pop("rare_chars_model_path", None)
     return_detail = kwargs.pop("return_detail", False)
 
     topk_logprobs, tokens, model_configs = _parse_batch_args("analyze_output_anomaly", *args, **kwargs)
@@ -134,12 +105,12 @@ def analyze_output_anomaly(*args: Any, **kwargs: Any) -> Union[List[List[Any]], 
         has_single_cfg = model_configs is not None and not (
             isinstance(model_configs, (list, tuple)) and len(model_configs) == 0
         )
-        if (topk_logprobs is _UNSET or topk_logprobs is None) and has_single_cfg:
+        if topk_logprobs is _UNSET and has_single_cfg:
             tokens = [tokens]
 
     # 纯 Token 批次共享同一个分词器目标时，直接在构造期绑定至 ILLDetector，避免加载默认 logprob 配置及逐条解析
     bound_target = None
-    if _all_none_or_unset(topk_logprobs):
+    if topk_logprobs is _UNSET:
         candidate = (
             model_configs[0] if isinstance(model_configs, (list, tuple)) and len(model_configs) == 1 else model_configs
         )
@@ -147,29 +118,20 @@ def analyze_output_anomaly(*args: Any, **kwargs: Any) -> Union[List[List[Any]], 
             bound_target, _ = extract_tokenizer_target(candidate)
 
     if bound_target is not None:
-        detector = ILLDetector(
-            bound_target,
-            think_end=think_end,
-            repetition_config=repetition_config,
-            rare_chars_model_path=rare_chars_model_path,
-        )
+        detector = ILLDetector(bound_target)
     else:
         detector = ILLDetector(
             config_path=_DEFAULT_CONFIG_PATH,
             mtype_path=_DEFAULT_MTYPE_PATH,
             tk2cat_path=_DEFAULT_TK2CAT_PATH,
-            think_end=think_end,
-            repetition_config=repetition_config,
-            rare_chars_model_path=rare_chars_model_path,
         )
 
     if topk_logprobs is _UNSET:
-        return detector.run(tokens, model_configs, tier=tier, return_detail=return_detail)
+        return detector.run(tokens, model_configs, return_detail=return_detail)
     return detector.run(
         tokens,
         model_configs,
         topk_logprobs=topk_logprobs,
-        tier=tier,
         return_detail=return_detail,
     )
 

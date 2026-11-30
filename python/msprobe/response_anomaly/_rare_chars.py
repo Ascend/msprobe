@@ -31,6 +31,7 @@ import numpy as np
 
 from msprobe.core.common.const import FileCheckConst
 from msprobe.core.common.log import logger
+from msprobe.response_anomaly._tool_spans import resolve_tool_call_markers, split_non_tool_segments
 
 
 # 20 类 token 文字/符号分类编码（0..19）；序列首尾无邻居哨兵使用编码 31
@@ -315,9 +316,9 @@ class _PackedBytes(Sequence):
         return self._buf[int(self._off[i]) : int(self._off[i + 1])]
 
 
-def load_rare_model(model_path=None):
-    """加载并按 (真实路径, 修改时间) 缓存生僻字 GBDT 打分模型及字符频率/转移统计表。"""
-    p = check_read_file(model_path if model_path is not None else DEFAULT_MODEL_PATH)
+def load_rare_model():
+    """加载并缓存内置生僻字 GBDT 打分模型及字符频率/转移统计表。"""
+    p = check_read_file(DEFAULT_MODEL_PATH)
     mkey = (p, os.stat(p).st_mtime_ns)
     if mkey not in _MODEL_CACHE:
         d = load_safe_npz(p)
@@ -338,9 +339,6 @@ def build_rare_tables(chunks, texts, bad_u8, special_ids, model):
     """从解码后的词表预构建逐 token 生僻字检测查表字典（在线检测仅按 token ID 直接索引）。"""
     vocab_size = len(chunks)
     rcls = np.zeros(vocab_size, np.int8)
-    first = np.zeros(vocab_size, np.int8)
-    last = np.zeros(vocab_size, np.int8)
-    lead = np.zeros(vocab_size, bool)
     u8 = np.asarray(bad_u8, dtype=bool).copy()
     fcat = np.zeros(vocab_size, np.int8)
     lcat = np.zeros(vocab_size, np.int8)
@@ -356,12 +354,12 @@ def build_rare_tables(chunks, texts, bad_u8, special_ids, model):
     sp_code, part_code = CI["special"], CI["partial"]
 
     for i, (b, s, is_bad) in enumerate(zip(chunks, texts, u8.tolist())):
-        lead[i] = b[:1] in (b" ", b"\n", b"\t", b"\r")
+        lead_v = b[:1] in (b" ", b"\n", b"\t", b"\r")
         if is_bad:
             rcls[i] = sp_code if i in special_ids else part_code
         else:
             rcls[i] = sp_code if i in special_ids else CI[_classify(s)]
-        first[i], last[i] = _kind(s[:1]), _kind(s[-1:])
+        first_v, last_v = _kind(s[:1]), _kind(s[-1:])
         fcat[i], lcat[i] = _charcat(s[:1]), _charcat(s[-1:])
         u_v, um_v, cmx, cmn, cln, crr, cns = def_u, def_u, 0.0, 0.0, 0.0, 0.0, 0.0
         # 非特殊 token：残缺 UTF-8 字节赋予高稀有度默认分 3.5；正常文本提取字符一元频率、邻接转移与编码层级
@@ -379,12 +377,9 @@ def build_rare_tables(chunks, texts, bad_u8, special_ids, model):
                 cmx, cmn = float(max(tiers)), float(np.float32(sum(tiers) / len(tiers)))
                 cln, crr = float(len(s)), float(cmx >= 3)
                 cns = float(len({_script(ch) for ch in s} - {"space_punct"}))
-        tf[i] = (rcls[i], first[i], last[i], lead[i], u_v, um_v, cmx, cmn, cln, crr, cns)
+        tf[i] = (rcls[i], first_v, last_v, lead_v, u_v, um_v, cmx, cmn, cln, crr, cns)
     return _TableDict(
         rcls=rcls,
-        first=first,
-        last=last,
-        lead=lead,
         u8=u8,
         bytes=_PackedBytes(chunks),
         # 末尾补 0 使 prv/nxt 为 -1（序列起止边界外）时自动映射至类别 0（无邻接字符）
@@ -463,11 +458,18 @@ def _window_share(cls, isl, idx):
 class RareCharDetector:
     """基于纯 Token ID 序列的整条记录生僻字与 UTF-8 乱码检测器。"""
 
-    def __init__(self, tables, model, think_end=None):
-        """绑定预构建词表查表字典、GBDT 打分模型及可选的思考结束 token ID。"""
+    def __init__(self, tables, model, think_end=None, tool_call_markers="auto", think_pairs="auto"):
+        """绑定预构建词表查表字典、GBDT 打分模型、思考结束 token ID 及工具调用排除规则。"""
         self.tables = tables
         self.model = model
         self.think_end = think_end
+        vocab_size = len(tables["rcls"])
+        self.tool_call_markers, self.think_pairs = resolve_tool_call_markers(
+            tables,
+            tool_call_markers=tool_call_markers,
+            think_pairs=think_pairs,
+            vocab_size=vocab_size,
+        )
 
     def _check_tokens(self, tokens):
         """将输入转为一维 int64 数组，并校验所有 token ID 均落在词表有效区间 [0, vocab_size) 内。"""
@@ -479,44 +481,42 @@ class RareCharDetector:
             raise ValueError(f"token id out of range [0, {vocab_size})")
         return tok
 
-    def record_features(self, tokens):
-        """提取整条 token 序列的语种占比、增量 UTF-8 损坏标记、跨语种粘连标记及门控 GBDT 异常分值。"""
-        tok = self._check_tokens(tokens)
-        n, tables = len(tok), self.tables
-        if not n:
-            return {
-                "fs": np.zeros(0),
-                "cls": np.zeros(0, np.int8),
-                "letter": np.zeros(0, bool),
-                "bad_utf8": np.zeros(0, bool),
-                "caseless_after_latin": np.zeros(0, bool),
-                "answer": np.zeros(0, bool),
-                "gb": np.zeros(0),
-            }
+    def _segment_features(self, tok, segs):
+        """在非 tool_call 分段上提取特征：保留跨段累计语种占比与 answer，断开段界邻接与 UTF-8 状态。"""
+        tables = self.tables
+        seg_slices = [tok[s:e] for s, e in segs]
+        cat_tok = seg_slices[0] if len(seg_slices) == 1 else np.concatenate(seg_slices)
+        total = len(cat_tok)
 
-        # 1) 查表计算序列级基础特征：文字类别、前缀同文字占比 fs、拉丁后无空格粘连、思考/回答阶段与增量 UTF-8 校验
-        cls = tables["rcls"][tok]
+        cls = tables["rcls"][cat_tok]
         isl = _LET[cls]
         fs = _share(cls, isl)
-        first, last, lead = tables["first"][tok], tables["last"][tok], tables["lead"][tok]
-        prev_last = np.r_[0, last[:-1]]
-        # 前一个 token 以大小写拉丁字母结尾，且当前 token 无前导空白并以无大小写文字（如汉字/假名）开头
-        caseless = (first == 5) & ~lead & ((prev_last == 1) | (prev_last == 2))
-        answer = np.ones(n, bool) if self.think_end is None else np.zeros(n, bool)
+        prv, nxt = np.r_[-1, cat_tok[:-1]], np.r_[cat_tok[1:], -1]
+
+        if len(seg_slices) == 1:
+            bad_utf8 = _bad_utf8(cat_tok, tables)
+        else:
+            bad_utf8 = np.zeros(total, bool)
+            cur = 0
+            for seg_tok in seg_slices:
+                m = len(seg_tok)
+                prv[cur] = -1
+                nxt[cur + m - 1] = -1
+                bad_utf8[cur : cur + m] = _bad_utf8(seg_tok, tables)
+                cur += m
+
+        answer = np.ones(total, bool) if self.think_end is None else np.zeros(total, bool)
         if self.think_end is not None:
-            hit = np.flatnonzero(tok == self.think_end)
+            hit = np.flatnonzero(cat_tok == self.think_end)
             if len(hit):
                 first_hit = int(hit[0])
                 answer[first_hit:] = True
-        bad_utf8 = _bad_utf8(tok, tables)
-        prv, nxt = np.r_[-1, tok[:-1]], np.r_[tok[1:], -1]
-        pcat, ncat = tables["lcat_s"][prv], tables["fcat_s"][nxt]
 
-        # 2) 门控 GBDT 评估：仅对少数文字字母（fs < 0.05）或 UTF-8 损坏位置组装 21 维特征并推理，其余位置分值保持 -inf
-        gb = np.full(n, -np.inf)
+        pcat, ncat = tables["lcat_s"][prv], tables["fcat_s"][nxt]
+        gb = np.full(total, -np.inf)
         gate = np.flatnonzero((fs < GB_GATE) | bad_utf8)
         if len(gate):
-            t, pc, nc = tok[gate], pcat[gate], ncat[gate]
+            t, pc, nc = cat_tok[gate], pcat[gate], ncat[gate]
             x_mat = np.empty((len(gate), len(GB_INPUTS)))
             x_mat[:, _TOKF_COLS] = tables["tf"][t]
             no_text = x_mat[:, _COL["c_len"]] == 0.0
@@ -535,44 +535,67 @@ class RareCharDetector:
             "cls": cls,
             "letter": isl,
             "bad_utf8": bad_utf8,
-            "caseless_after_latin": caseless,
             "answer": answer,
             "gb": gb,
         }
 
-    def detect(self, tokens, tier="intercept"):
-        """按灵敏度档位（intercept / monitor）检测生僻字或乱码异常，返回 (首次触发前缀长度 fired_at, 规则名)。"""
-        if tier not in ("intercept", "monitor"):
-            raise ValueError(f"tier must be 'intercept' or 'monitor', got {tier!r}")
+    def record_features(self, tokens):
+        """提取整条 token 序列的语种占比、增量 UTF-8 损坏标记及门控 GBDT 异常分值。"""
+        tok = self._check_tokens(tokens)
+        n = len(tok)
+        if not n:
+            return {
+                "fs": np.zeros(0),
+                "cls": np.zeros(0, np.int8),
+                "letter": np.zeros(0, bool),
+                "bad_utf8": np.zeros(0, bool),
+                "answer": np.zeros(0, bool),
+                "gb": np.zeros(0),
+            }
+        return self._segment_features(tok, [(0, n)])
+
+    def detect(self, tokens):
+        """按拦截规则检测生僻字或乱码异常，返回 (首次触发前缀长度 fired_at, 规则名)。"""
         tok = self._check_tokens(tokens)
         n = len(tok)
         if not n:
             return -1, ""
-        feat = self.record_features(tok)
-        # 拦截档（intercept）：仅触发确定性 UTF-8 损坏与高置信度 GBDT 字母异常
-        # 第三项为右邻居依赖偏移：bad_utf8 为纯因果逐字节校验（0 -> pos+1）；GBDT 特征依赖 pos+1（1 -> min(pos+2, n)）
+        segs = (
+            split_non_tool_segments(tok, self.tool_call_markers, self.think_pairs)
+            if self.tool_call_markers
+            else [(0, n)]
+        )
+        return self._detect_segments(tok, segs)
+
+    def _detect_segments(self, tok, segs):
+        """在已切分的非 tool_call 区间上执行生僻字与乱码检测，返回 (原始 1-based fired_at, 规则名)。"""
+        if not segs:
+            return -1, ""
+        n = len(tok)
+        is_full = len(segs) == 1 and segs[0] == (0, n)
+        feat = self._segment_features(tok, segs)
+        if is_full:
+            orig_pos = None
+            seg_end_1b = None
+        else:
+            orig_pos = np.concatenate([np.arange(s, e, dtype=np.int64) for s, e in segs])
+            seg_end_1b = np.concatenate([np.full(e - s, e, dtype=np.int64) for s, e in segs])
+
+        # 拦截规则：触发确定性 UTF-8 损坏与高置信度 GBDT 字母异常
+        # 第三项为右邻居依赖偏移：bad_utf8 为纯因果逐字节校验（0 -> pos+1）；GBDT 特征依赖 pos+1（1 -> min(pos+2, seg_end)）
         checks = [
             (feat["bad_utf8"], "bad_utf8", 0),
             ((feat["gb"] > 3.85) & feat["letter"], "gb>3.85 & letter", 1),
         ]
-        if tier == "monitor":
-            # 监控档（monitor）：追加极低占比跨语种无空格粘连规则，并放宽 GBDT 告警阈值至 2.70；
-            # 粘连规则与 GBDT 对齐同一步长时钟，保证同位置同时命中时高优先级 intercept 规则不被 monitor 规则抢占
-            cand = np.flatnonzero((feat["fs"] < 0.01) & feat["caseless_after_latin"])
-            fsw_ok = np.zeros(n, bool)
-            if len(cand):
-                fsw_ok[cand] = _window_share(feat["cls"], feat["letter"], cand) < 0.05
-            ans_caseless = (feat["fs"] < 0.01) & feat["answer"] & feat["caseless_after_latin"]
-            checks += [
-                (fsw_ok, "fs<0.01 & fsw<0.05 & caseless_after_latin", 1),
-                (ans_caseless, "fs<0.01 & answer & caseless_after_latin", 1),
-                ((feat["gb"] > 2.7) & feat["letter"], "gb>2.70 & letter", 1),
-            ]
         best, best_at = (-1, ""), None
         for mask, name, lookahead in checks:
             h = np.flatnonzero(mask)
             if len(h):
-                fired_at = min(int(h[0]) + 1 + lookahead, n)
+                idx = int(h[0])
+                if is_full:
+                    fired_at = min(idx + 1 + lookahead, n)
+                else:
+                    fired_at = min(int(orig_pos[idx]) + 1 + lookahead, int(seg_end_1b[idx]))
                 if best_at is None or fired_at < best_at:
                     best_at = fired_at
                     best = fired_at, name

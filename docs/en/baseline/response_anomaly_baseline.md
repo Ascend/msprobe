@@ -1,5 +1,7 @@
 # Performance Baseline Report of the Response Anomaly Detection Tool
 
+This document provides the initialization latency, memory footprint, single-request latency, and batch throughput baselines of the msProbe Response Anomaly detection tool in Default Mode (Token-Only Sequence), intended for users evaluating detection overhead.
+
 ## Environment Information
 
 CPU: Apple M5 Max (18 CPU cores, single-process CPU)
@@ -37,7 +39,7 @@ This baseline serves as a reference for single-request full-scan detection laten
 | 4096 | `0.090 ms` | `12.266 ms` | `12.287 ms` / `12.792 ms` | `3.00 μs/tok` | `12.556 ms` |
 | 8192 | `0.153 ms` | `20.709 ms` | `20.507 ms` / `20.930 ms` | `2.50 μs/tok` | `20.870 ms` |
 
-Tier and stress workload reference (sequence length `2048` tokens): Normal sequences show nearly identical latency between `tier="intercept"` (p50 `6.599 ms`) and `tier="monitor"` (p50 `6.614 ms`); under a 5% cross-script stress workload triggering the GBDT gate, detection latency is p50 `6.961 ms` / p95 `10.365 ms`.
+Stress workload reference (sequence length `2048` tokens): Under a 5% cross-script stress workload triggering the GBDT gate, detection latency is p50 `6.961 ms` / p95 `10.365 ms`.
 
 ## Batch Detection Throughput Baseline
 

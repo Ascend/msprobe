@@ -29,6 +29,7 @@ import os
 import numpy as np
 
 from msprobe.response_anomaly._rare_chars import _TableDict, check_read_file, load_safe_npz
+from msprobe.response_anomaly._tool_spans import resolve_tool_call_markers, split_non_tool_segments
 
 
 # 词表归一化后为空（纯空白/标点）的分隔符标记，不进入归一化词流 x
@@ -59,6 +60,9 @@ SEEDS = np.array([0x51ED27, 0x9E3779, 0x7F4A7C, 0x2545F4], np.uint64)
 SDUP_NS = (16,)
 WREP_WINS = (1024, 2048)
 MARK_WINS = (1024,)
+# 连续相同闭合 tool_call 撞墙兜底阈值与允许的纯分隔符间隔上限（兼容 \n 与 DSML 外侧 >/<）
+TOOL_REPEAT_MIN = 32
+_TOOL_REPEAT_MAX_GAP = 8
 # 每个块边界输出的 38 维特征列名顺序
 FEATS = [
     *[f"{f}_n{ng}_W{w}" for ng in NGS for f in FLAGS for w in WINS],
@@ -161,10 +165,13 @@ def _minhash(ids):
         return (x[:, None] * _SEED_MUL + SEEDS).min(0)
 
 
-def _sentences(norm, send, sep):
+def _sentences(norm, send, sep, seg_starts=()):
     """按句末符号或长度上限切分有效句子（>= SENT_MIN 词），返回 [(句末原始 token 下标, 是否近似复述)]。"""
+    starts = set(seg_starts)
     out, cur, hist = [], [], []
     for i, (n, e) in enumerate(zip(norm.tolist(), send.tolist())):
+        if i in starts:
+            cur = []
         if n != sep:
             cur.append(n)
         if e or len(cur) >= SENT_MAX:
@@ -242,7 +249,7 @@ def _answer_start(tok, keep, think_end):
     return int(np.count_nonzero(keep[:end]))
 
 
-def _features(tok, tables, think_end):
+def _features(tok, tables, think_end, seg_starts=()):
     """在所有评估块边界上提取因果的 38 维重复与兜圈特征矩阵（边界 bnd[k] 仅读取前 bnd[k] 个 token）。"""
     tok = np.asarray(tok, np.int64)
     n = len(tok)
@@ -289,7 +296,7 @@ def _features(tok, tables, think_end):
         cols[f"mark_W{w}"] = _win(mcs, bnd, w)
 
     # 5) MinHash 句级复述率 sdup：仅纳入在当前边界前已闭合的句子（side="left" 保证句末下标 < bnd 的因果性）
-    sf = _sentences(norm, tables["send"][tok], SEP)
+    sf = _sentences(norm, tables["send"][tok], SEP, seg_starts=seg_starts)
     s_idx = np.searchsorted(np.array([e for e, _ in sf], np.int64), bnd, side="left")
     dcs = np.r_[0, np.cumsum([d for _, d in sf])]
     for nn in SDUP_NS:
@@ -316,6 +323,24 @@ def _vllm_first_prefix(tok, mn, mx, c):
             t = int(s[k][0]) + p + need
             best = t if best < 0 else min(best, t)
     return best
+
+
+def _tool_repeat_first(tok, tool_spans, norm_table, min_count=TOOL_REPEAT_MIN):
+    """检查无正文间隔下连续完全相同的闭合 tool_call 是否达到 min_count 次，命中时返回 (第 N 次闭合位置, 原因)。"""
+    if len(tool_spans) < min_count:
+        return -1, ""
+    prev_s = prev_e = streak = 0
+    for s, e in tool_spans:
+        if streak > 0 and (e - s) == (prev_e - prev_s) and 0 <= s - prev_e <= _TOOL_REPEAT_MAX_GAP:
+            gap_ok = s == prev_e or bool((norm_table[tok[prev_e:s]] == SEP).all())
+            same = gap_ok and np.array_equal(tok[prev_s:prev_e], tok[s:e])
+        else:
+            same = False
+        streak = streak + 1 if same else 1
+        prev_s, prev_e = s, e
+        if streak >= min_count:
+            return e, f"tool_call_repeat>={min_count}"
+    return -1, ""
 
 
 def _describe(comp):
@@ -425,7 +450,7 @@ def load_repetition_config(config=None):
 class RepetitionDetector:
     """基于纯 Token ID 序列的整条记录重复生成与兜圈推理检测器。"""
 
-    def __init__(self, tables, think_end=None, config=None):
+    def __init__(self, tables, think_end=None, config=None, tool_call_markers="auto", think_pairs="auto"):
         self.tables = validate_repetition_tables(tables)
         self.think_end = think_end
         self.cfg = load_repetition_config(config)
@@ -433,9 +458,16 @@ class RepetitionDetector:
         unsupported = {c["kind"] for c in self.comps} - {"V", "RUN", "M"}
         if unsupported:
             raise ValueError(f"unsupported repetition component kinds: {sorted(unsupported)}")
+        vocab_size = len(self.tables["norm"])
+        self.tool_call_markers, self.think_pairs = resolve_tool_call_markers(
+            self.tables,
+            tool_call_markers=tool_call_markers,
+            think_pairs=think_pairs,
+            vocab_size=vocab_size,
+        )
 
     @classmethod
-    def from_npz(cls, path, think_end="auto", config=None):
+    def from_npz(cls, path, think_end="auto", config=None, tool_call_markers="auto", think_pairs="auto"):
         """从预构建的词表 .npz 文件直接构造检测器（think_end='auto' 时读取归档内的 chat / think_end 元数据）。"""
         tables = load_vocab_npz(path)
         vocab_size = len(tables["norm"])
@@ -453,7 +485,13 @@ class RepetitionDetector:
             if bad_type or not 0 <= int(think_end) < vocab_size:
                 raise ValueError(f"invalid think_end={think_end!r} for vocab size {vocab_size}")
             resolved_think = int(think_end)
-        return cls(tables, think_end=resolved_think, config=config)
+        return cls(
+            tables,
+            think_end=resolved_think,
+            config=config,
+            tool_call_markers=tool_call_markers,
+            think_pairs=think_pairs,
+        )
 
     def _check_tokens(self, tokens):
         tok = np.asarray(tokens, np.int64)
@@ -469,18 +507,14 @@ class RepetitionDetector:
         tok = self._check_tokens(tokens)
         return _features(tok, self.tables, self.think_end)
 
-    def detect(self, tokens, tier="intercept"):
-        """检测重复生成或兜圈推理异常，返回 (最早触发块边界 fired_at, 命中组件描述)；正常时返回 (-1, "")。"""
-        if tier not in ("intercept", "monitor"):
-            raise ValueError(f"tier must be 'intercept' or 'monitor', got {tier!r}")
-        tok = self._check_tokens(tokens)
-        bnd, feat_mat = self.record_features(tok)
+    def _detect_segment(self, tok, think_end, seg_starts=()):
+        bnd, feat_mat = _features(tok, self.tables, think_end, seg_starts=seg_starts)
         col = {f: i for i, f in enumerate(FEATS)}
         best = (-1, "")
         for comp in self.comps:
-            if tier == "intercept" and comp.get("tier", "intercept") == "monitor":
-                continue
             k = comp["kind"]
+            if seg_starts and (k != "M" or not comp["feat"].startswith("sdup_")):
+                continue
             if k == "M":
                 # 窗口尚未填满产生的 NaN 按保守方向替换（下界条件填 -1，上界条件填 2），确保不误触发
                 cond = np.nan_to_num(feat_mat[:, col[comp["feat"]]].astype(np.float64), nan=-1) >= comp["theta"]
@@ -511,3 +545,49 @@ class RepetitionDetector:
             if hit >= 0 and (best[0] < 0 or hit < best[0]):
                 best = hit, _describe(comp)
         return best
+
+    def _detect_segments(self, tok, segs, tool_spans=()):
+        """在已切分的非 tool_call 区间及闭合 tool_call 区间上执行重复检测，返回原始坐标系下最早触发位置与描述。"""
+        if not segs and not tool_spans:
+            return -1, ""
+        if len(segs) == 1 and segs[0] == (0, len(tok)):
+            return self._detect_segment(tok, self.think_end)
+        best = (-1, "")
+        if segs:
+            answer_seen = False
+            for s, e in segs:
+                seg = tok[s:e]
+                seg_te = None if answer_seen else self.think_end
+                at, reason = self._detect_segment(seg, seg_te)
+                if at >= 0:
+                    best = (s + at, reason)
+                    break
+                if not answer_seen and self.think_end is not None and bool((seg == self.think_end).any()):
+                    answer_seen = True
+            if len(segs) > 1:
+                cat_tok = np.concatenate([tok[s:e] for s, e in segs])
+                orig_pos = np.concatenate([np.arange(s, e, dtype=np.int64) for s, e in segs])
+                seg_starts = np.cumsum([e - s for s, e in segs[:-1]], dtype=np.int64).tolist()
+                cat_at, cat_reason = self._detect_segment(cat_tok, self.think_end, seg_starts=seg_starts)
+                if cat_at >= 0:
+                    orig_at = int(orig_pos[cat_at - 1]) + 1
+                    if best[0] < 0 or orig_at < best[0]:
+                        best = (orig_at, cat_reason)
+        if self.comps and tool_spans:
+            tr_at, tr_reason = _tool_repeat_first(tok, tool_spans, self.tables["norm"])
+            if tr_at >= 0 and (best[0] < 0 or tr_at < best[0]):
+                best = (tr_at, tr_reason)
+        return best
+
+    def detect(self, tokens):
+        """检测重复生成或兜圈推理异常，返回 (最早触发块边界 fired_at, 命中组件描述)；正常时返回 (-1, "")。"""
+        tok = self._check_tokens(tokens)
+        if not len(tok):
+            return -1, ""
+        tool_spans = []
+        segs = (
+            split_non_tool_segments(tok, self.tool_call_markers, self.think_pairs, tool_spans=tool_spans)
+            if self.tool_call_markers
+            else [(0, len(tok))]
+        )
+        return self._detect_segments(tok, segs, tool_spans=tool_spans)
