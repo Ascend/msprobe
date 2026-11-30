@@ -74,7 +74,7 @@ plog 中底层 aclnn 算子 deterministic 为 0，中途操作部分为 1 部分
 
 ## 问题结论
 
-1. 本次 Qwen2.5‑omni 训练 loss、grad_norm 复现失败，**并非昇腾算子本身非确定性缺陷**，而是上层业务代码逻辑破坏确定性开关状态引发的偶现问题。
+1. 本次 Qwen2.5-omni 训练 loss、grad_norm 复现失败，**并非昇腾算子本身的非确定性缺陷**，而是上层业务代码逻辑破坏确定性开关状态引发的偶现问题。
 2. `seed_all()` 不传 `mode=True` 时，不会开启 PyTorch 确定性算法开关 `torch.use_deterministic_algorithms(True)`；业务装饰器 `fix_randn` 在运行过程中反复调用无参 `seed_all()`，会将已经置为 True 的确定性开关重置为 False，传导到底层 CANN，使得 aclnn 算子 deterministic 标识由 1 变为 0，算子切换到非确定路径执行。
 
 ## 解决方案

@@ -636,7 +636,7 @@ msprobe.mindspore.seed_all(seed=1234, mode=False, rm_dropout=False)
 
 **函数原型**
 
-```Python
+```python
 class msprobe.mindspore.PrecisionDebugger(config_path=None, task=None, dump_path=None, level=None, step=None)
 ```
 
@@ -662,7 +662,7 @@ class msprobe.mindspore.PrecisionDebugger(config_path=None, task=None, dump_path
 
 **函数原型**
 
-```Python
+```python
 PrecisionDebugger.start(model=None, token_range=None)
 ```
 
@@ -695,7 +695,7 @@ PrecisionDebugger.start(model=None, token_range=None)
 
 **函数原型**
 
-```Python
+```python
 PrecisionDebugger.stop()
 ```
 

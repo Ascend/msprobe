@@ -28,7 +28,7 @@
 │   │   └-- {timestamp}_summary.json
 │   └-- {onnx}        # 原模型dump数据存放路径，onnx分别对应ONNX模型
 │       ├-- Add_100.0.1682148256368588.npy
-│       ├-- input_Add_100.0.1682148256368588.npy  # 如果是ONNX模型，则会dump输入数据，并增加对应的input前缀
+│         ├-- input_Add_100.0.1682148256368588.npy  # 如果是ONNX模型，则会dump输入数据，并增加对应的input前缀
 │       ├-- ...
 │       └-- Where_22.0.1682148253575249.npy
 ├-- input

@@ -51,4 +51,4 @@ msprobe parse -d /path/to/dump_file_directory -o /path/to/output
 
 **输出说明**
 
-上述示例执行完成后，在--output_path参数指定路径下生成--type参数指定的格式文件。--dump_path参数指定为单个文件时只转换单个文件；参数指定为目录时，转换该目录下的所有文件。
+上述示例执行完成后，在--output_path参数指定路径下生成--type参数指定的格式文件。--dump_path参数指定为单个文件时只转换单个文件；--dump_path参数指定为目录时，转换该目录下的所有文件。

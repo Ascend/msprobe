@@ -27,7 +27,7 @@ aclnnEmbeddingDenseBackward 输入为空时，返回值会是默认内存中的�
 
 ### 修改aclnnEmbeddingDenseBackward逻辑
 
-反向如果输入为空，则返回 0 的梯度，重新出包、验证。修改后，反向输出为 0。
+反向输入如果为空，则返回 0 的梯度，重新出包、验证。修改后，反向输出为 0。
 
 ## 问题根因
 

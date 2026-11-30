@@ -322,7 +322,7 @@ mon.stop()
 
 目录结构如下：
 
-```Python
+```text
 <output_dir>/
   rank_<rank_id>/
     module_step0-0.csv

@@ -161,7 +161,7 @@ msprobe acc_check -api_info ./dump.json -o ./checker_result -save_error_data
 **命令格式**
 
 ```bash
-msprobe multi_acc_check -api_info <dump_json_path> [-d device_list] [-o out_path] [-csv_path result_csv_path] [-save_error_data]
+msprobe multi_acc_check -api_info <dump_json_path> [-d <device_list>] [-o <out_path>] [-csv_path <result_csv_path>] [-save_error_data]
 ```
 
 **参数说明**

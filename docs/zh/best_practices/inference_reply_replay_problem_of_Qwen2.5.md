@@ -6,7 +6,7 @@
 
 ## 问题现象
 
-在昇腾环境上，基于 vLLM 推理框架部署 Qwen2.5-7B-Instruct 模型后，某个推理用例偶现持续输出"\n"，回复不终止的问题。问题回复如下图所示。
+在昇腾环境上，基于 vLLM 推理框架部署 Qwen2.5-7B-Instruct 模型后，某个推理用例偶发持续输出"\n"，回复不终止的问题。问题回复如下图所示。
 
 ![](../figures/cases/inference_reply_replay_problem_of_Qwen2.5/bad_response.png)
 
@@ -115,7 +115,7 @@ vllm_ascend: 0.13.0rc1
 
 着重关注异常回复中的第 2 个 token。其原始 logits 满足输出预期（Pxx），说明 Qwen2.5 模型本身推理正常，但结构化后的 logits 中丢失了有效字符 `P` 的内容，变成 `" "`、`"\n"` 等无意义 token。这再次证实了是结构化输出导致的问题。
 
-接下来，对 apply_grammar_bitmask 函数进行分析。从代码中可以看出，结构化的本质是使用 grammar_bitmask numpy 数组对原始 logits 进行掩码操作。因此，采集了"万人研究"后若干 token 的 grammar_bitmask 数据。
+接下来，对 apply_grammar_bitmask 函数进行分析。从代码中可以看出，结构化输出的本质是使用 grammar_bitmask numpy 数组对原始 logits 进行掩码操作。因此，采集了"万人研究"后若干 token 的 grammar_bitmask 数据。
 
 apply_grammar_bitmask 函数源码如下：
 
@@ -164,7 +164,7 @@ class NPUModelRunner(GPUModelRunner):
             self.dumped_tokens_num = 0
 ```
 
-采集到的 grammar_bitmask 数据中，可以发现输出"\""前后，grammar_bitmask 的取值发生了改变，说明解码后端认为回复输出进入了新的 JSON 状态。因此可以想到，解码后端可能将"\""当作了某个字符串的闭合标志，而非普通的 token 输出。
+从采集到的 grammar_bitmask 数据中可以发现输出"\""前后，grammar_bitmask 的取值发生了改变，说明解码后端认为回复输出进入了新的 JSON 状态。因此可以想到，解码后端可能将"\""当作了某个字符串的闭合标志，而非普通的 token 输出。
 
 在回复中搜索"\""，发现"万人研究\""中的"\""确实是 processed_content 这个字符串变量内容里的第一个"\""，按照 JSON 格式标准，应被视为字符串变量的闭合标志。
 

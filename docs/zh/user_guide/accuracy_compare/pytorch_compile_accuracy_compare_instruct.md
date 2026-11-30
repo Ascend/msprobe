@@ -158,10 +158,10 @@ checker.report(result, csv_path="precision_report.csv")
 | --- | --- | --- |
 | [构造参数配置](#构造参数配置) | 配置后端、阈值、graph dump、autocast、输入采集和检查模式 | PyTorch |
 | [指定检查模块](#指定检查模块) | 通过 `wrap`、`wrap_by_policy`、`wrap_all_children` 指定参与 compile 和精度对比的模块 | PyTorch |
-| [跳过检查模块](#跳过检查模块) | 通过 `ignore`、`ignore_by_policy` 跳过不关注模块 | PyTorch |
+| [跳过检查模块](#跳过检查模块) | 通过 `ignore`、`ignore_by_policy` 跳过不关注的模块 | PyTorch |
 | [single-pass 模式](#single-pass-模式) | 原地编译被 wrap 的子模块，并通过 hook 完成快速对比 | PyTorch |
 | [two-pass 模式](#two-pass-模式) | 分别执行 eager 模型和 compiled 模型，比较 loss、输入输出和梯度 | PyTorch |
-| [autocast 精度检查](#autocast-精度检查) | 对被 wrap 模块启用 `torch.autocast`，检查混合精度场景 | PyTorch |
+| [autocast 精度检查](#autocast-精度检查) | 对被 wrap 的模块启用 `torch.autocast`，检查混合精度场景 | PyTorch |
 | [graph dump](#graph-dump) | 保存 PyTorch Dynamo 捕获到的 graph 代码 | PyTorch |
 | [报告说明](#报告说明) | 打印 stdout 报告，可选生成 CSV 报告（`csv_path` 参数） | PyTorch |
 | [多卡 FSDP2 精度检查](#多卡-fsdp2-精度检查) | 在 FSDP2 分片下使用 single-pass 完成逐模块对比，并支持多卡 CSV 报告 | PyTorch |

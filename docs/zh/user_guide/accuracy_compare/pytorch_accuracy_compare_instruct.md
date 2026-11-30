@@ -74,7 +74,7 @@ msprobe compare -tp <target_path> -gp <golden_path> [options]
 
 #### 整网比对场景
 
-整网比对场景是包含：CPU 或 GPU 与 NPU环境的 API 计算数值的整网数据比对；相同模型不同迭代版本的 API 计算数值的整网数据比对。
+整网比对场景包含：CPU 或 GPU 与 NPU环境的 API 计算数值的整网数据比对；相同模型不同迭代版本的 API 计算数值的整网数据比对。
 
 支持单卡和多卡，可同时比对多卡的 dump 数据。多机场景需要每个设备单独执行比对操作。
 
@@ -141,7 +141,7 @@ msprobe compare -tp <target_path> -gp <golden_path> [options]
 
 #### 首差异算子节点识别场景
 
-首差异算子节点识别场景是指：CPU或GPU与NPU环境的网络中通过`msprobe dump`保存数据的数据分析，找到网络精度问题中出现的首个差异算子节点。
+首差异算子节点识别场景是指：对CPU或GPU与NPU环境的网络中通过`msprobe dump`保存数据的数据分析，找到网络精度问题中出现的首个差异算子节点。
 
 支持单卡和多卡，可同时比对多卡的dump数据。
 
@@ -249,7 +249,7 @@ verl训推一致性比对场景：verl强化学习prefill阶段训练和推理�
 > [!NOTE]
 >
 > - Tensor 后处理仅在**真实数据模式**下生效（即 dump 时 config.json 中 `task` 配置为 `"tensor"`）。统计数据模式和 MD5 模式下不生效。
-> - 校准配置文件yaml文件中，如果同时配置左乘、右乘、左右乘，都会生效，且只会生效一次。
+> - 校准配置yaml文件中，如果同时配置左乘、右乘、左右乘，都会生效，且只会生效一次。
 >
 
 配置方式：
@@ -658,7 +658,7 @@ input_args、input_kwargs和output使用统一的命名规则，当值是list类
    "input_args": [
     {
      "type": "torch.Tensor",
-     "dtype": "torch_float32",
+     "dtype": "torch.float32",
      "shape": [
       1,
       64,

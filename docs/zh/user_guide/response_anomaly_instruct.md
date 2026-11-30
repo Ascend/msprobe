@@ -65,7 +65,7 @@ Response Anomaly使用以下配置文件：
 
    > [!NOTE]
    >
-   > msProbe提供了deepseekv3、glm4、qwen3模型的 [mtype_config.json](../../../python/msprobe/response_anomaly/configs/mtype_config.json) 文件和 token_id 与字符类别的映射文件（[deepseekv3_128000.json](../../../python/msprobe/response_anomaly/token2category/deepseekv3_128000.json)、[glm-4-7_151329.json](../../../python/msprobe/response_anomaly/token2category/glm-4-7_151329.json)、[qwen3-30b-a3b_151643.json](../../../python/msprobe/response_anomaly/token2category/qwen3-30b-a3b_151643.json)），若用户使用的是其他模型，请使用以下命令生成对应文件。
+   > msProbe提供了deepseekv3、glm-4、qwen3模型的 [mtype_config.json](../../../python/msprobe/response_anomaly/configs/mtype_config.json) 文件和 token_id 与字符类别的映射文件（[deepseekv3_128000.json](../../../python/msprobe/response_anomaly/token2category/deepseekv3_128000.json)、[glm-4-7_151329.json](../../../python/msprobe/response_anomaly/token2category/glm-4-7_151329.json)、[qwen3-30b-a3b_151643.json](../../../python/msprobe/response_anomaly/token2category/qwen3-30b-a3b_151643.json)），若用户使用的是其他模型，请使用以下命令生成对应文件。
 
    ```bash
    # 进入工具所在路径

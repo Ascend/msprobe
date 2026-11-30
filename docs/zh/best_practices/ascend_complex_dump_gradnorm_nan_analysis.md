@@ -16,7 +16,7 @@
 已排查的实验：
 
 1. export ASCEND_LAUNCH_BLOCKING=1，仍显示 nan。
-2. 关闭 overlap_grad_reduce、overlap_param-gather、use-cp-send-recv-overlap、moe-alltoall-overlap-comm、overlap-p2p-communication，仍显示 nan。
+2. 关闭 overlap-grad-reduce、overlap-param-gather、use-cp-send-recv-overlap、moe-alltoall-overlap-comm、overlap-p2p-communication，仍显示 nan。
 
 ## 定位过程
 
@@ -168,13 +168,13 @@ FA反向放大现象：
 
 ## 问题根因
 
-sparsemode=0 下，MindSpeed 框架把 pre_tockens 默认值设置为 65536，而序列长度为 131072 超了 65536，本来传 causal mask 是三角下全计算的，变成了 band，attn 只能看到有限数据。
+sparsemode=0 下，MindSpeed 框架把 pre_tokens 默认值设置为 65536，而序列长度为 131072 超了 65536，本来传 causal mask 是三角下全计算的，变成了 band，attn 只能看到有限数据。
 
 ## 问题结论
 
-FA 反向数据逐层放大导致 GradNorm 出现 NaN 的根因是：sparsemode=0 下 pre_tockens 默认值（65536）小于实际序列长度（131072），causal mask 由三角下全计算退化为 band，attention 只能看到有限数据。
+FA 反向数据逐层放大导致 GradNorm 出现 NaN 的根因是：sparsemode=0 下 pre_tokens 默认值（65536）小于实际序列长度（131072），causal mask 由三角下全计算退化为 band，attention 只能看到有限数据。
 
 ## 解决方案
 
 - 将 sparsemode 改为 2。
-- 或将 pre_tockens 设为算子默认值 2147483647。
+- 或将 pre_tokens 设为算子默认值 2147483647。

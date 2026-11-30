@@ -42,7 +42,7 @@
 
    权重问题、模型参数配置问题等。
 
-   1. 权重错误会影响wordembedding词表、linear、layerNorm、lmhead。
+   1. 权重错误会影响word embedding词表、linear、layerNorm、lmhead。
 
    2. 参数配置包括padding方式，模型config设置，例如pad_token_id、eos_token_id、max sequence等，可以通过对齐config来规避错误。
 
@@ -87,7 +87,7 @@
 
 - **三方库版本比对**
 
-    通过git分支检查MindIE、vLLM、Transformers等三方库版本是否与标杆对齐。
+    通过git分支检查MindIE、vLLM、Transformers等第三方库版本是否与标杆对齐。
 
     通过pip list检查PyTorch、torch_npu等第三方库版本是否与标杆对齐。
 
@@ -121,7 +121,7 @@
     ```python
     模型配置 (Model Config)
     ==================================================
-    ModelConfig(model='meta-llama/Llama-2-7b-hf', tokenizer='meta-llama/Llama-2-7b-hf', tokenizer_mode=auto, trust_remote_code=True, dtype=torch.float16, seed=0, skip_tokenizer_init=False, use_v2_block_manager=False, ...
+    ModelConfig(model='meta-llama/Llama-2-7b-hf', tokenizer='meta-llama/Llama-2-7b-hf', tokenizer_mode=auto, trust_remote_code=True, dtype=torch.float16, seed=0, skip_tokenizer_init=False, use_v2_block_manager=False, ...)
     ```
 
 ### 4.2 问题复现前置操作
@@ -160,14 +160,14 @@ seed_all(seed=1234, mode=True, rm_dropout=True, is_enhanced=False)
 |--|--|--|
 |seed  |  可选  |随机数种子。默认值为1234。  |
 |mode  |  可选  |确定性计算模式。可配置True或False，默认值为False。该模式同时包含算子计算确定性和通信确定性。  |
-|rm_dropout |   可选  |控制dropout失效的开关，开启后会自动将dropout概率设置为0。可配置 True 或 False，默认值为True。  |
+|rm_dropout |   可选  |控制dropout失效的开关，开启后会自动将dropout概率设置为0。可配置 True 或 False，默认值为False。  |
 |is_enhanced|可选|增强随机性固定的开关。可配置True或False，默认为False，非必选。参数示例：is_enhanced=True。开启该功能后，将进一步固定PyTorch、NumPy以及Python内置随机数生成器的状态。在同一个进程或不同进程中多次执行相同的随机性API，每次生成的随机值都完全相同。这有助于在更复杂的随机场景下实现严格的可复现性。|
 
 ### 4.3 挑选badcase
 
 在大模型推理精度定位场景下，通常会出现两个模型在同一数据集下，表现不一致的情况。比如，问题场景下，经过数据集评测，发现有个问题出现回答错误的情况，但是同样的这个问题，其标杆场景下的结果却是正确的，这时我们就称这个问题为badcase。
 
-在选取到badcase之后，后续的问题就可以演变为单case问题进行定位。后续操作会在第四章节精度问题分场景定位中逐步体现。
+在选取到badcase之后，后续的问题就可以演变为单case问题进行定位。后续操作会在第五章节精度问题分场景定位中逐步体现。
 
 ## 5.  精度问题分场景定位
 
@@ -282,13 +282,13 @@ GPU->vllm/v1/worker/gpu_model_runner.py  GPUModelRunner.execute_model
 
 其中精度标杆在该场景下，可能来自于GPU，也可能来自于历史精度正常版本的NPU基线。
 
-模型配置检查和随机性固定，可以参考 [3.1 检查checklist](#41-检查checklist)和[3.2 问题复现前置操作](#42-问题复现前置操作)，针对于vLLM场景，需要同时设置固定采样随机性：temperature为0。
+模型配置检查和随机性固定，可以参考 [4.1 检查checklist](#41-检查checklist)和[4.2 问题复现前置操作](#42-问题复现前置操作)，针对于vLLM场景，需要同时设置固定采样随机性：temperature为0。
 
 ![image.png](https://raw.gitcode.com/user-images/assets/7898473/425c6827-f81f-4c7c-8a5b-5a4ffd8f4a80/image.png 'image.png')
 
 ###### 5.1.1.2.2 定位过程操作
 
-- 确认首差异token。
+- 确认首个差异token。
 
     可以通过如下方式在vLLM中打印试验case的输出token_id序列，以V1场景为例：
 

@@ -28,7 +28,7 @@ OM模型dump依赖CANN功能，用户可通过环境变量ASCEND_TOOLKIT_HOME修
 
 **安全风险提示**
 
-在模型文件传给工具加载前，用户需要确保传入文件是安全可信的，若模型文件来源官方有提供SHA256等校验值，用户必须要进行校验，以确保模型文件没有被篡改。
+在模型文件传给工具加载前，用户需要确保传入文件是安全可信的，若模型文件来源官方有提供SHA256等校验值，用户必须进行校验，以确保模型文件没有被篡改。
 
 ## 数据采集
 
@@ -99,14 +99,14 @@ dump完成后会打印提示信息`msprobe ends successfully.`输出结果会放
 │   │   │   ├-- output_0.bin
 │   │   │   └-- output_0.npy
 │   │   └-- {timestamp}_summary.json
-│   └-- {onnx} # 原模型dump数据存放路径，onnx分别对应ONNX模型
+│   └-- {onnx} # 原模型dump数据存放路径，onnx对应ONNX模型
 │       ├-- Add_100.0.1682148256368588.npy
 │       ├-- ...
 │       └-- Where_22.0.1682148253575249.npy
 ├-- input
 │   └-- input_0.bin                          # 随机输入数据，若指定了输入数据，则该文件不存在
 └-- model
-    ├-- {om_model_name}.json                    # 离线模型OM模型(.om)通过atc工具转换后的json文件
+    ├-- {om_model_name}.json                    # 离线模型(.om)通过atc工具转换后的json文件
     └-- new_{onnx_model_name}.onnx              # 把每个算子作为输出节点后新生成的ONNX模型
 
 ```

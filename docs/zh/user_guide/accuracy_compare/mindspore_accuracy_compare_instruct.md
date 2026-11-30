@@ -36,7 +36,7 @@ msprobe compare -tp <target_path> -gp <golden_path> [options]
 | ----------------- | -------- |-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | -tp或--target_path | 必选     | NPU环境下的dump.json路径（单卡场景）或dump目录（多卡场景），str类型。                                                                                                                                                                                                  |
 | -gp或--golden_path | 必选     | CPU、GPU或NPU环境下的dump.json路径（单卡场景）或dump目录（多卡场景），str类型。                                                                                                                                                                                          |
-| -o或--output_path  | 可选     | 配置比对结果文件存盘目录，默认会在当前目录创建output目录，str类型。默认输出csv文件，文件名称基于时间戳自动生成，格式为：<br>&#8226; `compare_result_{timestamp}.csv`<br/>&#8226; `compare_result_{rank_id}_{step_id}_{timestamp}.csv`（仅[不同版本下的全量kernel比对](#不同版本下的全量kernel比对)场景支持）。传入`--xlsx`时输出xlsx文件。<br>提示：output目录下与结果文件的同名文件将被删除覆盖。 |
+| -o或--output_path  | 可选     | 配置比对结果文件存盘目录，默认会在当前目录创建output目录，str类型。默认输出csv文件，文件名称基于时间戳自动生成，格式为：<br>&#8226; `compare_result_{timestamp}.csv`<br/>&#8226; `compare_result_{rank_id}_{step_id}_{timestamp}.csv`（仅[不同版本下的全量kernel比对](#不同版本下的全量kernel比对)场景支持）。传入`--xlsx`时输出xlsx文件。<br>提示：output目录下与结果文件同名的文件将被删除覆盖。 |
 | --xlsx | 可选     | 配置比对结果输出为xlsx格式。默认不配置，表示输出csv格式。 |
 | -fm或--fuzzy_match | 可选     | 模糊匹配。开启后，对于网络中同一层级且命名相同仅调用次数不同的API，可匹配并进行比对。通过直接配置该参数开启，默认未配置，表示关闭。                                                                                                                                                                           |
 | -am或--api_mapping | 可选     | 跨框架比对。配置该参数时表示开启跨框架API比对功能，可以指定自定义映射文件*.yaml，不指定映射文件时按照msProbe定义的默认映射关系进行比对。自定义映射文件的格式请参见[自定义映射文件（api_mapping）](#自定义映射文件api_mapping)。仅[跨框架的API比对](#跨框架的api比对)场景需要配置。                                                                          |
@@ -338,7 +338,7 @@ msprobe merge_result -i ./input_dir -o ./output_dir -config ./config.yaml
 1. NPU Name列表示API或module名称。
 2. rank*列为多卡数据。
 3. 不同比对指标的数据通过不同sheet页呈现。
-4. 如果一个API或module在某张卡上找不到数据，汇总结果中将空白呈现。
+4. 如果一个API或module在某张卡上找不到数据，汇总结果将以空白呈现。
 5. 如果比对指标值为N/A，unsupported，Nan，表示无法计算该比对指标值，汇总结果将以`NPU:‘NPU max值’  Bench:‘Bench max值’`呈现。
 6. 针对图示案例，此处NPU:N/A  Bench:N/A表示output为None。
 
@@ -409,9 +409,9 @@ pt_outputs:
 
   实际配置自定义映射文件（API）时需要使用dump文件中的名称。
 
-- 自定义映射文件（API）需要满足ms_args/pt_args列表中的元素个数一致，ms_outputs/pt_outputs相同。
+- 自定义映射文件（API）需要保证ms_args/pt_args列表中的元素个数一致，ms_outputs/pt_outputs相同。
 
-- 须确保自定义映射文件（API）列表配置元素的合法性，比如ms_args/pt_args的API用到的参数只有3个参数，那么用户实际指定的参数序号只能包含0、1、2；另外参数序号列表中的值不能重复。
+- 须确保自定义映射文件（API）列表配置元素的合法性，比如ms_args/pt_args的API用到的参数只有3个，那么用户实际指定的参数序号只能包含0、1、2；另外参数序号列表中的值不能重复。
 
 文件内容示例：
 

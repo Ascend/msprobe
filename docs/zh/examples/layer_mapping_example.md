@@ -95,7 +95,7 @@ GPTModel:
 msprobe graph_visualize -tp ./target_path -gp ./golden_path -o ./output -lm ./mapping.yaml
 ```
 
-可以看到，除了language_model层（NPU多的一层，GPU没有层与其匹配），其余在mapping.yaml文件配置的层均匹配上了。
+可以看到，除了language_model层（NPU多的一层，GPU没有层与其匹配），其余在mapping.yaml文件中配置的层均匹配上了。
 
 ![mapping.png](../figures/visualization/mapping.png)
 
@@ -105,7 +105,7 @@ msprobe graph_visualize -tp ./target_path -gp ./golden_path -o ./output -lm ./ma
 
 ![no_mapping1.png](../figures/visualization/no_mapping1.png)
 
-按前一节过程进行配置，分析可知，节点匹配关系如下：
+按前一节的过程进行配置，分析可知，节点匹配关系如下：
 
 | NPU节点名称           | GPU节点名称                                                          | 差异                                          |
 |-------------------|------------------------------------------------------------------|---------------------------------------------|

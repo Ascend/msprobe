@@ -282,7 +282,7 @@ EP: 64 -> 64
 
 发现在新的切分策略下，"cudagraph_batch_sizes": [8,16,32,64,128,192,256,384] 也可以正常放下。
 
-### vllm 中 input_processor 类型报错：TypeError: '>' not supported between instance of 'str' and 'int'
+### vllm 中 input_processor 类型报错：TypeError: '>' not supported between instances of 'str' and 'int'
 
 ![image](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/error_input_processor_type.png)
 
@@ -478,7 +478,7 @@ act_fn 的实现训练和推理不一致，vllm 侧走的是 vllm_ascend 的 swi
 
 ![image.png](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/disable_think_ablation.png)
 
-关闭 think 模式后，发现还存在重复吐字现象：rollout 生成结果中输出了 eos_token 并未停止回答。猜测可能是 eos_token 未生效。检查模型权重中的 config.json，发现 eos_token_id 集合值与原始模型不一致，定位发现是 VeRL 会覆写 config.json，导致 eos_token_id 被覆盖只剩一个 token_id，因此导致 rollout 生成结果中输出了 eos_token 并未停止回答的问题。
+关闭 think 模式后，发现还存在重复吐字现象：rollout 生成结果中输出了 eos_token 并未停止回答。猜测可能是 eos_token 未生效。检查模型权重中的 config.json，发现 eos_token_id 集合值与原始模型不一致，定位发现是 VeRL 会覆写 config.json，导致 eos_token_id 被覆盖只剩一个 token_id，导致 rollout 生成结果中输出了 eos_token 并未停止回答的问题。
 
 ![image](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/eos_token_overwrite_1.png)
 
@@ -490,7 +490,7 @@ act_fn 的实现训练和推理不一致，vllm 侧走的是 vllm_ascend 的 swi
 
 ## 经验总结
 
-在强化学习业务场景中，训推一致性是核心重难点，而训推数据差异比对是打通该问题的核心手段。msProbe 工具凭借采集范围全、采集效率高的优势，为排查训推差异筑牢基础，同时依托自动化精度比对能力，大幅提升问题定位与整改效率。
+在强化学习业务场景中，训推一致性是核心重难点，而训推数据差异比对是解决该问题的核心手段。msProbe 工具凭借采集范围全、采集效率高的优势，为排查训推差异筑牢基础，同时依托自动化精度比对能力，大幅提升问题定位与整改效率。
 
 结合项目实际落地使用场景，提出三点工具优化建议：
 

@@ -66,14 +66,14 @@ msprobe compare -tp [new_cann_dump_data]/step0 -gp  [old_cann_dump_data]/step0 -
 
 ![](../figures/cases/problem_of_garbled_response_after_cann_upgrade/comparison_result_directory.png)
 
-打开 rank0 比对结果表，可以很快发现首个差异点为 all_reduce API 的输出，同时因其输出的差异，导致 Embedding 层的总输出也存在相同差异。
+打开 rank0 比对结果表，可以很快发现首个差异点为 all_reduce API 的输出，同时，因其输出的差异，Embedding 层的总输出也存在相同差异。
 
 ![](../figures/cases/problem_of_garbled_response_after_cann_upgrade/first_comparison_result.png)
 
 rank0 all_reduce API 输出不一致的可能原因有：
 
 1. rank1~rank7 中存在部分 rank 的 all_reduce 输入不同。
-2. rank0 all_reduce API 的输入仅是统计指标相同，逐元素相比结果有差异。
+2. rank0 all_reduce API 的输入仅是统计指标相同，逐元素比对结果有差异。
 3. all_reduce 算子存在数值偏差。
 
 原因 2、3 的验证需要采集 all_reduce API 的输入输出真实 Tensor，所以先通过查看 rank1~rank7 的比对结果表，确认原因 1 是否存在。
@@ -120,7 +120,7 @@ Dump Embedding 层内所有 API 的输入输出真实数据。
 
 ### 单算子复现
 
-单算子复现的目的是为新版 CANN 的 all_reduce 算子数值偏差提供确凿证据，以便与算子开发团队反馈并推动解决。
+单算子复现的目的是为新版 CANN 的 all_reduce 算子数值偏差提供确凿证据，以便向算子开发团队反馈并推动解决。
 
 首先，根据 all_reduce 的实现原理，计算相同输入下的预期输出。计算脚本如下：
 

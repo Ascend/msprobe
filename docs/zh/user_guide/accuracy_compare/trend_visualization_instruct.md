@@ -130,7 +130,7 @@ tensorboard --logdir out_path --bind_all
    tensorboard --logdir out_path --bind_all
    ```
 
-   最后，在浏览器窗口输入`http://10.123.156.78:6008`。
+   最后，在浏览器窗口输入`http://10.123.12.12:6008`。
 
    **说明**：如果当前服务器开启了防火墙，则此方法无效，需要关闭防火墙，或者尝试后续方法。
 

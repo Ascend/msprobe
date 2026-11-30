@@ -88,7 +88,7 @@ msprobe acc_check -api_info ./dump_path/step{step_number}/rank{rank_number}/dump
 
    - config.yaml 文件通常位于类似 /home/xxx/miniconda3/envs/xxx/lib/python3.8/site-packages/msprobe/pytorch/api_accuracy_checker/config.yaml 的路径中。
 
-   - 进入 config.yaml 文件
+   - 打开 config.yaml 文件
 
       ```bash
       vim /home/xxx/miniconda3/envs/xxx/lib/python3.8/site-packages/msprobe/pytorch/api_accuracy_checker/config.yaml

@@ -31,7 +31,7 @@ msProbe工具通过在ATB模型运行前，执行ATB dump模块加载脚本的�
 
 安装msProbe工具，详情请参见《[msProbe安装指南](../../install_guide/msprobe_install_guide.md)》。
 
-**注意**：当前仅支持通过[源码安装](../../install_guide/msprobe_install_guide.md#23-源码安装)的方式安装带有ATB dump模块的msProbe工具，且编译时需通过`--include-mod`参数指定包含atb_probe模块。
+**注意**：当前仅支持通过[源码安装](../../install_guide/msprobe_install_guide.md#23-源码安装)的方式安装带有ATB dump模块的msProbe工具，且编译时需通过`-e include-mod`参数指定包含atb_probe模块。
 
 **约束**
 

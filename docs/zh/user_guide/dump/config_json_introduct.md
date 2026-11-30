@@ -123,7 +123,7 @@
 | list         | 可选    | 自定义采集的算子列表，list[str]类型，默认未配置（scope也未配置时表示dump所有API的数据）。详细配置方法请参见[list参数配置说明](#list参数配置说明)。                                                                                                                                                                                          |
 | data_mode    | 可选    | dump数据过滤，list[str]类型。详细配置方法请参见[data_mode参数配置说明](#data_mode参数配置说明)。                                                                                                                                                                                                                  |
 | summary_mode | 可选    | 控制dump文件输出的模式，支持PyTorch、MSAdapter、MindSpore动态图。可选参数：<br/>&#8226; md5：dump输出包含CRC-32值以及API统计信息的dump.json文件，用于验证数据的完整性。<br/>&#8226; statistics：dump仅输出包含API统计信息的dump.json文件。<br/>&#8226; xor：仅PyTorch场景支持。dump输出仅包含XOR二进制校验值（字段名为md5），不输出max、min、mean、L2norm统计信息。<br/>默认值为statistics。 |
-| bench_path   | 可选    | 自动控制在PyTorch确定性问题定位时进行md5实时差异分析，即dump存在差异的md5数据，str类型，默认未配置本参数。<br/>需要在bench_path参数传入提前预置的md5数据路径（即在上一次dump操作时，summary_mode参数配置为md5），并且本次dump时同样配置summary_mode为md5。<br/>配置本参数后，dump会判断本次任务中每个tensor与预置的md5数据的差异，识别到差异节点后，进行真实数据dump。<br/>配置示例："bench_path": "./bench_dump_path"。    |
+| bench_path   | 可选    | 自动控制在PyTorch确定性问题定位时进行md5实时差异分析，即dump存在差异的md5数据，str类型，默认未配置本参数。<br/>需要在bench_path参数中传入提前预置的md5数据路径（即在上一次dump操作时，summary_mode参数配置为md5），并且本次dump时同样配置summary_mode为md5。<br/>配置本参数后，dump会判断本次任务中每个tensor与预置的md5数据的差异，识别到差异节点后，进行真实数据dump。<br/>配置示例："bench_path": "./bench_dump_path"。    |
 | diff_nums    | 可选    | 最大差异次数，int类型，默认为1，仅PyTorch md5实时差异分析场景支持（即配置bench_path）。表示第N次差异出现后，不再进行差异分析。过程中检测到差异对应的输入输出数据均dump。<br/>配置为-1时，表示持续检测差异直到训练结束。<br/>配置示例："diff_nums": 3。                                                                                                                            |
 | slice        | 可选    | 对tensor进行切片，list[dict]类型。详细配置方法请参见[slice参数配置说明](#slice参数配置说明)。                                                                                                                                                                                                                     |
 | request_id   | 可选    | 指定request_id对tensor的第0维进行切片，str类型，默认未配置。详细配置方法请参见[request_id参数配置说明](#request_id参数配置说明)。                                                                                                                                                                                            |
@@ -377,7 +377,7 @@ MindSpore动态图场景下，"level"须为"L2"；MindSpore静态图场景下，
 
   配置示例："summary_mode": "md5"。如需使用轻量XOR校验，配置示例："summary_mode": "xor"。
 
-  若用户希望降低大张量场景下的采集开销，可使用编译时包含`--include-mod=xor_checksum`参数的msProbe工具包，安装方法请参考[安装指南-源码安装](../../install_guide/msprobe_install_guide.md#23-源码安装)中的“xor_checksum加速算子”相关指导。配置`summary_mode`为`xor`后，工具会优先使用编译生成的C++加速算子在设备侧计算XOR校验值，可带来数倍性能提升；当加速算子不可用、加载失败或执行异常时，会自动回退到通用实现，采集流程不会中断。
+  若用户希望降低大张量场景下的采集开销，可使用编译时包含`-e include-mod=xor_checksum`参数的msProbe工具包，安装方法请参考[安装指南-源码安装](../../install_guide/msprobe_install_guide.md#23-源码安装)中的“xor_checksum加速算子”相关指导。配置`summary_mode`为`xor`后，工具会优先使用编译生成的C++加速算子在设备侧计算XOR校验值，可带来数倍性能提升；当加速算子不可用、加载失败或执行异常时，会自动回退到通用实现，采集流程不会中断。
 
 - MindSpore静态图场景
 

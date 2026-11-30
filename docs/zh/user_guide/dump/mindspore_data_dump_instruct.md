@@ -369,7 +369,7 @@ dump 结果目录结构示例如下：
   * ②在大模型训练过程中，可能既存在`rank`目录又存在`proc`目录，原因是一些进程可能仅在CPU上完成一些数据预处理操作，没有`rank`信息，此时目录名称为`proc{pid}`，这部分数据一般不存在精度问题，比对和分级可视化等功能将不会支持该目录下的数据解析。
 * `dump_tensor_data`：保存采集到的张量数据。
 * `dump.json`：保存API或Cell前反向数据的统计量信息。包含dump数据的API名称或Cell名称，各数据的dtype、shape、max、min、mean、L2norm（L2范数，平方根）统计信息以及当配置summary_mode="md5"时的CRC-32数据。具体介绍可参考[dump.json文件说明](#dumpjson文件说明)。
-* `dump_error_info.log`：仅在dump工具报错时拥有此记录日志，用于记录dump错误日志。
+* `dump_error_info.log`：仅在dump工具报错时生成此记录日志，用于记录dump错误日志。
 * `stack.json`：API/Cell的调用栈信息。
 * `construct.json`：根据model层级展示分层分级结构，level为L1时，construct.json内容为空。
 
@@ -732,7 +732,7 @@ PrecisionDebugger(config_path=None, task=None, dump_path=None, level=None, step=
 - **config_path** (str)：可选参数，指定dump配置文件路径。参数示例："./config.json"。静态图场景必须配置该路径；动态图场景可不配置该路径，默认使用[config.json](../../../../python/msprobe/config.json)文件的默认配置，配置选项含义可见[config.json介绍](./config_json_introduct.md)。
 - 其他参数均在[config.json](../../../../python/msprobe/config.json)文件中可配，详细配置可见[config.json介绍](./config_json_introduct.md)。
 
-动态图场景下此接口参数均不是必要，且优先级高于[config.json](../../../../python/msprobe/config.json)文件中的配置，但可配置的参数相比config.json较少。静态图场景下必须传入 `config_path`。
+动态图场景下此接口的参数均不是必要的，且优先级高于[config.json](../../../../python/msprobe/config.json)文件中的配置，但可配置的参数相比config.json较少。静态图场景下必须传入 `config_path`。
 
 **返回值说明**
 

@@ -52,7 +52,7 @@
 
 **注意事项**
 
-静态数据采集功能只能获取到系统中的环境变量，shell脚本中解析的超参不支持复杂运算的数据还原，有类似问题时建议使用[动态采集方式](#动态数据采集)。
+静态数据采集功能只能获取到系统中的环境变量，shell脚本中解析的超参不支持复杂运算的数据还原，有类似问题时建议使用[动态数据采集](#动态数据采集)。
 
 **命令格式**
 
@@ -179,7 +179,7 @@ msprobe config_check -c bench_zip_path cmp_zip_path
 
 - bench：bench_zip_path里打包的数据。
 - cmp：cmp_zip_path里打包的数据。
-- result.xlsx：比对结果。里面会有多个sheet页，其中**summary**总览通过情况，其余页是具体检查项的详情。其中step为micro_step。
+- result.xlsx：比对结果。里面会有多个sheet页，其中**summary**总览通过情况，其余页是具体检查项的详情，其中step为micro_step。
 
 | file_name       |pass_check|
 |-----------------|----------|

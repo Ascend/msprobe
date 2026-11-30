@@ -31,7 +31,7 @@ NPU推理结果为1260（错误答案）：
 单case评测（0.1.4版本评分100，0.9.1版本评分0）：
 ![](../figures/cases/ascend_tora_inference_diff_localization/single_case_eval_comparison.png)
 
-因此，GPU与NPU的差异此刻被缩小范围为VLLM版本的差异
+因此，GPU与NPU的差异范围被缩小为VLLM版本的差异
 
 ### 步骤2：详细比对
 
@@ -39,7 +39,7 @@ NPU推理结果为1260（错误答案）：
 
 #### 差异点1
 
-采集数据后首先两个版本输入shape不一致，014会对input_token做pad，pad成8的整数倍（不止是prefill，后续每次decode也会pad成8）
+采集数据后首先发现两个版本输入shape不一致，014会对input_token做pad，pad成8的整数倍（不止是prefill，后续每次decode也会pad成8）
 ![](../figures/cases/ascend_tora_inference_diff_localization/input_shape_pad_diff.png)
 
 #### 差异点2
@@ -142,7 +142,7 @@ output, _ = self.o_proj(attn_output)
 ![](../figures/cases/ascend_tora_inference_diff_localization/attention_left_v014.png)
 ![](../figures/cases/ascend_tora_inference_diff_localization/attention_right_v091.png)
 
-**输入进行手动打印：**
+**对输入进行手动打印：**
 
 qk一致
 ![](../figures/cases/ascend_tora_inference_diff_localization/qk_consistent.png)
@@ -181,7 +181,7 @@ cache = torch.cat((cos, sin), dim=-1)
 
 **修复方案：**
 
-在模型文件中，将hf config.json如下属性做改动：
+在模型文件中，对hf config.json如下属性做改动：
 
 * hf config.json中max_position_embeddings的值16384改为8192
 * hf config.json中rope_theta的值1000000改为100000

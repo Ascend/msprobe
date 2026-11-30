@@ -112,4 +112,4 @@ msprobe compare ends successfully.
 
 ### 查看比对结果
 
-请前往[对比结果说明](infer_compare_result.md)
+请前往[比对结果说明](infer_compare_result.md)
