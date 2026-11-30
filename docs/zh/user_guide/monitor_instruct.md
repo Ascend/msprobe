@@ -325,7 +325,7 @@ param_name可以通过nn.Module的接口`named_parameters()`获取。
 |--------|--------|------|------|
 | **l2_targets** | 必选 | Dict[str, List[str]] | 指定需要监测的模型层配置<br>**支持的hook类型**：<br> • `attention_hook`：监测注意力层<br>&nbsp;&nbsp;▪️ 采集指标：`entropy` `softmax_max`<br>&nbsp;&nbsp;▪️ 必须通过[打印模型结构](#打印模型结构)获取准确层名<br>&nbsp;&nbsp;▪️ 不配置或配置空列表均表示不采集<br>• `linear_hook`：监测线性层<br>&nbsp;&nbsp;▪️ 采集指标：`sr`, `kernel_norm`<br>&nbsp;&nbsp;▪️ 必须通过[打印模型结构](#打印模型结构)获取准确层名，不配置表示不采集<br>&nbsp;&nbsp;▪️ 配置空列表会自动识别符合条件的层（包含`weight`或`wg`2D参数属性的层）<br>• `moe_router_weight_hook`：监测MoE路由权重层<br>&nbsp;&nbsp;▪️ 采集指标：`router_weight_similarity`<br>&nbsp;&nbsp;▪️ 配置为MoE路由线性层（如`router.gate`），需通过[打印模型结构](#打印模型结构)获取准确层名<br>&nbsp;&nbsp;▪️ 不配置或配置空列表均表示不采集<br>• `moe_router_logit_hook`：监测MoE路由输出logits<br>&nbsp;&nbsp;▪️ 采集指标：`per_token_expert_entropy`<br>&nbsp;&nbsp;▪️ 配置为MoE路由线性层（如`router.gate`），需通过[打印模型结构](#打印模型结构)获取准确层名<br>&nbsp;&nbsp;▪️ 不配置或配置空列表均表示不采集 |
 | **recording_l2_features** | 可选 | bool | 是否开启L2层特征数据采集，默认为false表示不采集 |
-| **sa_order** | 可选 | str | 计算`attention_hook`内指标时，指定Attention输入(Q,K)的张量维度排列顺序，支持"s,b,h,d"和"b,s,h,d"，默认为"s,b,h,d"表示输入维度顺序为**s**equence_len​->**b**atch_size​->num_**h**eads​->head_**d**im  |
+| **sa_order** | 可选 | str | 计算`attention_hook`内指标时，指定Attention输入(Q,K)的张量维度排列顺序，支持"s,b,h,d"和"b,s,h,d"，默认为"s,b,h,d"表示输入维度顺序为**s**equence_len->**b**atch_size->num_**h**eads->head_**d**im  |
 
 #### L2可解释特征监测指标说明
 

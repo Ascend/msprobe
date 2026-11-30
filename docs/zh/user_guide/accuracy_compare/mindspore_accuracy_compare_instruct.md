@@ -36,7 +36,7 @@ msprobe compare -tp <target_path> -gp <golden_path> [options]
 | ----------------- | -------- |-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | -tp或--target_path | 必选     | NPU环境下的dump.json路径（单卡场景）或dump目录（多卡场景），str类型。                                                                                                                                                                                                  |
 | -gp或--golden_path | 必选     | CPU、GPU或NPU环境下的dump.json路径（单卡场景）或dump目录（多卡场景），str类型。                                                                                                                                                                                          |
-| -o或--output_path  | 可选     | 配置比对结果文件存盘目录，默认会在当前目录创建output目录，str类型。默认输出csv文件，文件名称基于时间戳自动生成，格式为：<br>&#8226; `compare_result_{timestamp}.csv`<br/>&#8226; `compare_result_{rank_id}_{step_id}_{timestamp}.csv`（仅[不同版本下的全量kernel比对](#不同版本下的全量kernel比对)场景支持）。传入`--xlsx`时输出xlsx文件。<br>提示：output目录下与结果文件的同名文件将被删除覆盖。 |
+| -o或--output_path  | 可选     | 配置比对结果文件存盘目录，默认会在当前目录创建output目录，str类型。默认输出csv文件，文件名称基于时间戳自动生成，格式为：<br>&#8226; `compare_result_{timestamp}.csv`<br/>&#8226; `compare_result_{rank_id}_{step_id}_{timestamp}.csv`（仅[不同版本下的全量kernel比对](#不同版本下的全量kernel比对)场景支持）。传入`--xlsx`时输出xlsx文件。<br>提示：output目录下与结果文件同名的文件将被删除覆盖。 |
 | --xlsx | 可选     | 配置比对结果输出为xlsx格式。默认不配置，表示输出csv格式。 |
 | -fm或--fuzzy_match | 可选     | 模糊匹配。开启后，对于网络中同一层级且命名相同仅调用次数不同的API，可匹配并进行比对。通过直接配置该参数开启，默认未配置，表示关闭。                                                                                                                                                                           |
 | -am或--api_mapping | 可选     | 跨框架比对。配置该参数时表示开启跨框架API比对功能，可以指定自定义映射文件*.yaml，不指定映射文件时按照msProbe定义的默认映射关系进行比对。自定义映射文件的格式请参见[自定义映射文件（api_mapping）](#自定义映射文件api_mapping)。仅[跨框架的API比对](#跨框架的api比对)场景需要配置。                                                                          |
@@ -297,7 +297,7 @@ msprobe merge_result -i <input_dir> -o <output_dir> -config <config-path>
 | 参数名                 | 可选/必选 | 说明                                                         |
 | ---------------------- | --------- | ------------------------------------------------------------ |
 | -i或--input_dir        | 必选      | 多卡比对结果存盘目录，即使用compare比对的结果输出目录，str类型。所有比对结果应全部为真实数据比对结果或统计数据比对结果，否则可能导致汇总数据不完整。 |
-| -o或--output_dir       | 必选      | 数据提取汇总结果存盘目录，str类型。文件名称基于时间戳自动生成，格式为：`multi_ranks_compare_merge_{timestamp}.xlsx`。<br>提示：output目录下与结果文件的同名文件将被删除覆盖。 |
+| -o或--output_dir       | 必选      | 数据提取汇总结果存盘目录，str类型。文件名称基于时间戳自动生成，格式为：`multi_ranks_compare_merge_{timestamp}.xlsx`。<br>提示：output目录下与结果文件同名的文件将被删除覆盖。 |
 | -config或--config-path | 必选      | 指定需要汇总数据的API和比对指标的yaml文件路径，str类型。<br>yaml文件详细介绍见下文“**yaml文件说明**”。 |
 
 **yaml文件说明**

@@ -8,7 +8,7 @@ NPU：Atlas A2 系列产品
 
 CPU：
 
-![输入图片说明](../figures/monitor/cpu_info.png)
+![展示测试环境CPU型号与规格的截图，用于说明基线测试所用处理器的配置信息](../figures/monitor/cpu_info.png)
 
 Torch：2.1.0
 

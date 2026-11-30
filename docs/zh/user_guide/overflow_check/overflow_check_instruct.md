@@ -1,5 +1,7 @@
 # 整网首个溢出节点分析
 
+本文档介绍整网首个溢出节点分析工具overflow_check，可对PyTorch的dump数据进行分析，检测每张卡中产生inf/nan的节点，并找出首个产生inf/nan的rank和节点，适用于需要分析PyTorch dump数据中首个溢出节点的用户。
+
 ## 简介
 
 在分析inf、nan的场景下，会采集多个rank下的多个step的dump数据，前面出现的异常会传播到同rank后续的节点，并通过通信算子传播到其他rank的后续节点中，因此如何分析首个nan出现的节点位置尤为重要。

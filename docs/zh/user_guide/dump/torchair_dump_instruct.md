@@ -1,6 +1,6 @@
 # 基于torch图模式（torchair）推理场景
 
-本文档介绍torch图模式（torchair）推理场景的精度数据采集，通过设置编译配置（CompilerConfig）采集推理过程中间算子的输入、输出数据，适用于需要分析torchair图编译模型推理数据的人员。
+本文档针对torch图模式（torchair）推理场景，说明如何通过CompilerConfig开启GE融合模式与FX模式的dump，采集中间算子的输入、输出数据并查看结果文件目录结构，适用于需要分析torchair图编译模型推理数据的人员。
 
 ## 简介
 

@@ -1,14 +1,16 @@
 # 强化学习训推一致性排查
 
-## 摘要
+本文旨在为强化学习实践者提供一套可落地的稳定性分析框架与解决思路，让模型不仅在训练环境中“游刃有余”，更在推理部署中“表里如一”。
 
-在强化学习系统的开发与部署中，训练与推理阶段的行为偏差——即“训推不一致”——往往是导致训练loss震荡、收敛缓慢甚至reward崩溃的隐性根源。本文首先介绍训推一致性的背景与定义，指出导致训推不一致的本质原因。随后，聚焦训推对齐核心技术：介绍msprobe精度工具以及在训推一致对齐场景下的工具能力。最后，通过一次真实场景的实战案例复盘，展示如何因训推不一致引发训练曲线剧烈波动，以及reward崩溃，通过对齐手段恢复训练稳定性、提升整体训练精度的全过程。本文旨在为强化学习实践者提供一套可落地的稳定性分析框架与解决思路，让模型不仅在训练环境中“游刃有余”，更在推理部署中“表里如一”。
+## 问题背景
+
+在强化学习系统的开发与部署中，训练与推理阶段的行为偏差——即“训推不一致”——往往是导致训练loss震荡、收敛缓慢甚至reward崩溃的隐性根源。本文首先介绍训推一致性的背景与定义，指出导致训推不一致的本质原因。随后，聚焦训推对齐核心技术：介绍msprobe精度工具以及在训推一致对齐场景下的工具能力。最后，通过一次真实场景的实战案例复盘，展示如何因训推不一致引发训练曲线剧烈波动，以及reward崩溃，通过对齐手段恢复训练稳定性、提升整体训练精度的全过程。
 
 ## 1. 训推一致性的背景与意义
 
 ### 1.1 什么是训推不一致？
 
-**训推不一致**指的是 Rollout（推理）引擎与训练引擎之间存在的​**数值不一致性**，即使两个引擎使用完全相同的模型权重，针对相同的 Token 序列，它们计算出的对数概率也可能存在细微差异。该差异映射到模型行为，可以总结为行为策略（behavior policy）和参考策略（reference policy）不一致。
+**训推不一致**指的是 Rollout（推理）引擎与训练引擎之间存在的**数值不一致性**，即使两个引擎使用完全相同的模型权重，针对相同的 Token 序列，它们计算出的对数概率也可能存在细微差异。该差异映射到模型行为，可以总结为行为策略（behavior policy）和参考策略（reference policy）不一致。
 
 行为策略：实际负责生成 rollout 的策略，也就是“你在什么分布下采样到了这些数据”。在现代 LLM-RL 系统里，它对应的是推理引擎里的那套实现（vLLM / SGLang 等），在异步框架下往往还是多个 worker 策略的混合分布。
 
@@ -16,7 +18,7 @@
 
 目标策略：训练目标里要优化的策略，也就是“你想让模型变成什么样”。典型地就是 PPO / GRPO 里的“新策略”（new policy）。
 
-在最经典、理想化的设定里，我们通常期望​**行为策略​=​参考策略**。但在现实系统中，受异步更新、不同推理 / 训练后端、MoE 路由波动甚至硬件数值差异等因素影响，二者往往会出现不同程度的偏离。
+在最经典、理想化的设定里，我们通常期望**行为策略=参考策略**。但在现实系统中，受异步更新、不同推理 / 训练后端、MoE 路由波动甚至硬件数值差异等因素影响，二者往往会出现不同程度的偏离。
 
 ### 1.2 为什么训推一致性难以保证？
 
@@ -41,22 +43,22 @@ y = (x - mean) / sqrt(var + eps) * gamma + beta
 y = fused_rms_norm(x, weight)
 # 单内核：向量化加载 + 寄存器级融合
 # 中间结果截断策略不同 → 最后几位小数差异
-​
+
 ```
 
-#### (2)​**精度类型差异**​：训练 FP32/BF16 与推理 FP16/INT8 量化带来的数值截断
+#### (2)**精度类型差异**：训练 FP32/BF16 与推理 FP16/INT8 量化带来的数值截断
 
-#### (3)​​**并行策略**​：训练时的张量并行 vs 推理时的连续批处理，导致浮点累加顺序差异
+#### (3)**并行策略**：训练时的张量并行 vs 推理时的连续批处理，导致浮点累加顺序差异
 
 ```makeup
 (0.1 + 1e20) - 1e20
 >>> 0
 0.1 + (1e20 - 1e20)
 >>> 0.1
-​
+
 ```
 
-#### (4)​​**随机性控制**​：Dropout、采样策略在训推阶段的实现偏差
+#### (4)**随机性控制**：Dropout、采样策略在训推阶段的实现偏差
 
 ### 1.3 训推不一致的典型后果
 
@@ -64,11 +66,11 @@ y = fused_rms_norm(x, weight)
 
 训推不一致的影响并非均匀分布，其破坏力在两种典型配置下会急剧放大：
 
-​**MoE 架构**​：专家路由的“蝴蝶效应”
+**MoE 架构**：专家路由的“蝴蝶效应”
 
-专家选择机制对数值误差极度敏感。训推两端只要在选择 Top-K 专家时出现微小分歧——哪怕只是单个专家的排序差异——就会导致后续计算路径的彻底分叉。这种分歧不是线性累积，而是​**阶跃式跳变**​：一旦选错专家，后续所有激活值、注意力模式、输出生成都会走向完全不同的分支。
+专家选择机制对数值误差极度敏感。训推两端只要在选择 Top-K 专家时出现微小分歧——哪怕只是单个专家的排序差异——就会导致后续计算路径的彻底分叉。这种分歧不是线性累积，而是**阶跃式跳变**：一旦选错专家，后续所有激活值、注意力模式、输出生成都会走向完全不同的分支。
 
-​**长推理模型**​：误差传播的“雪球效应”
+**长推理模型**：误差传播的“雪球效应”
 
 模型输出越长，浮点误差的累积就越呈指数级扩张。短输出场景下，末尾 token 的 logprob 误差可能仅源于最后一层的数值噪声；而在长推理链中，早期 token 的微小偏差会通过自回归机制逐层传导，最终使末端分布产生数量级的偏移。
 
@@ -81,7 +83,7 @@ y = fused_rms_norm(x, weight)
 ## 2. 训推对齐排查思路及工具
 
 本章节以主流VeRL框架举例，介绍基于该框架下的强化学习训练训推对齐排查思路及MindStudio工具链相关的精度工具。
-目前主流RL算法是基于**On-Policy**前提展开的，**On-Policy**理论要求采样数据的行为策略与梯度计算的目标策略基本保持一致，才能确保梯度估计是无偏的，从而使训练过程更平稳。在强化学习中采样我们称之为**rollout**推理，梯度计算则对应**actor**训练，当推理与训练策略保持一致，即称为训推一致。训推一致性的主要指标为​**logp_diff_mean**​，当**logp_diff_mean**异常时表示强化学习中训练和推理存在一定程度的差异，需进行训推差异的根因查找，其计算公式为：
+目前主流RL算法是基于**On-Policy**前提展开的，**On-Policy**理论要求采样数据的行为策略与梯度计算的目标策略基本保持一致，才能确保梯度估计是无偏的，从而使训练过程更平稳。在强化学习中采样我们称之为**rollout**推理，梯度计算则对应**actor**训练，当推理与训练策略保持一致，即称为训推一致。训推一致性的主要指标为**logp_diff_mean**，当**logp_diff_mean**异常时表示强化学习中训练和推理存在一定程度的差异，需进行训推差异的根因查找，其计算公式为：
 ![logp_diff_mean的计算公式，即经response_mask加权的推理与训练对数概率均值之差](../figures/cases/ascend_rl_train_infer_consistency_alignment/logp_diff_formula.png)
 其中M为response_mask。
 
@@ -91,7 +93,7 @@ y = fused_rms_norm(x, weight)
 
   ```makeup
   actor_rollout_ref.rollout.calculate_log_probs=True  # 默认为False
-  ​
+
   ```
 
 * logp_diff的具体代码实现：
@@ -101,7 +103,7 @@ y = fused_rms_norm(x, weight)
   mean_log_prob_rollout = verl_F.masked_mean(rollout_log_prob, response_mask, axis=-1)
   log_ppl_diff = mean_log_prob_rollout - mean_log_prob_training
   metrics["log_ppl_diff"] = log_ppl_diff.mean().detach().item()
-  ​
+
   ```
 
 当该指标满足以下条件时，需启动训推一致排查：
@@ -112,8 +114,8 @@ y = fused_rms_norm(x, weight)
 
 推理流程中：
 
-* ​**prefill**​：清除上一轮​**kvcache**​，写入当前上下文。
-* ​**decode**​：增量读写​**kvcache**​。
+* **prefill**：清除上一轮**kvcache**，写入当前上下文。
+* **decode**：增量读写**kvcache**。
 
 在实际工程实现中，通常通过**state block**管理缓存，而非逐句强制清除，若出现缓存清理不及时、复用错误、地址偏移等问题，会导致**decode**阶段读取异常，进而引发推理长稳漂移，最终导致后期**logp_diff**变大。
 此种情况下，由于**kvcache**为推理时特有的逻辑，与训练无关，因此在强化学习训练中必会触发**logp_diff**不一致。
@@ -159,14 +161,14 @@ y = fused_rms_norm(x, weight)
 
    ```makeup
    mini_batch_num = train_batch_size/train_ppo_mini_batch_size
-   ​
+
    ```
 
    * 需保证梯度累积步骤数gac =1，计算公式为：
 
    ```makeup
    gac = train_ppo_mini_batch_size*n_resp_per_prompt/train_ppo_micro_batch_size_per_gpu/DP
-   ​
+
    ```
 
    其中，不同训练后端的`DP`计算公式为：
@@ -182,7 +184,7 @@ y = fused_rms_norm(x, weight)
    actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=${train_ppo_micro_batch_size_per_gpu}
    actor_rollout_ref.actor.ppo_epochs=1  # 默认为1
    actor_rollout_ref.rollout.n=${n_resp_per_prompt}
-   ​
+
    ```
 
 2. 关闭训练中`pad`与动态组`batch`，在`VERL`框架脚本中对应的具体超参为：
@@ -190,7 +192,7 @@ y = fused_rms_norm(x, weight)
    ```makeup
    actor_rollout_ref.model.use_remove_padding=True
    actor_rollout_ref.actor.use_dynamic_bsz=False
-   ​
+
    ```
 
 3. 训练与推理的切分配置一致，保证如`TP、PP、CP`等切分策略完全一致。
@@ -198,14 +200,14 @@ y = fused_rms_norm(x, weight)
 
    ```makeup
    data.max_response_length=1
-   ​
+
    ```
 
 5. 训练与推理不带response差异
    有如下两种实现对齐的方案：
 
 * **方案1：将训练变单`prompt`。**
-* ​**方案2：将推理的prefill带上`response`**​，具体为推理做完`prefill`和`decode`拿到完整的`prompt`+`response`后，设`max_response`=`1`重做一次`prefill`(`prompt`+`response`)。
+* **方案2：将推理的prefill带上`response`**，具体为推理做完`prefill`和`decode`拿到完整的`prompt`+`response`后，设`max_response`=`1`重做一次`prefill`(`prompt`+`response`)。
 
 由于后者存在重复推理影响性能，因此本指南优先以前方案1进行操作。
 
@@ -317,7 +319,7 @@ def update_policy(self, data: DataProto):
                      )
                      micro_batch_metrics.update(pg_metrics)
                      ...
-​
+
 ```
 
 如上方代码所示，通过环境变量PROMPTS_ONLY来对单prompt的训练模式进行开关控制，设为1则表示打开单prompt模式。
@@ -349,9 +351,9 @@ Routing Replay有R2/R3两种变体。
 数据采集能力可以使用MindStudio团队提供的msprobe工具。msProbe工具通过在模型脚本中添加`PrecisionDebugger`接口并启动训练的方式，采集模型在运行过程中的精度数据。
 **功能特点**
 
-* ​**多粒度数据采集**​：支持L0（模块级）、L1（API级）以及mix(L0+L1)的不同粒度的数据采集。
-* ​**多种dump模式**​：提供statistics、tensor、acc_check、structure、overflow_check等多种采集模式。
-* ​**灵活的配置选项**​：通过config.json文件可以精确控制采集范围。
+* **多粒度数据采集**：支持L0（模块级）、L1（API级）以及mix(L0+L1)的不同粒度的数据采集。
+* **多种dump模式**：提供statistics、tensor、acc_check、structure、overflow_check等多种采集模式。
+* **灵活的配置选项**：通过config.json文件可以精确控制采集范围。
 
 **使用说明**
 
@@ -373,7 +375,7 @@ Routing Replay有R2/R3两种变体。
              "summary_mode": "statistics"
          }
      }
-     ​
+
      ```
 
    * 采集指定步的tensor值
@@ -391,7 +393,7 @@ Routing Replay有R2/R3两种变体。
             "data_mode": ["all"]
          }
      }
-     ​
+
      ```
 
    此外，在这两种配置基础上常见的几种修改为：* 采集级别：修改level采集“mix”（API+模块级）、“L0”（模块级）、“L1”（API）。
@@ -529,7 +531,7 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
 #### 3.1.4 问题修复
 
-修复mindspeed实现，使得`original_max_position_embeddings=self.config.original_max_position_embeddings,`再次训练，logp_diff下降为0.004左右，reward训练100步稳定上升。
+修复MindSpeed实现，使得`original_max_position_embeddings=self.config.original_max_position_embeddings,`再次训练，logp_diff下降为0.004左右，reward训练100步稳定上升。
 
 ### 3.2 DS3.2 训推对齐案例
 
@@ -565,7 +567,7 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
    ![训练侧matmul算子的输入、权重与输出统计值截图，统计值与推理linear一致但输出不一致](../figures/cases/ascend_rl_train_infer_consistency_alignment/train_matmul_op.png)
 
-   linear和matmul这两个算子不应该有精度问题，我们初步怀疑这两个算子在输入就已经不一致了（​**虽然在统计值上表现一致**​），于是我们进行单算子复现，发现输入一致，这两个算子输出是一致的，我们比对输入和权重，发现权重完全一致，输入存在对不上的情况。
+   linear和matmul这两个算子不应该有精度问题，我们初步怀疑这两个算子在输入就已经不一致了（**虽然在统计值上表现一致**），于是我们进行单算子复现，发现输入一致，这两个算子输出是一致的，我们比对输入和权重，发现权重完全一致，输入存在对不上的情况。
 
    接着继续往前找该输入的来源，在推理和训练中找到了相应的API输出，具体结果如下，具体表现为输入一致，输出也一致。
 

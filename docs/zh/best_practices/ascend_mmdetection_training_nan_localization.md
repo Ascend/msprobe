@@ -1,8 +1,10 @@
 # 基于昇腾的mmdetection训练NaN问题定位
 
+本文记录了通过确定性控制、通信排查与数据流分析逐步定位根因的过程，为类似训练异常排查提供参考。
+
 ## 问题背景
 
-在计算机视觉检测模型的训练中，换用新数据集后出现数值异常（NaN）是常见的排查难题。mmdetection模型在昇腾 NPU 上换用新数据集训练后出现 NaN，且无标杆可供对照。本文记录了通过确定性控制、通信排查与数据流分析逐步定位根因的过程，为类似训练异常排查提供参考。
+在计算机视觉检测模型的训练中，换用新数据集后出现数值异常（NaN）是常见的排查难题。mmdetection模型在昇腾 NPU 上换用新数据集训练后出现 NaN，且无标杆可供对照。
 
 ## 问题现象
 
@@ -77,7 +79,7 @@ export HCCL_EXEC_TIMEOUT=3600
 
 为加快定位，通过 monitor 数据在不开确定性的条件下采集一次。借助 monitor 的 NaN 及时预警功能，可直接在日志中看到最先出现 NaN 的位置：
 
-![](../figures/cases/ascend_mmdetection_training_nan_localization/monitor_nan_warning.png)
+![monitor工具采集的NaN预警日志截图，日志中标注出最先出现NaN的迭代位置](../figures/cases/ascend_mmdetection_training_nan_localization/monitor_nan_warning.png)
 
 根据预警找到对应的落盘数据（某步的 rank6中unreduce），首次出现 nan，后续 post grad 均为 nan。
 

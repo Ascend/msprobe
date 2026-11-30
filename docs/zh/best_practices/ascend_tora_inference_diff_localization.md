@@ -1,5 +1,7 @@
 # 基于昇腾的tora模型推理差异定位
 
+本文档介绍基于昇腾的tora模型推理差异定位过程，通过逐步比对vLLM版本差异定位cos_sin_cache初始化参数不一致的根因并给出config.json配置修复方案，适用于需要在NPU与GPU间定位推理精度差异的开发者。
+
 ## 问题背景
 
 **模型结构：** tora模型+vllm（vllm-ascend）推理框架

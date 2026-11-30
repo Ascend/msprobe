@@ -33,7 +33,7 @@ MindSpore场景分级可视化构图比对：将msProbe工具dump的精度数据
 - 支持跨套件、跨框架的模型比对。
 - 支持不同切分策略下两个模型的精度数据比对：[不同切分策略下的图合并](#不同切分策略下的图合并)。
 
-![vis_show](../../figures/visualization/vis_showcase.png)
+![分级可视化工具的模型层级结构比对界面全貌，展示各层级节点与精度比对结果](../../figures/visualization/vis_showcase.png)
 
 ## 使用前准备
 
@@ -499,7 +499,7 @@ yaml文件中只需配置MindSpore与PyTorch模型代码中功能一致但名称
 
 模型代码示例：
 
-![ms_dump](../../figures/ms_layer.png)
+![MindSpore模型代码中嵌套Layer层名称的示例代码片段，用于配置自定义映射文件](../../figures/ms_layer.png)
 
 ### 分级可视化构图所需dump文件落盘格式
 

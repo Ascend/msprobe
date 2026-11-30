@@ -1,5 +1,7 @@
 # 模型分级可视化如何配置layer mapping映射文件
 
+本文档介绍模型分级可视化中layer mapping映射文件的配置方法，通过module_name映射解决同框架跨套件或跨框架比对时模型层级与层级命名差异导致的节点无法匹配问题，适用于需要进行PyTorch DeepSpeed与Megatron、PyTorch与MindSpore等跨套件或跨框架模型比对并完成节点匹配的用户。
+
 ## 使用场景
 
 同框架跨套件比对（例如PyTorch DeepSpeed vs Megatron），或者跨框架比对（例如PyTorch vs MindSpore），**由于代码实现的差异，导致一些模型层级和层级命名有所不同，无法进行匹配**，需要进行layer层名称映射，才能够比对。

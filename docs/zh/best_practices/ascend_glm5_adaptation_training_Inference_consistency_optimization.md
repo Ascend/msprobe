@@ -4,7 +4,7 @@
 
 ## 案例简介
 
-在大模型强化学习（RL）场景中，训练引擎与推理引擎的精度一致性是决定模型收敛效果的核心难点，训推任何一方的微小数值差异都会随层数累积放大。本文记录了在昇腾平台上使用 VeRL 框架适配 GLM-5 模型、并借助 msProbe 工具开展训推一致性对齐的完整过程，包括整网打通、精度差异点定位与修复、长跑稳定性优化等，为类似大模型强化学习的适配实践提供参考。
+在大模型强化学习（RL）场景中，训练引擎与推理引擎的精度一致性是决定模型收敛效果的核心难点，训推任何一方的微小数值差异都会随层数累积放大。
 
 ## 前期准备
 
@@ -255,7 +255,7 @@ topk_indices → Select → 从MLA的KV中只保留Top-k Token
 
 和预期不一致。查看源码中 max_seq_len 的定义，发现不同版本的定义逻辑不同：verl 0.7.1 版本在该参数未设置时会默认为 max_position_embeddings，而之前的 verl 版本默认设置为 prompt_len+response_len。最后修改 VeRL 训练启动脚本，添加 rollout.max_model_len=$prompt_length+$response_length 解决。
 
-![image.png](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/fix_max_model_len_config.png)
+![VeRL训练启动脚本中新增rollout.max_model_len参数的配置代码片段](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/fix_max_model_len_config.png)
 
 ### AttributeError: 'NPUModelRunner' object has no attribute 'cudagraph_batch_sizes'
 
@@ -302,7 +302,7 @@ prompt:{
 
 对比之前在本地验证的版本下的 request 的 prompt_input 结构发现差异：
 
-![image.png](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/prompt_input_structure_compare.png)
+![VeRL训练启动脚本中新增rollout.max_model_len参数的配置代码片段](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/prompt_input_structure_compare.png)
 
 - vLLM 0.17.0 + VeRL 0.7.1：结构是符合的，不会报错。
 - vLLM 0.17.0 + VeRL commit 0c06358：结构变化了，不兼容。
@@ -456,7 +456,7 @@ Agent 分析结论：
 
 训练和推理数据中对应模块的 MLP 的 gate_up 和 linear_fc1 输出还是对齐的，但后面 rollout 比 train 多经过了 mlp.act_fn.AscendSiluAndMul.forward.0 计算，导致后续 train 和 rollout 的模块输入、输出都不对齐。
 
-![img_v3_0210o_4abbb304-f75c-4369-bad2-78e13e22e30g](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/msagent_mlp_act_fn_analysis.png)
+![MSAgent分析结论截图：rollout比train多经过mlp.act_fn.AscendSiluAndMul计算导致后续模块不对齐](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/msagent_mlp_act_fn_analysis.png)
 
 人工定位结论：
 

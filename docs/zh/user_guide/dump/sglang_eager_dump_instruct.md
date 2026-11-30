@@ -1,5 +1,7 @@
 # SGLang精度数据采集（SGLang版本<0.5.11）
 
+本文档介绍SGLang版本<0.5.11场景下使用msProbe工具采集模型精度数据的方法，涵盖工具使能、参数配置与在线、离线、PD分离场景的数据采集步骤，适用于需要在SGLang框架中进行精度数据采集的用户。
+
 ## 简介
 
 msProbe工具通过在SGLang框架中负责模型前向传播执行的核心类`ModelRunner`中添加`PrecisionDebugger`接口并启动推理的方式，

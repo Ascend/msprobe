@@ -1,5 +1,7 @@
 # msProbe 安装指南
 
+本文档介绍msProbe工具的安装方法，涵盖Linux环境在线安装、离线安装、源码安装及Windows环境安装，并说明安装验证、卸载与升级操作，适用于需要在Linux或Windows环境部署msProbe的用户。
+
 <br>
 
 ## 1. 安装说明

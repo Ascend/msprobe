@@ -1,5 +1,7 @@
 # vLLM采集
 
+本文档介绍msProbe工具在vLLM推理场景中的精度数据采集方法，涵盖vllm-ascend与社区原生vLLM两种实现下的配置与接入方式，适用于需要在vLLM推理过程中采集模型中间过程精度数据的开发和测试人员。
+
 ## 简介
 
 msProbe工具支持在vLLM推理场景中采集模型执行过程中的中间过程精度数据。
@@ -228,7 +230,7 @@ acl_save(tensor, f'./dump/rank{torch.distributed.get_rank()}/tensor.pt')
 
     - `GPUModelRunner`类的`__init__`方法中添加`PrecisionDebugger`接口，传入`config.json`文件路径。
 
-      ```text
+      ```python
       class GPUModelRunner:
           def __init__(
               self,
@@ -249,7 +251,7 @@ acl_save(tensor, f'./dump/rank{torch.distributed.get_rank()}/tensor.pt')
 
       `execute_model`函数通常较长，推荐优先使用`try...finally`方式统一处理结束逻辑，改动最小，也更不容易遗漏返回分支：
 
-      ```text
+      ```python
       @torch.inference_mode()
       def execute_model(
           self,
@@ -274,7 +276,7 @@ acl_save(tensor, f'./dump/rank{torch.distributed.get_rank()}/tensor.pt')
 
       如果不方便使用`try...finally`整体包裹，也可以在对应的`return`前增加如下调用：
 
-      ```text
+      ```python
       if hasattr(self, "debugger"):
           self.debugger.stop()
           self.debugger.step()

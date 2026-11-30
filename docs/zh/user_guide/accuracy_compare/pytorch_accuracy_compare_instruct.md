@@ -398,7 +398,7 @@ PyTorch 精度比对是以 CPU 或 GPU 的计算结果为标杆，通过计算�
 
 默认输出的 `compare_result_{timestamp}.csv` 文件列出了所有执行精度比对的 API 详细信息和比对结果；配置`--xlsx`时，输出文件为 `compare_result_{timestamp}.xlsx`。示例如下：
 
-![compare_result](../../figures/compare_result_1.png)
+![精度比对结果文件示例表格，展示API信息与Result、Err_Message等比对指标列](../../figures/compare_result_1.png)
 
 ![compare_result](../../figures/compare_result_2.png)
 
@@ -523,7 +523,7 @@ warning标记情况：
 自定义标签比对结果文件内，标签配对行的"NPU Name"与"Bench Name"列均带标签前缀（如`(attn)Module.xxx.forward.0.input.0`），未打标签的行无标签前缀，行按照dump序（执行顺序）排列。结果文件表头与其他场景相同，各列含义请参见[指标说明](#指标说明)。
 
 关键字段说明如下：
-![alt text](../../figures/custom_tag_comparison.png)
+![自定义标签比对结果文件的关键字段表格，NPU Name与Bench Name列带标签前缀](../../figures/custom_tag_comparison.png)
 
 | 字段 | 说明 |
 | --- | --- |

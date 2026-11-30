@@ -38,30 +38,30 @@
 
 - **溢出或NaN**，即相较于标杆更频繁地出现`Loss`或`Grad Norm`溢出、`NaN`，如下图所示：
 
-    <img src="https://raw.gitcode.com/user-images/assets/7898473/a5183818-b00b-4f5b-bb23-9b8277f0b004/image.png" alt="image.png" width="650"/>
+    <img src="https://raw.gitcode.com/user-images/assets/7898473/a5183818-b00b-4f5b-bb23-9b8277f0b004/image.png" alt="NPU与标杆训练Loss曲线对比：NPU侧出现NaN与Grad Norm溢出，异常更频繁" width="650"/>
 
 - **首Step Loss差异**，即第0步或前几步`Loss`与标杆出现差异，平均误差大于1%，如下图所示：
 
-    <img src="https://raw.gitcode.com/user-images/assets/7898473/deb21294-900a-4411-9857-890ae31950cd/image.png" alt="image.png" width="400"/>
+    <img src="https://raw.gitcode.com/user-images/assets/7898473/deb21294-900a-4411-9857-890ae31950cd/image.png" alt="Loss与下游任务指标对比：训练Loss与标杆接近，下游评测指标明显偏低" width="400"/>
 
 - **长稳Loss差异**，即前期`Loss`拟合，后期与标杆差异逐渐变大，平均误差大于1%，如下图所示：
 
-    <img src="https://raw.gitcode.com/user-images/assets/7898473/de267ea9-69ba-4f15-a179-54efc1a48528/image.png" alt="image.png" width="400"/>
+    <img src="https://raw.gitcode.com/user-images/assets/7898473/de267ea9-69ba-4f15-a179-54efc1a48528/image.png" alt="前期Loss拟合，后期与标杆差异逐渐变大，平均误差大于1%" width="400"/>
 
 - **尖刺**，即相较于标杆更频繁地出现`Loss`或`Grad Norm`陡增又快速跌落的现象，如下图所示：
 
-    <img src="https://raw.gitcode.com/user-images/assets/7898473/eb705a99-b07c-4014-a966-4136825144a5/image.png" alt="image.png" width="400"/>
+    <img src="https://raw.gitcode.com/user-images/assets/7898473/eb705a99-b07c-4014-a966-4136825144a5/image.png" alt="相较于标杆更频繁地出现Loss或Grad Norm陡增又快速跌落的现象" width="400"/>
 
 - **训练中Loss与标杆相比差异较小但下游任务表现差**，如下图所示：
 
-    <img src="https://raw.gitcode.com/user-images/assets/7898473/e46ee64d-2c1d-4a76-8e99-eec2236165dd/image.png" alt="image.png" width="400"/>
+    <img src="https://raw.gitcode.com/user-images/assets/7898473/e46ee64d-2c1d-4a76-8e99-eec2236165dd/image.png" alt="训练中Loss与标杆相比差异较小但下游任务表现差" width="400"/>
 
 **值得注意的是，哪怕属于同一类问题现象，其根因也复杂各异**，具体可参考[根因介绍](#51-根因介绍)。本文将介绍大模型训练精度问题定位时的整体定位思路和标准流程，以及在定位过程中涉及的训练精度工具使用方法，旨在帮助用户快速熟悉和掌握精度定位流程。
 
 ## 2. 精度问题定位具体步骤
 
 大模型训练整体精度定位流程如图所示。
- <img src="https://raw.gitcode.com/user-images/assets/7898473/83c3651f-ebc3-4683-99fb-6b042d9df5f4/image.png " alt="image.png" width="800"/>
+ <img src="https://raw.gitcode.com/user-images/assets/7898473/83c3651f-ebc3-4683-99fb-6b042d9df5f4/image.png " alt="大模型训练精度定位流程图：CheckList排查、问题复现、分场景定位与定界API" width="800"/>
 本章主要针对迁移场景介绍精度问题定位的具体步骤，旨在帮助用户更快理解工具使用的原理和方法，并举一反三到其他更加具体和复杂的问题场景。
 
 ### 2.1 检查CheckList
@@ -170,14 +170,14 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 
 已经确认排除[CheckList](#21-检查checklist)且能稳定复现后，整体定位流程如下图所示：
 
-<img src="https://raw.gitcode.com/user-images/assets/7898473/d7955340-9bde-479c-801e-f22573f50190/image.png" alt="Your image title" width="800"/>
+<img src="https://raw.gitcode.com/user-images/assets/7898473/d7955340-9bde-479c-801e-f22573f50190/image.png" alt="整体定位流程" width="800"/>
 
 ##### 2.3.1.1 溢出或NaN
 
 **问题描述**
 
 在根据[CheckList](#21-检查checklist)排除其他非算子因素，并且固定随机性的情况下，首先确认该问题是否相较于标杆出现了更频繁的`Loss NaN`或梯度溢出，一般还伴随着`Loss Scale`的持续降低。
-<img src="https://raw.gitcode.com/user-images/assets/7898473/a5183818-b00b-4f5b-bb23-9b8277f0b004/image.png" alt="image.png" width="650"/>
+<img src="https://raw.gitcode.com/user-images/assets/7898473/a5183818-b00b-4f5b-bb23-9b8277f0b004/image.png" alt="溢出或NaN" width="650"/>
 
 **排查思路**
 
@@ -214,7 +214,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 
 在根据[CheckList](#21-检查checklist)排除其他非算子因素，且固定随机性的情况下，`GPU`和`NPU`的第一步或前几步的`Loss`就已经出现差异，平均相对误差大于`1%`。如下图所示。
 
-<img src="https://raw.gitcode.com/user-images/assets/7898473/deb21294-900a-4411-9857-890ae31950cd/image.png" alt="image.png" width="400"/>
+<img src="https://raw.gitcode.com/user-images/assets/7898473/deb21294-900a-4411-9857-890ae31950cd/image.png" alt="首Step Loss差异" width="400"/>
 
 **排查思路**
 
@@ -239,7 +239,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 
 在根据[CheckList](#21-检查checklist)排除其他非算子因素，且固定随机性的情况下，`GPU`和`NPU`训练初期`Loss`能对齐，但是后期训练`Loss`对不齐，后期平均相对误差大于`1%`。如下图所示。
 
-<img src="https://raw.gitcode.com/user-images/assets/7898473/de267ea9-69ba-4f15-a179-54efc1a48528/image.png" alt="image.png" width="400"/>
+<img src="https://raw.gitcode.com/user-images/assets/7898473/de267ea9-69ba-4f15-a179-54efc1a48528/image.png" alt="长稳Loss差异曲线：前期Loss与标杆拟合，后期差异逐渐扩大" width="400"/>
 
 **排查思路**
 
@@ -278,7 +278,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 
 已经确认排除[CheckList](#21-检查checklist)且完成问题复现的前置操作后仍不能稳定复现，整体定位流程如下图所示。
 
-<img src="https://raw.gitcode.com/user-images/assets/7898473/99f2e246-592c-4ee3-aa22-bc47fcceffc4/image.png" alt="Your image title" width="800"/>
+<img src="https://raw.gitcode.com/user-images/assets/7898473/99f2e246-592c-4ee3-aa22-bc47fcceffc4/image.png" alt="不稳定复现场景定位流程图：内存踩踏、算子确定性、硬件与框架排查分支" width="800"/>
 
 ##### 2.3.2.1 内存踩踏
 
@@ -322,7 +322,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 - 特殊随机算子（如`torch.randn`）
  尽管工具内部对于随机的控制是通过设定统一的随机种子进行随机性固定的，但是由于硬件的差异，可能会导致同样的随机种子在不同硬件上生成的随机数不同，如下示例：
 
-    <img src="https://raw.gitcode.com/user-images/assets/7898473/f690a76c-5a00-48ab-ae0b-f77512715275/image.png" alt="Your image title" width="500"/>
+    <img src="https://raw.gitcode.com/user-images/assets/7898473/f690a76c-5a00-48ab-ae0b-f77512715275/image.png" alt="同一随机种子下NPU与GPU生成的随机张量数值对比，可见两者结果不一致" width="500"/>
 
     图中可见，特殊随机算子`torch.randn`在`NPU`和`GPU`上固定随机种子后，仍然生成不同的随机张量。对于此类场景，用户需要将网络中的`randn`在`CPU`上生成后再转对应`device`，这样在host侧生成的随机张量能够保证一样，搬移到`NPU`或者`GPU`设备上仍然一样。
 - 算子暂不支持确定性计算
@@ -400,11 +400,11 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 
 在根据[CheckList](#21-检查checklist)排除其他非算子因素的情况下，强化学习训练中若出现了`reward`相对标杆下降，或伴随`logp_diff`上升等现象，则需对其展开精度排查。
 
-<img src="https://raw.gitcode.com/user-images/assets/7898473/a9411220-551b-4810-9560-6e8d15194203/image.png" alt="Your image title" width="600"/>
+<img src="https://raw.gitcode.com/user-images/assets/7898473/a9411220-551b-4810-9560-6e8d15194203/image.png" alt="reward较标杆下降并伴随logp_diff上升的强化学习训练曲线" width="600"/>
 
 **总体排查流程如下**
 
-<img src="https://raw.gitcode.com/user-images/assets/7898473/c1041303-ad83-4b31-ab0d-bc46bbecc50a/image.png" alt="Your image title" width="700"/>
+<img src="https://raw.gitcode.com/user-images/assets/7898473/c1041303-ad83-4b31-ab0d-bc46bbecc50a/image.png" alt="强化学习精度排查总流程图：基础推理、reward、基础训练、权重同步到训推一致" width="700"/>
 
 ##### 2.3.3.1 基础推理排查
 
@@ -451,7 +451,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 - 跨框架推理（如`vLLM-Ascend` vs `SGLang`）
     数据采集后NPU会与标杆存在大量的层级名称/结构差异，优先以分级可视化工具进行比对，并通过[分级可视化工具](#44-分级可视化工具)的`点点匹配`功能，对因模块名称差异导致未自动匹配的节点进行手动对齐，方便后续进行对比分析。
 
-    <img src="https://raw.gitcode.com/user-images/assets/7898473/1c469d88-ebc5-45eb-b19d-6d40f1568755/image.png" alt="Your image title" width="800"/>
+    <img src="https://raw.gitcode.com/user-images/assets/7898473/1c469d88-ebc5-45eb-b19d-6d40f1568755/image.png" alt="跨框架推理层级名称差异下，用点点匹配手动对齐节点的可视化界面" width="800"/>
 
 除此之外，更详细的操作可参考[推理精度定位指南](./infer_debug_guide.md)。
 
@@ -551,7 +551,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 
 目前主流RL算法是基于`On-Policy`前提展开的，`On-Policy`理论要求采样数据的行为策略与梯度计算的目标策略基本保持一致，才能确保梯度估计是无偏的，从而使训练过程更平稳。在强化学习中采样我们称之为`rollout`推理，梯度计算则对应`actor`训练，当推理与训练策略保持一致，即称为训推一致。
 训推一致性的主要指标为`logp_diff`，当`logp_diff`异常时表示强化学习中训练和推理存在一定程度的差异，需进行训推差异的根因查找，其计算公式为：
-<img src="https://raw.gitcode.com/user-images/assets/7898473/98058476-f95a-44ff-b5d0-7dfb79c1066c/image.png" alt="Your image title" width="400"/>
+<img src="https://raw.gitcode.com/user-images/assets/7898473/98058476-f95a-44ff-b5d0-7dfb79c1066c/image.png" alt="训推一致指标logp_diff计算公式：rollout与训练平均对数概率之差" width="400"/>
 其中`M`为`response_mask`。
 
 在`verl`框架中，对应行为如下：
@@ -679,7 +679,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
     - **方案1：将训练变单`prompt`。**
     - **方案2：将推理的prefill带上`response`**，具体为推理做完`prefill`和`decode`拿到完整的`prompt`+`response`后，设`max_response`=`1`重做一次`prefill`(`prompt`+`response`)。
 
-    由于后者存在重复推理影响性能，因此本指南优先以前方案1进行操作。
+    由于后者存在重复推理影响性能，因此本指南优先以方案1进行操作。
 
     **方案1具体实现**
     在verl框架中针对进行训练的输入数据改动并适配`loss`计算保证不报错，对于不同后端，分别对应的修改文件如下：
@@ -796,7 +796,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 
 对于训推一致的比对，除了`shape`之外，还存在较多的模块层级名称不一致，以`qwen2.5-0.5b`为例，若推理使用`vLLM`后端、训练使用`FSDP`后端，双方对应的模块名称如下：
 
-<img src="https://raw.gitcode.com/user-images/assets/7898473/3d0f7c0d-0f33-4850-af39-ec9b83792dad/image.png" alt="Your image title" width="800"/>
+<img src="https://raw.gitcode.com/user-images/assets/7898473/3d0f7c0d-0f33-4850-af39-ec9b83792dad/image.png" alt="vLLM推理与FSDP训练的模块层级名称对照，可见qkv_proj拆分与rotary位置差异" width="800"/>
 
 可见存在如下差异：
 

@@ -6,7 +6,7 @@
 
 基于MindSpeed和LLamaFactory框架实现的同一模型，在模型超参、环境变量、初始权重、训练数据等一致的前提下，训练过程中出现了精度差异，需要进行**整网比对**寻找精度差异点。
 
-本文选取Qwen2.5vl和Qwen2.5模型，指导用户如何进行MindSpeed&LLamaFactory数据采集和自动比对。
+本文选取Qwen2.5-VL和Qwen2.5模型，指导用户如何进行MindSpeed&LLamaFactory数据采集和自动比对。
 
 ## 数据采集
 
