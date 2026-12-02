@@ -24,7 +24,15 @@ from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 from transformers import AutoTokenizer
-from msprobe.core.common.file_utils import check_path_exists, save_json
+from msprobe.core.common.const import FileCheckConst
+from msprobe.core.common.file_utils import (
+    check_link,
+    check_path_exists,
+    check_path_length,
+    check_path_readability,
+    check_path_type,
+    save_json,
+)
 from msprobe.core.common.cli_help import MindStudioArgumentParser
 
 
@@ -223,13 +231,35 @@ def parse_eos_token(tokenizer, model_name, model_path):
     return result
 
 
+def _load_tokenizer_offline(model_path):
+    raw_path = os.path.expanduser(model_path)
+    check_path_exists(raw_path)
+    check_link(raw_path)
+    real_path = os.path.realpath(raw_path)
+    check_path_length(real_path)
+    check_path_type(real_path, FileCheckConst.DIR)
+    check_path_readability(real_path)
+    try:
+        tokenizer = AutoTokenizer.from_pretrained(  # nosec B615: local offline load with trust_remote_code=False
+            real_path,
+            trust_remote_code=False,
+            local_files_only=True,
+        )
+    except ValueError as exc:
+        if "trust_remote_code" in str(exc):
+            raise ValueError(
+                f"{real_path}: custom tokenizer code execution is disabled (trust_remote_code=False)."
+            ) from exc
+        raise
+    return real_path, tokenizer
+
+
 def main():
     args = parse_args()
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
-    model_path = args.model_path
-    tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True, local_files_only=True)  # nosec B615: 使用Transformer命令加载本地模型路径，不会从Hugging Face上下载，不涉及安全问题
+    model_path, tokenizer = _load_tokenizer_offline(args.model_path)
 
     # 处理model_name
     model_name = args.model_name

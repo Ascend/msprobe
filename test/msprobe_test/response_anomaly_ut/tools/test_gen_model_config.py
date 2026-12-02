@@ -19,8 +19,9 @@ import tempfile
 import json
 import os
 import sys
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 sys.modules['transformers'] = MagicMock()
+from msprobe.core.common.exceptions import FileCheckException
 from msprobe.response_anomaly.tools import gen_model_config
 
 
@@ -107,3 +108,50 @@ class TestTokenInfoDataclass(unittest.TestCase):
         )
         self.assertEqual(info.token_id, 1000)
         self.assertEqual(info.category, "english_latin")
+
+
+class TestOfflineTokenizerLoading(unittest.TestCase):
+    def test_load_tokenizer_offline_disables_trust_remote_code(self):
+        fake_tok = MagicMock()
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(
+                gen_model_config.AutoTokenizer,
+                "from_pretrained",
+                return_value=fake_tok,
+            ) as mock_load:
+                real_path, tok = gen_model_config._load_tokenizer_offline(tmp)
+            self.assertEqual(real_path, os.path.realpath(tmp))
+            self.assertIs(tok, fake_tok)
+            mock_load.assert_called_once_with(
+                os.path.realpath(tmp),
+                trust_remote_code=False,
+                local_files_only=True,
+            )
+
+    def test_load_tokenizer_offline_rejects_custom_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(
+                gen_model_config.AutoTokenizer,
+                "from_pretrained",
+                side_effect=ValueError("Loading this tokenizer requires trust_remote_code=True."),
+            ):
+                with self.assertRaisesRegex(ValueError, "trust_remote_code=False"):
+                    gen_model_config._load_tokenizer_offline(tmp)
+
+    def test_load_tokenizer_offline_reraises_unrelated_value_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(
+                gen_model_config.AutoTokenizer,
+                "from_pretrained",
+                side_effect=ValueError("unrecognized model architecture"),
+            ):
+                with self.assertRaisesRegex(ValueError, "unrecognized model architecture"):
+                    gen_model_config._load_tokenizer_offline(tmp)
+
+    def test_load_tokenizer_offline_rejects_missing_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing_dir = os.path.join(tmp, "does_not_exist")
+            with patch.object(gen_model_config.AutoTokenizer, "from_pretrained") as mock_load:
+                with self.assertRaises(FileCheckException):
+                    gen_model_config._load_tokenizer_offline(missing_dir)
+            mock_load.assert_not_called()
