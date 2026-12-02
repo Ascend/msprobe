@@ -69,7 +69,7 @@ Configure the following files only when using Compatible Mode (Legacy topk_logpr
 
    > [!NOTE]
    >
-   > msProbe provides the [mtype_config.json](../../../python/msprobe/response_anomaly/configs/mtype_config.json) file and token ID-to-character-category mapping files for the DeepSeek-V3, GLM-4, and Qwen3 models ([deepseekv3_128000.json](../../../python/msprobe/response_anomaly/token2category/deepseekv3_128000.json), [glm-4-7_151329.json](../../../python/msprobe/response_anomaly/token2category/glm-4-7_151329.json), [qwen3-30b-a3b_151643.json](../../../python/msprobe/response_anomaly/token2category/qwen3-30b-a3b_151643.json)). If you are using a different model, run the following commands to generate the corresponding files.
+   > msProbe provides the [mtype_config.json](../../../python/msprobe/response_anomaly/configs/mtype_config.json) file and token ID-to-character-category mapping files for the DeepSeek-V3, GLM-4, and Qwen3 models ([deepseekv3_128000.json](../../../python/msprobe/response_anomaly/token2category/deepseekv3_128000.json), [glm-4-7_151329.json](../../../python/msprobe/response_anomaly/token2category/glm-4-7_151329.json), [qwen3-30b-a3b_151643.json](../../../python/msprobe/response_anomaly/token2category/qwen3-30b-a3b_151643.json)). If you are using a different model, run the following commands to generate the corresponding files. Ensure that the local model directory comes from a trusted source; `gen_model_config.py` loads built-in tokenizers offline with `trust_remote_code=False` and never executes custom tokenization code from the model directory.
 
    ```bash
    # Enter the tool directory.

@@ -432,6 +432,27 @@ def _load_object_bundle(target: Any, rare_model: Any):
     return cached[1], cached[2], rare_model, cached[3]
 
 
+def load_auto_tokenizer_offline(path: str, loader: Any = None) -> Any:
+    """Load a built-in tokenizer strictly offline with trust_remote_code disabled."""
+    if loader is None:
+        from transformers import AutoTokenizer
+
+        loader = AutoTokenizer.from_pretrained
+    try:
+        return loader(  # nosec B615: local offline load with trust_remote_code=False
+            path,
+            trust_remote_code=False,
+            local_files_only=True,
+        )
+    except ValueError as exc:
+        if "trust_remote_code" in str(exc):
+            raise ValueError(
+                f"{path}: custom tokenizer code execution is disabled (trust_remote_code=False); "
+                "pass an initialized in-memory tokenizer instance (e.g., llm.get_tokenizer()) instead."
+            ) from exc
+        raise
+
+
 def load_vocab_bundle(target):
     """Parse and cache rare-character and repetition lookup tables for a tokenizer target."""
     rare_model = load_rare_model()
@@ -476,21 +497,7 @@ def load_vocab_bundle(target):
     if bundle is None:
         if json_path is None:
             # 目录不含 tokenizer.json 时，仅限本地离线且禁用 trust_remote_code 加载内置慢速分词器提取词表
-            from transformers import AutoTokenizer
-
-            try:
-                tok_obj = AutoTokenizer.from_pretrained(  # nosec B615
-                    abspath,
-                    trust_remote_code=False,
-                    local_files_only=True,
-                )
-            except ValueError as exc:
-                if "trust_remote_code" in str(exc):
-                    raise ValueError(
-                        f"{abspath}: custom tokenizer code execution is disabled (trust_remote_code=False); "
-                        "pass an initialized in-memory tokenizer instance (e.g., llm.get_tokenizer()) instead."
-                    ) from exc
-                raise
+            tok_obj = load_auto_tokenizer_offline(abspath)
             chunks, piece_lens, missing_ids, sp_ids, think_det, tool_markers, think_pairs = _parse_object_with_spans(
                 tok_obj, extra_pieces=cfg_pieces
             )

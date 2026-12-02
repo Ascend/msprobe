@@ -26,6 +26,8 @@ from functools import lru_cache
 from transformers import AutoTokenizer
 from msprobe.core.common.file_utils import check_path_exists, save_json
 from msprobe.core.common.cli_help import MindStudioArgumentParser
+from msprobe.response_anomaly._rare_chars import check_read_dir
+from msprobe.response_anomaly._vocab import load_auto_tokenizer_offline
 
 
 def parse_args():
@@ -255,8 +257,8 @@ def main():
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
-    model_path = args.model_path
-    tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True, local_files_only=True)  # nosec B615: 使用Transformer命令加载本地模型路径，不会从Hugging Face上下载，不涉及安全问题
+    model_path = check_read_dir(args.model_path)
+    tokenizer = load_auto_tokenizer_offline(model_path, loader=AutoTokenizer.from_pretrained)
 
     # 处理model_name
     model_name = args.model_name

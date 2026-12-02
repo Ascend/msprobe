@@ -204,15 +204,21 @@ class TestMainDecodeCompatibility(unittest.TestCase):
         decode_results = {0: "hello", 1: "world", 2: "", 3: "<|special|>"}
         tok = FakeSlowTokenizer(vocab, decode_results)
         saved = []
-        args = MagicMock(model_path="D:/fake", model_name="fake_model")
 
         with tempfile.TemporaryDirectory() as tmp:
+            args = MagicMock(model_path=tmp, model_name="fake_model")
             with patch.object(gen_model_config, "parse_args", return_value=args), \
-                 patch.object(gen_model_config.AutoTokenizer, "from_pretrained", return_value=tok), \
+                 patch.object(gen_model_config.AutoTokenizer, "from_pretrained", return_value=tok) as mock_load, \
                  patch.object(gen_model_config, "save_json", side_effect=lambda p, d, **kw: saved.append((p, d))), \
                  patch.object(gen_model_config, "check_path_exists"), \
                  patch("os.getcwd", return_value=tmp):
                 gen_model_config.main()
+
+            mock_load.assert_called_once_with(
+                os.path.realpath(tmp),
+                trust_remote_code=False,
+                local_files_only=True,
+            )
 
         self.assertEqual(saved[0][1], {"fake-model": {"bos": None, "eos": None}})
         token2cat_path, id_to_category = saved[1]
@@ -221,3 +227,37 @@ class TestMainDecodeCompatibility(unittest.TestCase):
             id_to_category,
             {0: "english_latin", 1: "english_latin_space", 2: "whitespace", 3: "english_latin"},
         )
+
+    def test_main_rejects_custom_tokenizer_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args = MagicMock(model_path=tmp, model_name="evil_model")
+            with patch.object(gen_model_config, "parse_args", return_value=args), \
+                 patch.object(
+                     gen_model_config.AutoTokenizer,
+                     "from_pretrained",
+                     side_effect=ValueError("Loading this tokenizer requires trust_remote_code=True."),
+                 ):
+                with self.assertRaisesRegex(ValueError, "trust_remote_code=False"):
+                    gen_model_config.main()
+
+    def test_main_reraises_unrelated_value_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args = MagicMock(model_path=tmp, model_name="bad_model")
+            with patch.object(gen_model_config, "parse_args", return_value=args), \
+                 patch.object(
+                     gen_model_config.AutoTokenizer,
+                     "from_pretrained",
+                     side_effect=ValueError("unrecognized model architecture"),
+                 ):
+                with self.assertRaisesRegex(ValueError, "unrecognized model architecture"):
+                    gen_model_config.main()
+
+    def test_main_rejects_nonexistent_model_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing_dir = os.path.join(tmp, "does_not_exist")
+            args = MagicMock(model_path=missing_dir, model_name="missing_model")
+            with patch.object(gen_model_config, "parse_args", return_value=args), \
+                 patch.object(gen_model_config.AutoTokenizer, "from_pretrained") as mock_load:
+                with self.assertRaises(FileNotFoundError):
+                    gen_model_config.main()
+            mock_load.assert_not_called()
