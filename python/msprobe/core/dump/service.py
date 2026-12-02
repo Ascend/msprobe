@@ -28,6 +28,7 @@ from msprobe.core.common.utils import Const, print_tools_ends_info, DumpPathAggr
 from msprobe.core.dump.api_dump.api_registry import ApiRegistry
 from msprobe.core.dump.data_dump.data_collector import build_data_collector
 from msprobe.core.dump.data_dump.json_writer import is_json_enabled
+from msprobe.core.dump.hook_manager import BaseHookManager
 from msprobe.core.dump.kernel_dump.kernel_config import create_kernel_config_json
 
 
@@ -169,6 +170,11 @@ class BaseService(ABC):
 
     def start(self, model=None, token_range=None, rank_id=None, scheduled_tokens=None):
         """Common start flow."""
+        # Reset per-thread hook bookkeeping at session start. If an API raised
+        # mid-collection in a previous session, its leaked inner_api_count would
+        # silently disable API collection for every later session that never
+        # calls step().
+        BaseHookManager.reset_status()
         self._process_iteration()
         if not self._is_dump_enabled:
             self._disable_dump_runtime()

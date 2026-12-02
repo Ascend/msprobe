@@ -15,12 +15,14 @@
 # -------------------------------------------------------------------------
 
 import functools
+import threading
 from collections import defaultdict
 
 import torch
-import torch.nn as nn
+from torch import nn
 import torch.utils.hooks as full_hooks
 
+from msprobe.core.dump.hook_manager import BaseHookManager
 from msprobe.pytorch.common.utils import register_forward_pre_hook, is_float8_tensor
 
 
@@ -28,7 +30,7 @@ class HOOKModule(nn.Module):
     module_count = defaultdict(int)
 
     def __init__(self, hook_build_func) -> None:
-        super(HOOKModule, self).__init__()
+        super().__init__()
         prefix = self.prefix_api_name if hasattr(self, "prefix_api_name") else ""
         op_is_distributed = self.op_is_distributed if hasattr(self, "op_is_distributed") else False
         if callable(hook_build_func):
@@ -62,10 +64,19 @@ class HOOKModule(nn.Module):
         if len(full_backward_hooks) > 0:
             bw_hook = full_hooks.BackwardHook(self, full_backward_hooks)
             args = bw_hook.setup_input_hook(args)
-        if torch._C._get_tracing_state():
-            result = self._slow_forward(*args, **kwargs)
-        else:
-            result = self.forward(*args, **kwargs)
+        try:
+            if torch._C._get_tracing_state():
+                result = self._slow_forward(*args, **kwargs)
+            else:
+                result = self.forward(*args, **kwargs)
+        except Exception:
+            # If the hooked API raises, the forward hooks below are skipped and
+            # the inner_api_count borrowed by forward_pre_hook leaks. Return it
+            # so later API collection is not silently disabled, then re-raise.
+            tid = threading.get_ident()
+            if BaseHookManager.inner_api_count.get(tid, 0) > 0:
+                BaseHookManager.inner_api_count[tid] -= 1
+            raise
         for hook in self._forward_hooks.values():
             hook_result = hook(self, args, kwargs, result)
             if hook_result is not None:
