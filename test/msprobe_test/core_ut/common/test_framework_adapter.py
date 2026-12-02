@@ -222,6 +222,30 @@ class TestFmkAdp(unittest.TestCase):
     # ── load_checkpoint ──
 
     @patch("msprobe.core.common.framework_adapter.check_file_or_directory_path")
+    def test_load_checkpoint_mindspore_uses_adapter(self, mock_check):
+        FmkAdp.set_fmk(Const.MS_FRAMEWORK)
+        FmkAdp._framework = MagicMock()
+        expected = {"weights": [1]}
+        FmkAdp._framework.load_checkpoint.return_value = expected
+
+        result = FmkAdp.load_checkpoint("checkpoint.ckpt")
+
+        self.assertIs(result, expected)
+        FmkAdp._framework.load_checkpoint.assert_called_once_with("checkpoint.ckpt")
+
+    @patch("msprobe.core.common.framework_adapter.check_file_or_directory_path")
+    def test_load_checkpoint_mindspore_wraps_errors(self, mock_check):
+        FmkAdp.set_fmk(Const.MS_FRAMEWORK)
+        FmkAdp._framework = MagicMock()
+        FmkAdp._framework.load_checkpoint.side_effect = OSError("corrupted checkpoint")
+
+        with self.assertRaises(RuntimeError) as ctx:
+            FmkAdp.load_checkpoint("checkpoint.ckpt")
+
+        self.assertIn("checkpoint.ckpt", str(ctx.exception))
+        self.assertIsInstance(ctx.exception.__cause__, OSError)
+
+    @patch("msprobe.core.common.framework_adapter.check_file_or_directory_path")
     def test_load_checkpoint_to_cpu(self, mock_check):
         import torch
         fd, path = tempfile.mkstemp(suffix=".pt", text=False)
