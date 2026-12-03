@@ -422,13 +422,12 @@ class PytorchDataProcessor(BaseDataProcessor):
         else:
             tensor_stat.max = torch.max(data_clone)
             tensor_stat.min = torch.min(data_clone)
-            if (
-                precision != Const.DUMP_PRECISION_HIGH
-                and data_clone.dtype != torch.float64
-                and data_clone.is_floating_point()
-            ):
-                tensor_stat.mean = torch.mean(data_clone)
-                tensor_stat.norm = torch.norm(data_clone)
+            if precision == Const.DUMP_PRECISION_HIGH or data_clone.dtype == torch.float64:
+                data_clone = data_clone.float()
+            elif not data_clone.is_floating_point():
+                return tensor_stat
+            tensor_stat.mean = torch.mean(data_clone)
+            tensor_stat.norm = torch.norm(data_clone)
         return tensor_stat
 
     def dump_async_data(self):

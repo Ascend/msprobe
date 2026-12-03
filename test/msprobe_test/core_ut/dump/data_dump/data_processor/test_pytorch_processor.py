@@ -175,6 +175,63 @@ class TestPytorchDataProcessor(unittest.TestCase):
         self.assertIsNone(result.mean)
         self.assertIsNone(result.norm)
 
+    def test_get_stat_info_float_high_precision(self):
+        tensor = torch.tensor([1.0, 2.0, 3.0])
+        result = self.processor.get_stat_info(tensor, precision=Const.DUMP_PRECISION_HIGH)
+
+        self.assertEqual(result.max, 3.0)
+        self.assertEqual(result.min, 1.0)
+        self.assertEqual(result.mean, 2.0)
+        self.assertEqual(result.norm.item(), torch.norm(tensor.float()).item())
+        self.assertEqual(result.mean.dtype, torch.float32)
+        self.assertEqual(result.norm.dtype, torch.float32)
+
+    def test_get_stat_info_bfloat16_high_precision(self):
+        tensor = torch.tensor([1.0, 2.0, 3.0], dtype=torch.bfloat16)
+        result = self.processor.get_stat_info(tensor, precision=Const.DUMP_PRECISION_HIGH)
+
+        self.assertEqual(result.max, 3.0)
+        self.assertEqual(result.min, 1.0)
+        self.assertEqual(result.mean.item(), 2.0)
+        self.assertEqual(result.norm.item(), torch.norm(tensor.float()).item())
+        self.assertEqual(result.mean.dtype, torch.float32)
+        self.assertEqual(result.norm.dtype, torch.float32)
+
+    def test_get_stat_info_float64_high_precision(self):
+        # torch.mean/torch.norm 不支持 float64，high 模式下先转 float32 再计算
+        tensor = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float64)
+        result = self.processor.get_stat_info(tensor, precision=Const.DUMP_PRECISION_HIGH)
+
+        self.assertEqual(result.max, 3.0)
+        self.assertEqual(result.min, 1.0)
+        self.assertEqual(result.mean, 2.0)
+        self.assertEqual(result.norm.item(), torch.norm(tensor.float()).item())
+        self.assertEqual(result.mean.dtype, torch.float32)
+        self.assertEqual(result.norm.dtype, torch.float32)
+
+    def test_get_stat_info_int_high_precision(self):
+        tensor = torch.tensor([1, 2, 3], dtype=torch.int32)
+        result = self.processor.get_stat_info(tensor, precision=Const.DUMP_PRECISION_HIGH)
+
+        self.assertEqual(result.max, 3)
+        self.assertEqual(result.min, 1)
+        self.assertEqual(result.mean.item(), 2.0)
+        self.assertEqual(result.norm.item(), torch.norm(tensor.float()).item())
+        self.assertEqual(result.mean.dtype, torch.float32)
+        self.assertEqual(result.norm.dtype, torch.float32)
+
+    def test_get_stat_info_float64_low_precision(self):
+        # low 模式下 float64 同样需要转 float32 才能计算 mean/norm
+        tensor = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float64)
+        result = self.processor.get_stat_info(tensor, precision=Const.DUMP_PRECISION_LOW)
+
+        self.assertEqual(result.max, 3.0)
+        self.assertEqual(result.min, 1.0)
+        self.assertEqual(result.mean, 2.0)
+        self.assertEqual(result.norm.item(), torch.norm(tensor.float()).item())
+        self.assertEqual(result.mean.dtype, torch.float32)
+        self.assertEqual(result.norm.dtype, torch.float32)
+
     def test_get_stat_info_empty(self):
         tensor = torch.tensor([])
         result = self.processor.get_stat_info(tensor)
