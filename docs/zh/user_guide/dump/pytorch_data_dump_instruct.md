@@ -369,7 +369,7 @@ dump.json is at ./dump_path/step*
   * ②在大模型训练过程中，可能既存在`rank`目录又存在`proc`目录，原因是一些进程可能仅在CPU上完成一些数据预处理操作，没有`rank`信息，此时目录名称为`proc{pid}`，这部分数据一般不存在精度问题，比对、分级可视化和溢出检测等功能将不会支持该目录下的数据解析。
 * `dump_tensor_data`：保存采集到的张量数据。
 * `dump.json`：保存API或Module前反向数据的统计量信息，包含dump数据的API名称或Module名称，各数据的dtype、shape、max、min、mean、L2norm（L2范数，平方根）统计信息，以及根据`summary_mode`配置输出的校验值（`md5`对应CRC-32字段`md5`，`xor`对应XOR校验字段`md5`）。具体介绍可参考[dump.json文件说明](#dumpjson文件说明)。
-  * 当Tensor的数据格式为NZ格式时，dump.json中max、min、mean、L2norm（L2范数，平方根）统计信息均为`null`，且仅当Tensor的数据类型为torch.float32、torch.float16、torch.bfloat16中的一种时，才会计算mean、L2norm统计信息，其它数据类型仅计算max、min统计信息。
+  * 当Tensor的数据格式为NZ格式时，不计算统计信息，dump.json中max、min、mean、L2norm（L2范数，平方根）统计信息均为`null`。当Tensor的数据格式不为NZ格式时，对于非浮点数类型Tensor，仅计算max、min统计信息，不计算mean、L2norm统计信息（除非precision为`"high"`）。又因为在昇腾平台上，部分版本PyTorch的`torch.mean`、`torch.norm` API不支持torch.float64类型Tensor，所以计算mean、L2norm统计信息时，会将torch.float64类型Tensor转换为torch.float32类型，可能出现max、min值不溢出，mean、L2norm值溢出的情况。
   * 当`summary_mode`配置为`xor`时，dump.json仅输出XOR校验值，不输出max、min、mean、L2norm统计信息。加速算子不可用时自动回退到通用实现。
   * 当task为`"nan_check"`时，默认`isnan`模式为每个输入、输出tensor记录`is_nan`（`1`表示含NaN，`0`表示不含NaN，`null`表示无法检测）；`slot`模式按API记录寄存器检测结果。两种模式均不计算统计值，详见[nan_check配置](./config_json_introduct.md#task配置为nan_check)和[完整使用示例](./pytorch_nan_check_quickstart.md)。
   * 当dump时使用了`tag`接口，`dump.json`文件中被标注的条目还会包含`alias`字段，详细用法请参见[自定义标签](#自定义标签)。
