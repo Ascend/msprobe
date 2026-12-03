@@ -16,6 +16,7 @@
 
 import concurrent
 import copy
+import json
 import os
 import threading
 import traceback
@@ -180,23 +181,48 @@ class DataWriter:
         self.crc32_stack_list = []
         return results
 
+    def _load_existing_data(self, file_path):
+        """Read the DATA field already flushed to the given dump artifact; return None when absent or unreadable."""
+        if not file_path or not os.path.exists(file_path):
+            return None
+        try:
+            with FileOpen(file_path, "r") as f:
+                existing = json.load(f)
+        except (OSError, ValueError):
+            return None
+        if not isinstance(existing, dict):
+            return None
+        data = existing.get(Const.DATA)
+        return data if isinstance(data, dict) and data else None
+
     def initialize_json_file(self, **kwargs):
         if not self._is_json_enabled():
             return
         if kwargs["level"] == Const.LEVEL_DEBUG and not self.cache_debug:
             # debug level case only create debug.json
             debug_dict = copy.deepcopy(kwargs)
-            debug_dict.update({"dump_data_dir": self.dump_tensor_data_dir, Const.DATA: {}})
+            debug_dict.update({"dump_data_dir": self.dump_tensor_data_dir})
+            # Adopt data already flushed to disk (e.g. by a previous collector) instead of
+            # overwriting it, while still building a valid in-memory structure.
+            debug_dict[Const.DATA] = self._load_existing_data(self.debug_file_path) or {}
             self.cache_debug = debug_dict
-            save_json(self.debug_file_path, self.cache_debug, indent=1)
+            if not os.path.exists(self.debug_file_path):
+                save_json(self.debug_file_path, self.cache_debug, indent=1)
             return
         if not self.cache_data:
-            kwargs.update({"dump_data_dir": self.dump_tensor_data_dir, Const.DATA: {}})
-            self.cache_data = kwargs
-            save_json(self.dump_file_path, self.cache_data, indent=1)
-        if self._is_extra_info_enabled() and not self.cache_stack:
+            existing_data = self._load_existing_data(self.dump_file_path)
+            if existing_data is None:
+                kwargs.update({"dump_data_dir": self.dump_tensor_data_dir, Const.DATA: {}})
+                self.cache_data = kwargs
+                save_json(self.dump_file_path, self.cache_data, indent=1)
+            else:
+                # Adopt data already flushed to disk (e.g. by a previous collector)
+                # instead of overwriting it with an empty skeleton.
+                kwargs.update({"dump_data_dir": self.dump_tensor_data_dir, Const.DATA: existing_data})
+                self.cache_data = kwargs
+        if self._is_extra_info_enabled() and not self.cache_stack and not os.path.exists(self.stack_file_path):
             save_json(self.stack_file_path, self.cache_stack, indent=1)
-        if self._is_extra_info_enabled() and not self.cache_construct:
+        if self._is_extra_info_enabled() and not self.cache_construct and not os.path.exists(self.construct_file_path):
             save_json(self.construct_file_path, self.cache_construct, indent=1)
 
     def update_dump_paths(self, dump_path_aggregation):

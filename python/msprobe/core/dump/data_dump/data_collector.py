@@ -49,6 +49,7 @@ class DataCollector:
         self.optimizer_status = ""
         self.optimizer_status_first_start = {Const.OPTIMIZER: True, Const.CLIP_GRAD: True}
         atexit.register(self.write_json_at_exit)
+        self._invalidated = False
 
     @property
     def dump_data_dir(self):
@@ -122,6 +123,17 @@ class DataCollector:
         if self.config.async_dump and self.config.task == Const.TENSOR:
             self.data_processor.dump_async_data()
         self.data_writer.write_json()
+
+    def invalidate(self):
+        """Retire this collector: drop its atexit callback, flush buffered data, free cache."""
+        if self._invalidated:
+            return
+        self._invalidated = True
+        # Unregister before flushing: even if the flush below fails, the retired
+        # collector must never overwrite dump.json at process exit with stale data.
+        atexit.unregister(self.write_json_at_exit)
+        self.write_json()
+        self.data_writer.reset_cache()
 
     def update_data(self, name, data_info):
         logger.debug(f"msprobe is collecting data on {name}.")

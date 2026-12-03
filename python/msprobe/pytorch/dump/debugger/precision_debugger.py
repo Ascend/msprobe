@@ -55,6 +55,9 @@ class PrecisionDebugger(BasePrecisionDebugger):
             "signature": self._get_config_signature(),
         }
         self._dynamic_dump_enable_active = self.common_config.dump_enable is not None
+        # Last dump_enable value the user successfully declared via config (None = not declared).
+        # Kept separate from self.config, which _fail_close_dump overwrites with False on parse failure.
+        self._user_declared_dump_enable = self.common_config.dump_enable
         self.config = self._create_debugger_config(self.common_config, self.task_config)
         self.service = PytorchService(self.config)
         self.module_dumper = ModuleDumper(self.service)
@@ -185,6 +188,9 @@ class PrecisionDebugger(BasePrecisionDebugger):
             new_config = self._create_debugger_config(common_config, task_config)
         except Exception as ex:
             self._fail_close_dump()
+            # Mark the failing signature as handled so a bad config file that stays
+            # on disk does not re-run fail-close (and re-build collectors) every poll.
+            self._reload_state["signature"] = pending_signature
             logger.warning(f"Config hot reload skipped because parsing failed: {ex}")
             return False
 
@@ -196,10 +202,13 @@ class PrecisionDebugger(BasePrecisionDebugger):
     def _apply_reloaded_config(self, common_config, task_config, new_config, signature):
         previous_dump_enable = getattr(self.config, "dump_enable", None)
         previous_custom_op_namespaces = getattr(self.config, "custom_op_namespaces", None)
-        # In dynamic mode, deleting dump_enable keeps the previous state.
+        # In dynamic mode, deleting dump_enable keeps the state the user last declared,
+        # not the False that _fail_close_dump may have written into the live config.
         if self._dynamic_dump_enable_active and new_config.dump_enable is None:
-            new_config.dump_enable = previous_dump_enable
-            common_config.dump_enable = previous_dump_enable
+            new_config.dump_enable = self._user_declared_dump_enable
+            common_config.dump_enable = self._user_declared_dump_enable
+        if new_config.dump_enable is not None:
+            self._user_declared_dump_enable = new_config.dump_enable
 
         if self._is_dump_enabled(previous_dump_enable) and not self._is_dump_enabled(new_config.dump_enable):
             # Use unified stop path to flush existing buffered data before turning dump off.
@@ -221,6 +230,10 @@ class PrecisionDebugger(BasePrecisionDebugger):
         self.config.dump_enable = False
         self.common_config.dump_enable = False
         self.service.apply_runtime_config(self.config)
+        logger.warning(
+            "Dump has been disabled because the config file failed to parse. "
+            "Fix the config file; dump will re-enable on the next successful reload."
+        )
 
     @staticmethod
     def _is_dump_enabled(dump_enable):

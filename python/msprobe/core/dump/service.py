@@ -519,6 +519,8 @@ class BaseService(ABC):
         self.config.level = getattr(config, 'level_ori', config.level)
 
     def _refresh_data_collector(self):
+        if self.data_collector is not None:
+            self.data_collector.invalidate()
         self.data_collector = build_data_collector(self.config)
         if self.hook_manager is not None:
             self.hook_manager.config = self.config

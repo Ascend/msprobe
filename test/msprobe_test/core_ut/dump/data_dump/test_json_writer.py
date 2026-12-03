@@ -22,7 +22,7 @@ from unittest.mock import patch
 
 from msprobe.core.common.const import Const
 from msprobe.core.common.utils import DumpPathAggregation
-from msprobe.core.common.file_utils import FileOpen, remove_path, load_json
+from msprobe.core.common.file_utils import FileOpen, remove_path, load_json, save_json
 from msprobe.core.dump.data_dump.json_writer import DataWriter
 import concurrent.futures
 import os
@@ -126,6 +126,50 @@ class TestDataWriter(unittest.TestCase):
         remove_path(self.data_writer.dump_file_path)
         remove_path(self.data_writer.stack_file_path)
         remove_path(self.data_writer.construct_file_path)
+
+    def test_initialize_json_file_debug(self):
+        self.data_writer.debug_file_path = os.path.join(self.cur_path, "debug.json")
+
+        self.data_writer.initialize_json_file(task="statistics", level="debug", framework="pytorch")
+
+        expected = {"task": "statistics", "level": "debug", "framework": "pytorch",
+                    "dump_data_dir": None, "data": {}}
+        self.assertEqual(self.data_writer.cache_debug, expected)
+        self.assertEqual(load_json(self.data_writer.debug_file_path), expected)
+        self.data_writer.update_debug({"Tensor.add.0.forward": {"Max": 1.0}})
+        self.assertEqual(self.data_writer.cache_debug["data"], {"Tensor.add.0.forward": {"Max": 1.0}})
+        remove_path(self.data_writer.debug_file_path)
+
+    def test_initialize_json_file_debug_with_existing_file(self):
+        # Regression guard: a previous collector in the same process may have already
+        # flushed debug.json. Re-initialization must keep a valid in-memory structure
+        # (the 'data' key) and adopt the on-disk data instead of skipping the setup.
+        debug_path = os.path.join(self.cur_path, "debug.json")
+        existing = {"task": "statistics", "level": "debug", "framework": "pytorch",
+                    "dump_data_dir": None, "data": {"Tensor.add.0.forward": {"Max": 1.0}}}
+        save_json(debug_path, existing, indent=1)
+
+        new_writer = DataWriter()
+        new_writer.debug_file_path = debug_path
+        new_writer.initialize_json_file(task="statistics", level="debug", framework="pytorch")
+        self.assertEqual(new_writer.cache_debug, existing)
+        new_writer.update_debug({"Tensor.mul.0.forward": {"Max": 2.0}})
+        self.assertEqual(new_writer.cache_debug["data"],
+                         {"Tensor.add.0.forward": {"Max": 1.0}, "Tensor.mul.0.forward": {"Max": 2.0}})
+        self.assertEqual(load_json(debug_path), existing)
+
+        # Empty-skeleton leftover (previous run only initialized, no data yet): the
+        # adopted data stays empty and update_debug must not raise KeyError.
+        empty_skeleton = {"task": "statistics", "level": "debug", "framework": "pytorch",
+                          "dump_data_dir": None, "data": {}}
+        save_json(debug_path, empty_skeleton, indent=1)
+        third_writer = DataWriter()
+        third_writer.debug_file_path = debug_path
+        third_writer.initialize_json_file(task="statistics", level="debug", framework="pytorch")
+        self.assertEqual(third_writer.cache_debug, empty_skeleton)
+        third_writer.update_debug({"Tensor.add.0.forward": {"Max": 1.0}})
+        self.assertEqual(third_writer.cache_debug["data"], {"Tensor.add.0.forward": {"Max": 1.0}})
+        remove_path(debug_path)
 
     def test_update_dump_paths(self):
         self.assertIsNone(self.data_writer.dump_file_path)
