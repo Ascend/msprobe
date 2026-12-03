@@ -17,6 +17,7 @@
 
 import os
 import tempfile
+import unittest
 from unittest import TestCase, mock
 
 import numpy as np
