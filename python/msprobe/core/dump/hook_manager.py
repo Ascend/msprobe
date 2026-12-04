@@ -50,6 +50,7 @@ class HookSet:
 class BaseHookManager(ABC):
     inner_switch = defaultdict(bool)
     inner_api_count = defaultdict(int)
+    api_calls = {}
     hook_handle_dict = {}
     grad_hook_call = {}
 
@@ -68,6 +69,7 @@ class BaseHookManager(ABC):
     def reset_status():
         BaseHookManager.inner_switch = defaultdict(bool)
         BaseHookManager.inner_api_count = defaultdict(int)
+        BaseHookManager.api_calls = {}
         BaseHookManager.grad_hook_call.clear()
 
     @staticmethod
@@ -229,7 +231,8 @@ class BaseHookManager(ABC):
 
                 full_forward_name = api_name + str(self._get_count(api_name)) + Const.SEP + Const.FORWARD
                 full_backward_name = api_name + str(self._get_count(api_name)) + Const.SEP + Const.BACKWARD
-                module.full_forward_name = full_forward_name
+                BaseHookManager.api_calls[tid] = (module, full_forward_name, full_backward_name, False)
+                self._add_count(api_name)
                 custom_tag = CustomTagManager.get_current_tag()
                 if custom_tag:
                     CustomTagManager.record_tags([full_forward_name, full_backward_name], custom_tag)
@@ -274,10 +277,9 @@ class BaseHookManager(ABC):
                 )
                 BaseHookManager.inner_switch[tid] = True
                 module_input_output = ModuleForwardInputsOutputs(args=args, kwargs=kwargs, output=output)
-                full_forward_name = None
+                full_forward_name, defer_output = None, False
                 if hook_type == Const.API:
-                    full_forward_name = api_name + str(self._get_count(api_name)) + Const.SEP + Const.FORWARD
-                    full_backward_name = api_name + str(self._get_count(api_name)) + Const.SEP + Const.BACKWARD
+                    _, full_forward_name, full_backward_name, defer_output = BaseHookManager.api_calls.pop(tid)
                     output = self._register_backward_pre_hook(module, full_backward_name, args, kwargs, output)
 
                 with self._no_grad_context():
@@ -293,9 +295,8 @@ class BaseHookManager(ABC):
                     else:
                         self.data_collector.update_api_or_module_name(full_forward_name)
                         self.data_collector.forward_output_data_collect(
-                            full_forward_name, module, self._pid, module_input_output
+                            full_forward_name, module, self._pid, None if defer_output else module_input_output
                         )
-                        self._add_count(api_name)
                         BaseHookManager.inner_api_count[tid] -= 1
                     self._clear_input_kwargs(module, tid)
                 BaseHookManager.inner_switch[tid] = False

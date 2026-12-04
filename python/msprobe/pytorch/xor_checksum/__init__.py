@@ -26,6 +26,10 @@ def _xor_checksum_fallback(tensor: torch.Tensor) -> torch.Tensor:
     bytes_tensor = tensor.view(torch.uint8).flatten()
     numel = bytes_tensor.numel()
 
+    if numel == 8 and bytes_tensor.storage_offset() % 8 == 0:
+        # With one word there is no reduction to give the checksum its own storage.
+        return bytes_tensor.view(torch.int64)[0].clone()
+
     if numel % 8 != 0:
         bytes_tensor = torch.nn.functional.pad(bytes_tensor, (0, 8 - numel % 8), "constant", 0)
     if bytes_tensor.storage_offset() % 8 != 0:

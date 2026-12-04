@@ -411,7 +411,16 @@ class DataWriter:
                 except Exception as e:
                     logger.warning(f"Failed to resolve async tensor stat value with error info: {e}.")
                     return None
-            x = x.item() if hasattr(x, "item") else x
+            try:
+                if pos == 4 and hasattr(x, "untyped_storage") and x.untyped_storage().data_ptr() == 0:
+                    logger.warning("Skip XOR checksum with null storage.")
+                    return None
+                x = x.item() if hasattr(x, "item") else x
+            except RuntimeError as e:
+                if pos != 4:
+                    raise
+                logger.warning(f"Failed to read XOR checksum with error info: {e}.")
+                return None
             if pos == 4 and isinstance(x, int):
                 return f"0x{(x & ((1 << 64) - 1)):016x}"
             return x
