@@ -502,6 +502,10 @@ def is_int(x):
     return isinstance(x, int) and not isinstance(x, bool)
 
 
+def is_msprobe_patched(func):
+    return getattr(func, "__msprobe_patched__", False) is True
+
+
 def print_tools_ends_info():
     total_len = len(Const.TOOL_ENDS_SUCCESSFULLY) + Const.FILL_CHAR_NUMS
     logger.info('*' * total_len)

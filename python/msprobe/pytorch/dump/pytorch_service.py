@@ -62,7 +62,12 @@ class PytorchService(BaseService):
 
     def _refresh_module_processor(self):
         load_config = getattr(self.config, 'load_config', None)
-        self.module_processor = ModuleProcessor(self.data_collector.scope, load_config=load_config)  # pylint: disable=attribute-defined-outside-init
+        scope = self.data_collector.scope
+        if self.module_processor is None:
+            # pylint: disable=attribute-defined-outside-init
+            self.module_processor = ModuleProcessor(scope, load_config=load_config)
+            return
+        self.module_processor.refresh(scope, load_config=load_config)
 
     def _need_dump_data(self, scheduled_tokens=None):
         self.config.update_slice_info(scheduled_tokens, False)
