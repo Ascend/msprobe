@@ -56,6 +56,7 @@ class DataWriter:
         self._cache_logged_error_types = set()
         self.crc32_stack_list = []
         self.data_updated = False
+        self._last_flush_length = 0
         self._pre_flush_callbacks = []
 
     def _is_extra_info_enabled(self):
@@ -143,6 +144,7 @@ class DataWriter:
         self.cache_construct = {}
         self.cache_debug = {}
         self._cache_logged_error_types = set()
+        self._last_flush_length = 0
 
     def register_pre_flush_callback(self, callback):
         if callback not in self._pre_flush_callbacks:
@@ -271,8 +273,9 @@ class DataWriter:
         else:
             threshold = self.flush_size if length < self.larger_flush_size else self.larger_flush_size
 
-        if length % threshold == 0:
+        if length - self._last_flush_length >= threshold:
             self.write_json()
+            self._last_flush_length = length
 
     def write_error_log(self, message: str, error_type: str):
         """

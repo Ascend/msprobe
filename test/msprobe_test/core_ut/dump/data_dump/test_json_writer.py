@@ -479,6 +479,8 @@ class TestWriteFlow(unittest.TestCase):
         with patch.object(self.writer, "write_json") as write_json:
             self.writer.config = SimpleNamespace(summary_mode=Const.MD5)
             self.writer.md5_flush_size = 2
+            # 水位法：上次周期写后需再攒足阈值的新增条目才触发（上块已写盘 2 条）
+            self.writer.cache_data = {Const.DATA: {"a": {}, "b": {}, "c": {}, "d": {}}}
             self.writer.flush_data_periodically()
             write_json.assert_called_once()
 
