@@ -26,7 +26,7 @@ from torch.utils.hooks import BackwardHook, RemovableHandle
 from msprobe.core.common.const import Const
 from msprobe.core.common.megatron_utils import wrap_megatron_step, get_micro_step, is_megatron
 from msprobe.core.common.runtime import Runtime
-from msprobe.core.common.utils import ModuleQueue, ThreadSafe
+from msprobe.core.common.utils import ModuleQueue, ThreadSafe, is_msprobe_patched
 from msprobe.core.dump.custom_tag import CustomTagManager
 from msprobe.core.dump.data_dump.scope import BaseScope, ModuleRangeScope, MixRangeScope
 from msprobe.pytorch.common.log import logger
@@ -49,6 +49,9 @@ else:
 
 
 def wrap_megatron_deallocate(func):
+    if is_msprobe_patched(func):
+        return func
+
     def wrapper_func(out, deallocate_pipeline_outputs=False):
         if deallocate_pipeline_outputs and isinstance(out, torch.Tensor) and getattr(out, "_base") is not None:
             out_clone = out.clone()
@@ -60,6 +63,7 @@ def wrap_megatron_deallocate(func):
             return func(out_clone, deallocate_pipeline_outputs)
         return func(out, deallocate_pipeline_outputs)
 
+    wrapper_func.__msprobe_patched__ = True
     return wrapper_func
 
 
@@ -103,15 +107,29 @@ class ModuleProcessor:
     module_dump_level = None  # level from config, used to decide if module-level dump should run
 
     def __init__(self, scope, load_config=None):
+        self.scope = None
+        self.tensor_loader = None
+        self.refresh(scope, load_config=load_config)
+
+    def refresh(self, scope, load_config=None):
         self.scope = scope if isinstance(scope, (ModuleRangeScope, MixRangeScope)) else None
         self.tensor_loader = None
         if load_config and load_config.is_enabled:
             self.tensor_loader = TensorLoader(load_config)
+        self._apply_global_patches()
+
+    def _apply_global_patches(self):
         wrap_setup_input_output_hook()
         wrap_backward_hook_function_apply()
+        self._patch_megatron_methods()
+
+    @staticmethod
+    def _patch_megatron_methods():
         try:
             from megatron.core.pipeline_parallel import schedules
 
+            if is_msprobe_patched(schedules.deallocate_output_tensor):
+                return
             origin_func_id = id(schedules.deallocate_output_tensor)
             schedules.deallocate_output_tensor = wrap_megatron_deallocate(schedules.deallocate_output_tensor)
             schedules.forward_step = wrap_megatron_step(schedules.forward_step)
@@ -130,7 +148,7 @@ class ModuleProcessor:
 
                 for func in module.__dict__:
                     if id(module.__dict__[func]) == origin_func_id:
-                        module.__setattr__(func, schedules.deallocate_output_tensor)
+                        setattr(module, func, schedules.deallocate_output_tensor)
                         logger.debug(f'patch {module.__name__}.{func}.')
             logger.info_on_rank_0("Patch megatron method success.")
         except ImportError:

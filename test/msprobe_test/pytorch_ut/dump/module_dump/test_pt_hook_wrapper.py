@@ -19,11 +19,14 @@ from unittest.mock import MagicMock
 
 import torch
 
+from msprobe.core.common.runtime import Runtime
 from msprobe.pytorch.dump.module_dump.hook_wrapper import wrap_setup_backward_hook
 
 
 class TestWrapSetupBackwardHook(unittest.TestCase):
     def setUp(self):
+        self.original_running = Runtime.is_running
+        Runtime.is_running = True
         self.mock_func = MagicMock()
         self.mock_func.return_value = ["clone_tensor1", "clone_tensor2"]
 
@@ -31,6 +34,9 @@ class TestWrapSetupBackwardHook(unittest.TestCase):
 
         self.tensor = torch.randn(3, requires_grad=True)
         torch.set_grad_enabled(True)
+
+    def tearDown(self):
+        Runtime.is_running = self.original_running
 
     def test_insufficient_args(self):
         result = self.decorated_func("test_case1")
@@ -80,3 +86,16 @@ class TestWrapSetupBackwardHook(unittest.TestCase):
         self.assertFalse(torch.equal(result[1]["dict"], test_tensor1))
         self.assertFalse(torch.equal(result[2][0], test_tensor2))
         self.assertFalse(torch.equal(result[3][0], test_tensor3))
+
+    def test_dump_disabled_skips_tensor_traversal(self):
+        Runtime.is_running = False
+        owner = MagicMock()
+        test_data = {"tensors": [self.tensor]}
+
+        self.decorated_func(owner, test_data)
+
+        self.assertEqual(self.mock_func.call_count, 1)
+        args, kwargs = self.mock_func.call_args
+        self.assertIs(args[0], owner)
+        self.assertIs(args[1], test_data)
+        self.assertEqual(kwargs, {})

@@ -25,7 +25,7 @@ from torch.utils import _pytree
 from msprobe.core.common.const import Const
 from msprobe.core.common.file_utils import load_yaml
 from msprobe.core.common.runtime import Runtime
-from msprobe.core.common.utils import ThreadSafe
+from msprobe.core.common.utils import ThreadSafe, is_msprobe_patched
 from msprobe.core.dump.api_dump.api_registry import ApiRegistry
 from msprobe.core.dump.hook_manager import BaseHookManager
 from msprobe.pytorch.common.log import logger
@@ -157,6 +157,8 @@ def redirect_wait():
         from torch.distributed import Work
     else:
         from torch._C._distributed_c10d import Work
+    if is_msprobe_patched(Work.wait):
+        return
     origin_wait, origin_get_future = Work.wait, Work.get_future
 
     def collect(work, future=None):
@@ -178,6 +180,8 @@ def redirect_wait():
         future = origin_get_future(work)
         return future.then(functools.partial(collect, work)) if work in dist_data_collect_func else future
 
+    wrapped_wait.__msprobe_patched__ = True
+    wrapped_get_future.__msprobe_patched__ = True
     Work.wait, Work.get_future = wrapped_wait, wrapped_get_future
 
 

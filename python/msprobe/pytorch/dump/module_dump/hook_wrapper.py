@@ -22,6 +22,8 @@ from torch.utils.hooks import BackwardHook
 
 from msprobe.core.common.const import Const
 from msprobe.core.common.decorator import recursion_depth_decorator
+from msprobe.core.common.runtime import Runtime
+from msprobe.core.common.utils import is_msprobe_patched
 from msprobe.pytorch.common.log import logger
 from msprobe.pytorch.common.utils import is_float8_tensor
 from msprobe.pytorch.dump.api_dump.api_register import get_api_register
@@ -73,6 +75,8 @@ def wrap_setup_backward_hook(func):
 
     @wraps(func)
     def wrap_setup_hook_func(*args, **kwargs):
+        if not Runtime.is_running:
+            return func(*args, **kwargs)
         if len(args) < 2:
             return func(*args, **kwargs)
 
@@ -94,12 +98,15 @@ def wrap_setup_backward_hook(func):
 
         return new_data
 
+    wrap_setup_hook_func.__msprobe_patched__ = True
     return wrap_setup_hook_func
 
 
 def wrap_setup_input_output_hook():
-    BackwardHook.setup_input_hook = wrap_setup_backward_hook(BackwardHook.setup_input_hook)
-    BackwardHook.setup_output_hook = wrap_setup_backward_hook(BackwardHook.setup_output_hook)
+    if not is_msprobe_patched(BackwardHook.setup_input_hook):
+        BackwardHook.setup_input_hook = wrap_setup_backward_hook(BackwardHook.setup_input_hook)
+    if not is_msprobe_patched(BackwardHook.setup_output_hook):
+        BackwardHook.setup_output_hook = wrap_setup_backward_hook(BackwardHook.setup_output_hook)
 
 
 def get_apply_func_wrapper(original_func: Callable) -> Callable:
@@ -113,10 +120,13 @@ def get_apply_func_wrapper(original_func: Callable) -> Callable:
             api_register.register_inner_used_api()
         return result
 
+    wrapped_apply.__msprobe_patched__ = True
     return wrapped_apply
 
 
 def wrap_backward_hook_function_apply():
     if torch_version_above_or_equal_2:
         original_apply = torch.nn.modules._functions.BackwardHookFunction.apply
+        if is_msprobe_patched(original_apply):
+            return
         torch.nn.modules._functions.BackwardHookFunction.apply = get_apply_func_wrapper(original_apply)

@@ -39,6 +39,9 @@ if torch_version_above_or_equal_2:
 
 
 def wrap_jit_script_func():
+    if getattr(torch.jit.script, "__msprobe_patched__", False) is True:
+        return
+
     def patched_script(*args, **kwargs):
         all_api_registered = api_register.all_api_registered
         if all_api_registered:
@@ -50,6 +53,7 @@ def wrap_jit_script_func():
 
     original_script = torch.jit.script
     api_register = get_api_register()
+    patched_script.__msprobe_patched__ = True
     torch.jit.script = patched_script
 
 
