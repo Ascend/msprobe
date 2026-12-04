@@ -32,7 +32,13 @@ from msprobe.pytorch.aclgraph_dump import (
 )
 from msprobe.pytorch.common.log import logger
 from msprobe.core.common.const import Const, FileCheckConst
-from msprobe.core.common.file_utils import create_directory, check_and_get_real_path, save_json, load_json
+from msprobe.core.common.file_utils import (
+    create_directory,
+    check_and_get_real_path,
+    save_json,
+    load_json,
+    get_file_sha256,
+)
 from msprobe.core.common.utils import get_real_step_or_rank, check_slice_info, slice_by_config
 
 try:
@@ -230,7 +236,7 @@ class AclGraphDumper:
     @staticmethod
     def _get_config_signature(config_path):
         info = os.stat(config_path)
-        return info.st_mtime_ns, info.st_size
+        return info.st_mtime_ns, info.st_size, get_file_sha256(config_path)
 
     @staticmethod
     def _load_msprobe_config(config_path):

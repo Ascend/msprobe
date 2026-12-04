@@ -22,7 +22,7 @@ import importlib
 import sys
 
 from msprobe.core.dump.debugger.precision_debugger import BasePrecisionDebugger
-from msprobe.core.common.file_utils import load_yaml, FileChecker
+from msprobe.core.common.file_utils import get_file_sha256, load_yaml, FileChecker
 from msprobe.pytorch.dump.debugger.debugger_config import DebuggerConfig
 from msprobe.pytorch.dump.pt_config import parse_task_config
 from msprobe.pytorch.dump.pytorch_service import PytorchService
@@ -144,7 +144,7 @@ class PrecisionDebugger(BasePrecisionDebugger):
             stat_result = os.stat(config_path)
         except OSError:
             return None
-        return stat_result.st_mtime_ns, stat_result.st_size
+        return stat_result.st_mtime_ns, stat_result.st_size, get_file_sha256(config_path)
 
     def _get_changed_config_signature(self, force=False):
         now = time.monotonic()
