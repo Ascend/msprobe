@@ -17,6 +17,7 @@
 import os
 import re
 import sys
+import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -84,6 +85,41 @@ class TestPrecisionDebugger(unittest.TestCase):
         with self.assertRaises(MsprobeException) as context:
             PrecisionDebugger._check_input_params(args.config_path, args.task, args.dump_path, args.level)
         self.assertEqual(context.exception.code, MsprobeException.INVALID_PARAM_ERROR)
+
+    def test_config_signature_detects_equal_length_rewrite(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            config_path = os.path.join(tmp_dir, "config.json")
+            with open(config_path, "w", encoding="utf-8") as f:
+                f.write('{"dump_path": "./dump_a"}')
+            stat_result = os.stat(config_path)
+            debugger = PrecisionDebugger.__new__(PrecisionDebugger)
+            debugger._overrides = {"config_path": config_path}
+            first_signature = debugger._get_config_signature()
+
+            with open(config_path, "w", encoding="utf-8") as f:
+                f.write('{"dump_path": "./dump_b"}')
+            os.utime(config_path, ns=(stat_result.st_atime_ns, stat_result.st_mtime_ns))
+            second_signature = debugger._get_config_signature()
+
+            self.assertEqual(first_signature[0], second_signature[0])
+            self.assertEqual(first_signature[1], second_signature[1])
+            self.assertIsNotNone(first_signature[2])
+            self.assertNotEqual(first_signature, second_signature)
+
+    def test_config_signature_unchanged_content_keeps_signature(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            config_path = os.path.join(tmp_dir, "config.json")
+            with open(config_path, "w", encoding="utf-8") as f:
+                f.write('{"dump_path": "./dump_a"}')
+            debugger = PrecisionDebugger.__new__(PrecisionDebugger)
+            debugger._overrides = {"config_path": config_path}
+
+            self.assertEqual(debugger._get_config_signature(), debugger._get_config_signature())
+
+    def test_config_signature_none_without_config_path(self):
+        debugger = PrecisionDebugger.__new__(PrecisionDebugger)
+        debugger._overrides = {"config_path": None}
+        self.assertIsNone(debugger._get_config_signature())
 
     def test_start_statistics(self):
         PrecisionDebugger._instance = None

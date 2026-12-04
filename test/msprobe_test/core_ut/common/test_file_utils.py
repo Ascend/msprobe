@@ -41,6 +41,7 @@ from msprobe.core.common.file_utils import (
     check_zip_file,
     find_existing_path,
     find_proc_dir,
+    get_file_sha256,
     load_construct_json,
     move_directory,
     remove_path,
@@ -187,6 +188,16 @@ class TestFileOperations:
                 pytest.raises(FileCheckException) as exc_info:
             check_common_file_size(str(self.test_file))
         assert exc_info.value.code == FileCheckException.FILE_TOO_LARGE_ERROR
+
+    def test_get_file_sha256(self):
+        self.test_file.write_bytes(b'{"dump_path": "./dump_a"}')
+        first_digest = get_file_sha256(str(self.test_file))
+        assert first_digest is not None
+
+        self.test_file.write_bytes(b'{"dump_path": "./dump_b"}')
+        assert get_file_sha256(str(self.test_file)) != first_digest
+
+        assert get_file_sha256(str(self.json_file.parent / "missing.json")) is None
 
     def test_check_file_suffix(self):
         check_file_suffix(str(self.test_file.with_suffix('.txt')), '.txt')

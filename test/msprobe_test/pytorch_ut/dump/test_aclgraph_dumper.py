@@ -209,6 +209,22 @@ class TestAclGraphDumper(unittest.TestCase):
                 patch.object(self.AclGraphDumper, "_resolve_rank_id", return_value=rank_id):
             return self.AclGraphDumper(config_path="./config.json")
 
+    def test_config_signature_detects_equal_length_rewrite(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            config_path = os.path.join(tmp_dir, "config.json")
+            with open(config_path, "w", encoding="utf-8") as f:
+                f.write('{"dump_path": "./dump_a"}')
+            stat_result = os.stat(config_path)
+            first_signature = self.AclGraphDumper._get_config_signature(config_path)
+
+            with open(config_path, "w", encoding="utf-8") as f:
+                f.write('{"dump_path": "./dump_b"}')
+            os.utime(config_path, ns=(stat_result.st_atime_ns, stat_result.st_mtime_ns))
+            second_signature = self.AclGraphDumper._get_config_signature(config_path)
+
+            self.assertEqual(first_signature[:2], second_signature[:2])
+            self.assertNotEqual(first_signature[2], second_signature[2])
+
     def test_iter_tensors_if_nested_values_then_pass(self):
         tensor_a = torch.randn(1)
         tensor_b = torch.randn(1)

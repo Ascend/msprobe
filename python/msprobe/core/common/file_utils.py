@@ -16,6 +16,7 @@
 
 import csv
 import fcntl
+import hashlib
 import json
 import multiprocessing
 import os
@@ -441,6 +442,14 @@ def load_json(json_path):
         logger.error(f'load json file "{os.path.basename(json_path)}" failed.')
         raise RuntimeError(f"Load json file {json_path} failed.") from e
     return data
+
+
+def get_file_sha256(file_path):
+    try:
+        with open(file_path, "rb") as file_handle:
+            return hashlib.sha256(file_handle.read()).hexdigest()
+    except OSError:
+        return None
 
 
 def load_construct_json(json_path):
