@@ -14,10 +14,17 @@
 # See the Mulan PSL v2 for more details.
 # -------------------------------------------------------------------------
 
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from functools import wraps
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import torch
+
 import msprobe.pytorch.dump.api_dump.api_register as api_register
+from msprobe.core.dump.hook_manager import BaseHookManager
 from msprobe.pytorch.dump.api_dump.api_register import (
     tensor_module_forward,
     dist_module_forward,
@@ -43,8 +50,7 @@ class TestAPIRegister(unittest.TestCase):
         mock_module.api_func.assert_called_once_with(*args, **kwargs)
         self.assertEqual(result, "test_result")
 
-    @patch('msprobe.pytorch.dump.api_dump.api_register.logger.warning')
-    def test_basic_dist_module_forward(self, mock_logger):
+    def test_basic_dist_module_forward(self):
         mock_module = MagicMock()
         mock_module.api_func.return_value = "test_handle"
         mock_module.api_name = "test_api"
@@ -52,7 +58,162 @@ class TestAPIRegister(unittest.TestCase):
         result = dist_module_forward(mock_module, 1, 2, key="value")
         mock_module.api_func.assert_called_once_with(1, 2, key="value")
         self.assertEqual(result, "test_handle")
-        mock_logger.assert_not_called()
+
+    def test_dist_module_forward_with_wrapper_keyword(self):
+        handle = MagicMock()
+
+        def all_reduce(tensor, async_op=False):
+            return handle if async_op else None
+
+        @wraps(all_reduce)
+        def wrapped(*args, placement, **kwargs):
+            return all_reduce(*args, **kwargs)
+
+        module = SimpleNamespace(api_name="all_reduce", api_func=wrapped, distributed_forward_hook=MagicMock())
+        cases = (
+            ((), {"tensor": 1, "async_op": True}, True),
+            ((1, True), {}, True),
+            ((1,), {"async_op": False}, False),
+            ((1,), {}, False),
+        )
+        tid = threading.get_ident()
+        name = "Distributed.all_reduce.0."
+        for args, kwargs, expect_async in cases:
+            with self.subTest(args=args, kwargs=kwargs), \
+                 patch.object(api_register.Runtime, "is_running", True), \
+                 patch.object(api_register, "dist_data_collect_func", {}), \
+                 patch.object(api_register.dist.distributed_c10d, "Work", type(handle)), \
+                 patch.dict(BaseHookManager.inner_api_count, {tid: 1}), \
+                 patch.dict(BaseHookManager.api_calls, {tid: (module, name + "forward", name + "backward", False)}):
+                result = dist_module_forward(module, *args, placement="layout", **kwargs)
+                self.assertIs(result, handle if expect_async else None)
+                self.assertEqual(handle in api_register.dist_data_collect_func, expect_async)
+                self.assertEqual(BaseHookManager.api_calls[tid][3], expect_async)
+
+    def test_snapshot_failure_preserves_work_and_skips_output_collection(self):
+        handle = MagicMock()
+        module = SimpleNamespace(api_func=lambda tensor: handle, distributed_forward_hook=MagicMock())
+        tid = threading.get_ident()
+        call = (module, "Distributed.collective.0.forward", "backward", False)
+        with patch.object(api_register.Runtime, "is_running", True), \
+                patch.object(api_register, "dist_data_collect_func", {}), \
+                patch.object(api_register.dist.distributed_c10d, "Work", type(handle)), \
+                patch.dict(BaseHookManager.inner_api_count, {tid: 1}), \
+                patch.dict(BaseHookManager.api_calls, {tid: call}), \
+                patch.object(torch.Tensor, "detach", side_effect=RuntimeError("snapshot failed")):
+            self.assertIs(dist_module_forward(module, torch.ones(1)), handle)
+            self.assertEqual(BaseHookManager.api_calls[tid], (*call[:3], True))
+            self.assertNotIn(handle, api_register.dist_data_collect_func)
+
+    def test_async_snapshot_preserves_output_under_grad_with_cyclic_metadata(self):
+        handle = MagicMock()
+        collect = MagicMock()
+        module = SimpleNamespace(api_func=lambda *args, **kwargs: handle, distributed_forward_hook=collect)
+        metadata = {}
+        metadata["self"] = metadata
+        tid = threading.get_ident()
+        call = (module, "Distributed.collective.0.forward", "backward", False)
+
+        def forward(tensor):
+            shared = [tensor]
+            self.assertIs(dist_module_forward(module, shared, shared, placement=metadata), handle)
+            return tensor.square().sum()
+
+        with patch.object(api_register.Runtime, "is_running", True), \
+                patch.object(api_register, "dist_data_collect_func", {}), \
+                patch.object(api_register.dist.distributed_c10d, "Work", type(handle)), \
+                patch.dict(BaseHookManager.inner_api_count, {tid: 1}), \
+                patch.dict(BaseHookManager.api_calls, {tid: call}):
+            self.assertEqual(torch.func.grad(forward)(torch.ones(1)).tolist(), [2.0])
+            _, collect_after_wait = api_register.dist_data_collect_func[handle][0]
+            collect_after_wait()
+
+        _, _, args, kwargs, _ = collect.call_args.args
+        self.assertEqual(kwargs["placement"], {"self": None})
+        self.assertIs(metadata["self"], metadata)
+        self.assertTrue(args[0][0].requires_grad)
+        self.assertTrue(args[1][0].requires_grad)
+
+    def test_batch_wait_collects_once_after_successful_waits(self):
+        class Work:
+            def wait(self, completed=True):
+                return completed
+
+            def get_future(self):
+                return torch.futures.Future()
+
+        handles = [Work(), Work()]
+        tensor = torch.tensor([1.0])
+        buffers = [tensor]
+        module = SimpleNamespace(api_func=lambda **kwargs: handles, distributed_forward_hook=MagicMock())
+        tid = threading.get_ident()
+        name = "Distributed.collective.0.forward"
+        with patch.object(api_register.Runtime, "is_running", True), \
+                 patch.object(api_register.dist.distributed_c10d, "Work", Work), \
+                 patch.object(api_register.dist, "Work", Work), \
+                 patch.object(api_register, "dist_data_collect_func", {}), \
+                 patch.dict(BaseHookManager.inner_api_count, {tid: 1}), \
+                 patch.dict(BaseHookManager.api_calls, {tid: (module, name, "backward", False)}):
+            api_register.redirect_wait()
+            self.assertIs(dist_module_forward(module, buffers=buffers), handles)
+            tensor.unsqueeze_(0)
+            buffers.clear()
+            self.assertIs(handles[0].wait(False), False)
+            module.distributed_forward_hook.assert_not_called()
+            tensor.fill_(3.0)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                self.assertEqual(list(pool.map(lambda work: work.wait(), handles)), [True, True])
+            self.assertTrue(handles[0].wait())
+
+        module.distributed_forward_hook.assert_called_once()
+        _, recorded_name, _, kwargs, recorded_handles = module.distributed_forward_hook.call_args.args
+        self.assertEqual(recorded_name, name)
+        self.assertEqual(kwargs["buffers"][0].tolist(), [3.0])
+        self.assertIs(recorded_handles, handles)
+        self.assertEqual(len(handles), 2)
+
+    def test_shared_work_collects_every_registered_call_after_wait_or_future(self):
+        class Work:
+            def __init__(self):
+                self.future = torch.futures.Future()
+
+            def wait(self):
+                return True
+
+            def get_future(self):
+                return self.future
+
+        shared, other = Work(), Work()
+        collect = MagicMock()
+        tid = threading.get_ident()
+        with patch.object(api_register.Runtime, "is_running", True), \
+                patch.object(api_register.dist.distributed_c10d, "Work", Work), \
+                patch.object(api_register.dist, "Work", Work), \
+                patch.object(api_register, "dist_data_collect_func", {}), \
+                patch.dict(BaseHookManager.inner_api_count, {tid: 1}), \
+                patch.dict(BaseHookManager.api_calls):
+            api_register.redirect_wait()
+            for index, result in enumerate((shared, shared, [shared, other, shared])):
+                module = SimpleNamespace(api_func=lambda: result, distributed_forward_hook=collect)
+                name = f"Distributed.collective.{index}.forward"
+                BaseHookManager.api_calls[tid] = (module, name, "backward", False)
+                self.assertIs(dist_module_forward(module), result)
+            self.assertTrue(shared.wait())
+            self.assertEqual(collect.call_count, 2)
+            future = other.get_future()
+            self.assertEqual(collect.call_count, 2)
+            other.future.set_result("completed")
+            self.assertEqual(future.wait(), "completed")
+            self.assertEqual(collect.call_count, 3)
+            self.assertTrue(other.wait())
+            self.assertTrue(shared.wait())
+            self.assertEqual(collect.call_count, 3)
+
+        self.assertEqual([args.args[1] for args in collect.call_args_list], [
+            "Distributed.collective.0.forward",
+            "Distributed.collective.1.forward",
+            "Distributed.collective.2.forward",
+        ])
 
     @patch('msprobe.pytorch.dump.api_dump.api_register.ApiRegistry')
     def test_get_api_register_with_new_obj(self, mock_api_registry):

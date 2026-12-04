@@ -171,11 +171,17 @@ class PytorchHookManager(BaseHookManager):
             tid = threading.get_ident()
             with ThreadSafe():
                 BaseHookManager.inner_switch[tid] = True
-                self.data_collector.update_api_or_module_name(full_name)
-                module_input_output = ModuleForwardInputsOutputs(args=args, kwargs=kwargs, output=output)
-                with self._no_grad_context():
-                    self.data_collector.forward_output_data_collect(full_name, module, self._pid, module_input_output)
-                BaseHookManager.inner_switch[tid] = False
+                try:
+                    self.data_collector.update_api_or_module_name(full_name)
+                    module_input_output = ModuleForwardInputsOutputs(args=args, kwargs=kwargs, output=output)
+                    with self._no_grad_context():
+                        self.data_collector.forward_output_data_collect(
+                            full_name, module, self._pid, module_input_output
+                        )
+                except Exception as exc:
+                    self.logger.warning(f"Skip async output collection for {full_name}: {exc}")
+                finally:
+                    BaseHookManager.inner_switch[tid] = False
 
         return distributed_forward_hook
 

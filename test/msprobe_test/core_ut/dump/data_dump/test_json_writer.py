@@ -413,6 +413,19 @@ class TestBuffersAndFlush(unittest.TestCase):
         self.assertIsNone(result[1][0])
         self.assertEqual(self.writer.stat_stack_list, [])
 
+    def test_flush_stat_stack_keeps_valid_checksums_after_item_failure(self):
+        unreadable_checksum = MagicMock()
+        unreadable_checksum.item.side_effect = RuntimeError("aclrtMemcpy failed because src cannot be a NULL pointer")
+        null_checksum = MagicMock()
+        null_checksum.untyped_storage.return_value.data_ptr.return_value = 0
+        self.writer.append_stat_to_buffer([None] * 4 + [null_checksum])
+        self.writer.append_stat_to_buffer([None] * 4 + [unreadable_checksum])
+        self.writer.append_stat_to_buffer([None] * 4 + [255])
+
+        self.assertEqual(self.writer.flush_stat_stack(), [[None] * 5, [None] * 5, [None] * 4 + ["0x00000000000000ff"]])
+        null_checksum.item.assert_not_called()
+        self.assertEqual(self.writer.stat_stack_list, [])
+
 
 class TestWriteFlow(unittest.TestCase):
     def setUp(self):

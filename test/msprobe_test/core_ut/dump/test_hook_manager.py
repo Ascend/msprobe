@@ -17,6 +17,7 @@
 import threading
 
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import MagicMock, patch
 
 from msprobe.core.common.const import Const
@@ -95,6 +96,7 @@ class TestBaseHookManager(unittest.TestCase):
         tid = threading.get_ident()
         BaseHookManager.inner_switch[tid] = False
         BaseHookManager.inner_api_count[tid] = 0
+        BaseHookManager.api_calls.pop(tid, None)
 
     def test_init(self):
         self.assertEqual(self.manager.data_collector, self.mock_data_collector)
@@ -228,6 +230,35 @@ class TestBaseHookManager(unittest.TestCase):
             names, label = mock_record.call_args[0]
             self.assertEqual(label, "ut_api_tag")
             self.assertTrue(any("tagged_api" in n for n in names))
+
+    def test_concurrent_api_hooks_pair_input_and_output_by_call(self):
+        Runtime.is_running = True
+        self.mock_data_collector.data_processor.is_terminated = False
+        self.mock_data_collector.dump_file_path = None
+        pre_hook = self.manager._build_forward_pre_hook(Const.API, "Distributed.all_reduce.")
+        post_hook = self.manager._build_forward_hook(Const.API, "Distributed.all_reduce.")
+        module = MagicMock()
+        both_entered = threading.Barrier(2)
+        counts = []
+
+        def invoke(arg):
+            args = (arg,)
+            pre_hook(module, args, {})
+            both_entered.wait(timeout=5)
+            post_hook(module, args, {}, None)
+
+        with patch.object(self.manager, "_get_count", side_effect=lambda _name: len(counts)), \
+                patch.object(self.manager, "_add_count", side_effect=counts.append), \
+                ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(invoke, ("a", "b"), timeout=10))
+
+        def calls_by_name(mock):
+            return {call.args[0]: call.args[3].args for call in mock.call_args_list}
+
+        inputs = calls_by_name(self.mock_data_collector.forward_input_data_collect)
+        outputs = calls_by_name(self.mock_data_collector.forward_output_data_collect)
+        self.assertEqual(len(inputs), 2)
+        self.assertEqual(inputs, outputs)
 
     @patch.object(BaseHookManager, "_should_execute_hook")
     def test_forward_hook_behavior(self, mock_should_execute_hook):

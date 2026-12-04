@@ -189,6 +189,22 @@ class TestDataCollector(unittest.TestCase):
             self.data_collector.module_processor.module_node
         )
 
+    def test_async_output_does_not_replace_construct_parent(self):
+        collector = self.data_collector
+        collector.config.level = Const.LEVEL_MIX
+        collector.module_processor = MagicMock()
+        collector.module_processor.module_node = {}
+        self.addCleanup(collector.data_writer.cache_construct.clear)
+        parents = collector.module_processor.api_parent_node
+        name = "Distributed.all_reduce.0.forward"
+        parents.get.return_value = "Module.submit.forward.0"
+        with patch.object(collector.data_writer, "update_construct", collector.data_writer.cache_construct.update):
+            collector.forward_output_data_collect(name, None, os.getpid(), None)
+            parents.get.return_value = "Module.wait.forward.0"
+            collector.optimizer_status = Const.OPTIMIZER
+            collector.update_construct(name)
+        self.assertEqual(collector.data_writer.cache_construct[name], "Module.submit.forward.0")
+
     def test_nan_check_isnan_uses_periodic_flush(self):
         self.data_collector.config.task = Const.NAN_CHECK
         self.data_collector.config.async_dump = False

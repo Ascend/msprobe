@@ -22,6 +22,20 @@ from msprobe.core.common.file_utils import load_yaml
 from msprobe.core.common.log import logger
 
 
+def get_dist_async_op(api_func, args, kwargs, dist_logger):
+    if "async_op" in kwargs:
+        return kwargs["async_op"]
+
+    try:
+        # The call already succeeded. Only bind positional arguments to find async_op.
+        bound = inspect.signature(api_func).bind_partial(*args)
+        bound.apply_defaults()
+        return bound.arguments.get("async_op", False)
+    except Exception as e:
+        dist_logger.warning(f"fail to get dist api's func signature because {e}, no wait")
+        return False
+
+
 def _get_attr(module, attr_name):
     if Const.SEP in attr_name:
         sub_module_name, sub_attr = attr_name.rsplit(Const.SEP, 1)

@@ -15,16 +15,19 @@
 # -------------------------------------------------------------------------
 
 import functools
-import inspect
 import os
+import threading
 
 import torch
 import torch.distributed as dist
+from torch.utils import _pytree
 
 from msprobe.core.common.const import Const
 from msprobe.core.common.file_utils import load_yaml
 from msprobe.core.common.runtime import Runtime
+from msprobe.core.common.utils import ThreadSafe
 from msprobe.core.dump.api_dump.api_registry import ApiRegistry
+from msprobe.core.dump.hook_manager import BaseHookManager
 from msprobe.pytorch.common.log import logger
 from msprobe.pytorch.common.utils import torch_without_guard_version, is_gpu, torch_device_guard, parameter_adapter
 from msprobe.pytorch.dump.function_factory import get_npu_custom_functions
@@ -43,7 +46,6 @@ torch_version_above_2 = torch.__version__.split('+')[0] > '2.0'
 _supported_api_list_path = (os.path.join(os.path.dirname(os.path.realpath(__file__)), Const.SUPPORT_API_FILE_NAME),)
 _cuda_func_mapping = {"npu_fusion_attention": "gpu_fusion_attention"}
 dist_data_collect_func = {}
-dist_batch_data_collect_func = []
 
 _api_types = {
     Const.PT_FRAMEWORK: {
@@ -86,7 +88,6 @@ _inner_used_api = {Const.PT_FRAMEWORK + Const.SEP + Const.PT_API_TYPE_TENSOR: (t
 
 def reset_dist_collect_func():
     dist_data_collect_func.clear()
-    dist_batch_data_collect_func.clear()
 
 
 @parameter_adapter
@@ -95,27 +96,59 @@ def tensor_module_forward(module, *args, **kwargs):
 
 
 def dist_module_forward(module, *args, **kwargs):
+    tid, api_calls = threading.get_ident(), BaseHookManager.api_calls
+    call = api_calls.get(tid) if BaseHookManager.inner_api_count.get(tid) == 1 else None
     handle = module.api_func(*args, **kwargs)
-    try:
-        bound = inspect.signature(module.api_func).bind(*args, **kwargs)
-        bound.apply_defaults()
-        use_async_op_flag = bound.arguments.get("async_op", False)
-    except Exception as e:
-        use_async_op_flag = False
-        logger.warning(f"fail to get dist api's func signature because {e}, no wait")
 
     def create_async_callback_func(catch_func):
-        full_name = module.full_forward_name if hasattr(module, "full_forward_name") else None
+        ancestors = set()
+
+        def snapshot(value):
+            if isinstance(value, dist.P2POp):
+                copied = object.__new__(type(value))
+                copied.__dict__.update(vars(value), tensor=snapshot(value.tensor))
+                return copied
+            if isinstance(value, torch.Tensor):
+                copied = value.detach()
+                # Restore the snapshot's gradient flag inside torch.func transforms.
+                copied.requires_grad = value.requires_grad
+                return copied
+
+            node = _pytree.SUPPORTED_NODES.get(_pytree._get_node_type(value))
+            if node is None:
+                return value
+            node_id = id(value)
+            if node_id in ancestors:
+                return None
+            ancestors.add(node_id)
+            try:
+                children, context = node.flatten_fn(value)
+                return node.unflatten_fn([snapshot(child) for child in children], context)
+            finally:
+                ancestors.remove(node_id)
+
+        saved_args, saved_kwargs = snapshot((args, kwargs))
 
         def store_data():
-            catch_func(module, full_name, args, kwargs, handle)
+            full_name = call[1] if api_calls is BaseHookManager.api_calls else None
+            catch_func(module, full_name, saved_args, saved_kwargs, handle)
 
         return store_data
 
-    if Runtime.is_running and (use_async_op_flag or module.api_name in ['isend', 'irecv']):
-        dist_data_collect_func[handle] = create_async_callback_func(module.distributed_forward_hook)
-    if Runtime.is_running and module.api_name == 'batch_isend_irecv':
-        dist_batch_data_collect_func.append([handle, create_async_callback_func(module.distributed_forward_hook)])
+    works = handle if isinstance(handle, (list, tuple)) else (handle,)
+    if call and works and all(isinstance(work, dist.distributed_c10d.Work) for work in works):
+        with ThreadSafe():
+            if call[0] is module and api_calls is BaseHookManager.api_calls and Runtime.is_running:
+                # Keep output collection deferred even if the snapshot fails.
+                api_calls[tid] = (*call[:3], True)
+                try:
+                    store_func = create_async_callback_func(module.distributed_forward_hook)
+                except Exception as exc:
+                    logger.warning(f"Skip async output collection for {call[1]}: {exc}")
+                    return handle
+                group = set(works), store_func
+                for work in group[0]:
+                    dist_data_collect_func.setdefault(work, []).append(group)
     return handle
 
 
@@ -124,30 +157,28 @@ def redirect_wait():
         from torch.distributed import Work
     else:
         from torch._C._distributed_c10d import Work
-    origin_wait = Work.wait
+    origin_wait, origin_get_future = Work.wait, Work.get_future
 
-    def wrapped_wait(work):
-        def wrapped_wait(*args, **kwargs):
-            origin_wait(*args, **kwargs)
-            if args[0] in dist_data_collect_func:
-                store_func = dist_data_collect_func.pop(args[0])
-                store_func()
-                return
-            remove_value = None
-            for value in dist_batch_data_collect_func:
-                if args[0] in value[0]:
-                    value[0].remove(args[0])
-                    if len(value[0]) == 0:
-                        store_func = value[1]
-                        store_func()
-                        remove_value = value
-                    break
-            if remove_value:
-                dist_batch_data_collect_func.remove(remove_value)
+    def collect(work, future=None):
+        result = future.value() if future is not None else None
+        with ThreadSafe():
+            for pending, store_func in dist_data_collect_func.pop(work, ()):
+                pending.remove(work)
+                if not pending:
+                    store_func()
+        return result
 
-        return wrapped_wait
+    def wrapped_wait(work, *args, **kwargs):
+        result = origin_wait(work, *args, **kwargs)
+        if result is not False and work in dist_data_collect_func:
+            collect(work)
+        return result
 
-    Work.wait = wrapped_wait(Work)
+    def wrapped_get_future(work):
+        future = origin_get_future(work)
+        return future.then(functools.partial(collect, work)) if work in dist_data_collect_func else future
+
+    Work.wait, Work.get_future = wrapped_wait, wrapped_get_future
 
 
 def npu_module_forward(module, *args, **kwargs):
@@ -181,7 +212,13 @@ class ApiTemplate(HOOKModule):
     def forward(self, *args, **kwargs):
         exec_func = forward_methods.get(self.prefix)
         exec_func = functools.partial(exec_func, self) if exec_func else self.api_func
-        return exec_func(*args, **kwargs)
+        try:
+            return exec_func(*args, **kwargs)
+        except BaseException:
+            tid = threading.get_ident()
+            if BaseHookManager.inner_api_count.get(tid) and not BaseHookManager.inner_switch[tid]:
+                BaseHookManager.inner_api_count[tid] -= 1
+            raise
 
 
 api_register = None

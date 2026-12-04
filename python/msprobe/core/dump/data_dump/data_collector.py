@@ -160,7 +160,7 @@ class DataCollector:
 
     def forward_output_data_collect(self, name, module, pid, module_input_output):
         self.update_construct(name)
-        if not self.should_collect(name, pid):
+        if module_input_output is None or not self.should_collect(name, pid):
             return
 
         logger.debug(f"forward_output_data_collect for {name}")
@@ -226,6 +226,8 @@ class DataCollector:
 
     def update_construct(self, name):
         if not self._collect_extra_info:
+            return
+        if name.startswith("Distributed.") and name in self.data_writer.cache_construct:
             return
         if self.config.level not in DataCollector.level_without_construct:
             if self.optimizer_status in [Const.OPTIMIZER, Const.CLIP_GRAD]:

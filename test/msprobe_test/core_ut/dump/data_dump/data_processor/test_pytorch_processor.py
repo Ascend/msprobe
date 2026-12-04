@@ -1990,6 +1990,13 @@ class TestTensorHelpers(unittest.TestCase):
             stat = self.processor.get_stat_info(torch.tensor([1, 2, 3]))
         self.assertEqual(stat.check_sum, 7)
 
+    def test_xor_checksum_survives_mutation_of_one_word_input(self):
+        self.processor.config.summary_mode = Const.XOR_CHECKSUM
+        tensor = torch.tensor([1.0, 2.0], dtype=torch.float32)
+        checksum = self.processor.get_stat_info(tensor).check_sum
+        tensor.zero_()
+        self.assertEqual(checksum.item(), 0x400000003F800000)
+
     def test_get_stat_info_complex_async(self):
         self.processor.config.summary_mode = Const.SUMMARY
         stat = self.processor.get_stat_info(torch.tensor([1 + 2j]), async_dump=True)
