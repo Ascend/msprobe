@@ -485,6 +485,7 @@ class AclGraphDumper:
 
     @staticmethod
     def _normalize_dtype(dtype):
+        # Keys are the ScalarType names produced by c10::toString() on the C++ side.
         dtype_map = {
             "Bool": "torch.bool",
             "Byte": "torch.uint8",
@@ -498,6 +499,26 @@ class AclGraphDumper:
             "BFloat16": "torch.bfloat16",
             "ComplexFloat": "torch.complex64",
             "ComplexDouble": "torch.complex128",
+            "ComplexHalf": "torch.complex32",
+            "UInt16": "torch.uint16",
+            "UInt32": "torch.uint32",
+            "UInt64": "torch.uint64",
+            "QInt8": "torch.qint8",
+            "QUInt8": "torch.quint8",
+            "QInt32": "torch.qint32",
+            "QUInt4x2": "torch.quint4x2",
+            "QUInt2x4": "torch.quint2x4",
+            "Bits1x8": "torch.bits1x8",
+            "Bits2x4": "torch.bits2x4",
+            "Bits4x2": "torch.bits4x2",
+            "Bits8": "torch.bits8",
+            "Bits16": "torch.bits16",
+            "Float8_e5m2": "torch.float8_e5m2",
+            "Float8_e4m3fn": "torch.float8_e4m3fn",
+            "Float8_e5m2fnuz": "torch.float8_e5m2fnuz",
+            "Float8_e4m3fnuz": "torch.float8_e4m3fnuz",
+            "Float8_e8m0fnu": "torch.float8_e8m0fnu",
+            "Float4_e2m1fn_x2": "torch.float4_e2m1fn_x2",
         }
         return dtype_map.get(dtype, dtype)
 

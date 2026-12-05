@@ -799,8 +799,45 @@ class TestAclGraphDumper(unittest.TestCase):
         self.assertEqual(rank_dir, os.path.join("./dump", "step0", "pid123"))
         mock_create_dir.assert_called_once_with(rank_dir)
 
-        self.assertEqual(self.AclGraphDumper._normalize_dtype("Float"), "torch.float32")
+        dtype_map = {
+            "Bool": "torch.bool",
+            "Byte": "torch.uint8",
+            "Char": "torch.int8",
+            "Short": "torch.int16",
+            "Int": "torch.int32",
+            "Long": "torch.int64",
+            "Half": "torch.float16",
+            "Float": "torch.float32",
+            "Double": "torch.float64",
+            "BFloat16": "torch.bfloat16",
+            "ComplexFloat": "torch.complex64",
+            "ComplexDouble": "torch.complex128",
+            "ComplexHalf": "torch.complex32",
+            "UInt16": "torch.uint16",
+            "UInt32": "torch.uint32",
+            "UInt64": "torch.uint64",
+            "QInt8": "torch.qint8",
+            "QUInt8": "torch.quint8",
+            "QInt32": "torch.qint32",
+            "QUInt4x2": "torch.quint4x2",
+            "QUInt2x4": "torch.quint2x4",
+            "Bits1x8": "torch.bits1x8",
+            "Bits2x4": "torch.bits2x4",
+            "Bits4x2": "torch.bits4x2",
+            "Bits8": "torch.bits8",
+            "Bits16": "torch.bits16",
+            "Float8_e5m2": "torch.float8_e5m2",
+            "Float8_e4m3fn": "torch.float8_e4m3fn",
+            "Float8_e5m2fnuz": "torch.float8_e5m2fnuz",
+            "Float8_e4m3fnuz": "torch.float8_e4m3fnuz",
+            "Float8_e8m0fnu": "torch.float8_e8m0fnu",
+            "Float4_e2m1fn_x2": "torch.float4_e2m1fn_x2",
+        }
+        for dtype_name, expected in dtype_map.items():
+            with self.subTest(dtype=dtype_name):
+                self.assertEqual(self.AclGraphDumper._normalize_dtype(dtype_name), expected)
         self.assertEqual(self.AclGraphDumper._normalize_dtype("CustomType"), "CustomType")
+        self.assertEqual(self.AclGraphDumper._normalize_dtype("torch.float8_e4m3fn"), "torch.float8_e4m3fn")
 
     def test_parse_and_convert_stats_to_dump_data_if_stats_inputs_then_pass(self):
         self.assertEqual(self.AclGraphDumper._normalize_l0_op_name("Module.layer.0.forward.1"), "Module.layer.0.forward.1")
@@ -1335,8 +1372,8 @@ class TestAclGraphDumper(unittest.TestCase):
         ]
         expected_metadata = (
             ("torch.int8", [896, 1152]),
-            ("Float8_e4m3fn", [896, 128]),
-            ("Float4_e2m1fn_x2", [896, 64]),
+            ("torch.float8_e4m3fn", [896, 128]),
+            ("torch.float4_e2m1fn_x2", [896, 64]),
         )
         for saved_record, (expected_dtype, expected_shape) in zip(saved_records, expected_metadata):
             self.assertIsNone(saved_record[self.module.Const.MIN])
