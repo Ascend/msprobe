@@ -18,6 +18,7 @@
 #include <c10/util/Optional.h>
 #include <pybind11/pybind11.h>
 #include <sys/stat.h>
+#include <torch/csrc/jit/serialization/export.h>
 #include <torch/csrc/jit/serialization/pickle.h>
 #include <torch/extension.h>
 #include <torch/torch.h>
@@ -33,6 +34,7 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -401,8 +403,63 @@ static void validate_save_path(const std::string& path)
     }
 }
 
+static std::vector<char> pickle_tensor_for_python(const at::Tensor& tensor)
+{
+    const auto dtype = tensor.scalar_type();
+    const torch::jit::IValue ivalue(tensor);
+    if (!c10::isFloat8Type(dtype)) return torch::pickle_save(ivalue);
+
+    // With one tensor, LibTorch emits the pickle metadata with storage key 0.
+    std::string metadata;
+    torch::jit::pickle([&metadata](const char* data, size_t size) { metadata.append(data, size); }, ivalue);
+
+    // Match Python torch.save's FP8 format before writing the ZIP archive.
+    constexpr std::string_view rebuild_v3 =
+        "\x80\x02"
+        "ctorch._utils\n_rebuild_tensor_v3\n";
+    if (metadata.compare(0, rebuild_v3.size(), rebuild_v3) != 0)
+    {
+        constexpr std::string_view rebuild_v2 =
+            "\x80\x02"
+            "ctorch._utils\n_rebuild_tensor_v2\n";
+        const std::string legacy_storage = std::string("ctorch\n") + c10::toString(dtype) + "Storage\n";
+        const auto storage_pos = metadata.find(legacy_storage);
+        // Insert dtype after the empty backward hooks and before the argument tuple closes.
+        const auto hooks = metadata.find("ccollections\nOrderedDict\n", storage_pos);
+        const auto hooks_reduce = metadata.find(")RtR", hooks);
+        if (metadata.compare(0, rebuild_v2.size(), rebuild_v2) != 0 || hooks_reduce == std::string::npos)
+        {
+            return {};
+        }
+        const std::string dtype_name(c10::getDtypeNames(dtype).first);
+        metadata.insert(hooks_reduce + 2, "ctorch\n" + dtype_name + "\n");
+        metadata.replace(0, rebuild_v2.size(), rebuild_v3);
+        metadata.replace(storage_pos, legacy_storage.size(), "ctorch.storage\nUntypedStorage\n");
+    }
+
+    std::vector<char> archive;
+    caffe2::serialize::PyTorchStreamWriter writer(
+        [&archive](const void* data, size_t size)
+        {
+            const auto* bytes = static_cast<const char*>(data);
+            archive.insert(archive.end(), bytes, bytes + size);
+            return size;
+        });
+    torch::jit::writeArchiveAndTensors("data", metadata.data(), metadata.size(), {tensor}, writer);
+    writer.writeEndOfFile();
+    return archive;
+}
+
 static void write_pt_or_throw(const at::Tensor& tensor, const std::string& path)
 {
+    auto data = pickle_tensor_for_python(tensor);
+    if (data.empty())
+    {
+        ASCEND_LOGE("%s unexpected LibTorch FP8 pickle format, path=%s, dtype=%s", kAclSaveLogPrefix, path.c_str(),
+                    c10::toString(tensor.scalar_type()));
+        return;
+    }
+
     std::ofstream ofs(path, std::ios::out | std::ios::binary | std::ios::trunc);
     if (!ofs.is_open())
     {
@@ -412,8 +469,6 @@ static void write_pt_or_throw(const at::Tensor& tensor, const std::string& path)
         throw std::runtime_error(oss.str());
     }
 
-    auto ivalue = torch::jit::IValue(tensor);
-    auto data = torch::pickle_save(ivalue);
     ofs.write(data.data(), data.size());
     if (!ofs.good())
     {
