@@ -156,9 +156,6 @@ if TorchDispatchMode is not None:
                 if "empty" in op_name:
                     return func(*args, **kwargs)
                 schema = getattr(func, "_schema", None)
-                nan_inputs = dumper._dc(
-                    dumper._snapshot_nan_inputs, args, kwargs, schema is not None and schema.is_mutable
-                )
 
             call_started = [False]
             started = False
@@ -193,6 +190,7 @@ if TorchDispatchMode is not None:
                 if written_outputs:
                     collected_output = tuple(written_outputs) if output is None else (output, *written_outputs)
             if dumper.task == Const.NAN_CHECK:
+                nan_inputs = dumper._dc(dumper._snapshot_nan_inputs, args, kwargs, False)
                 dumper._dc(dumper._collect_nan_check, op_name, collected_output, nan_inputs)
                 return output
             dumper._dc(
@@ -788,9 +786,6 @@ class AclGraphDumper:
                 dispatch_mode = _AclTorchDispatchMode(dumper) if use_dispatch else nullcontext()  # pylint: disable=possibly-used-before-assignment
                 started = False
                 call_started = [False]
-                nan_inputs = ()
-                if collect_module_data and dumper.task == Const.NAN_CHECK:
-                    nan_inputs = dumper._dc(dumper._snapshot_nan_inputs, args, kwargs, True)
                 # Child module hooks run inside the root API dispatch mode in mix.
                 # Exclude collection operations while keeping model APIs visible.
                 if collect_module_data and dumper.task != Const.NAN_CHECK:
@@ -812,6 +807,7 @@ class AclGraphDumper:
 
                 if collect_module_data:
                     if dumper.task == Const.NAN_CHECK:
+                        nan_inputs = dumper._dc(dumper._snapshot_nan_inputs, args, kwargs, False)
                         dumper._dc(dumper._collect_nan_check, module_dump_name, output, nan_inputs)
                     else:
                         dumper._dc(

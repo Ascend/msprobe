@@ -177,7 +177,7 @@ Set `task` to `nan_check` in the configuration file to check NaN in model's inte
 
 Choose the collection scope with `level`: `L0` checks modules, `L1` checks APIs, and `mix` checks both. Use `list` to select names and `rank` to select devices.
 
-If any output of a call contains NaN, all inputs and outputs of that call are saved. If only an input contains NaN and the outputs are normal, no tensor files are saved. Inplace and `out=` operations are also supported. Saved data includes the inputs before modification and the results afterward. APIs whose names contain `empty` are skipped.
+If any output of a call contains NaN, all inputs and outputs of that call are saved. If only an input contains NaN and the outputs are normal, no tensor files are saved. Input and output tensors are collected after the call. For in-place and `out=` operations, the saved input and output records reflect the buffers after the write. APIs whose names contain `empty` are skipped.
 
 After each replay, call `step()` and check `dump_path/step{step_id}/{rank-or-pid}/`. The `dump_tensor_data/` directory contains the input and output `.pt` files. With `detail` enabled, `dump.json` also shows whether each tensor contains NaN. An empty `dump.json` is not generated when no collection data is available.
 

@@ -187,7 +187,7 @@ AclGraphDumper.step(dump: bool = True) -> None
 | custom_api | 可选 | 显式指定 Python 函数、类、方法、模块或包。详见[自定义 API 采集](#自定义-api-采集)。 |
 | detail | 可选 | `bool`类型，默认为`true`，控制是否生成`dump.json`，见[nan_check任务输出](#nan_check-任务)。 |
 
-一次调用的任意输出Tensor含NaN时，保存当前module/API调用的全部输入、输出Tensor。支持inplace和`out=`操作，保存修改前的输入和修改后的结果；API采集前按名称过滤`empty`条目。
+任一输出 Tensor 含 NaN 时，保存本次模块或 API 调用的全部输入和输出。调用返回后统一采集输入和输出。对于原地更新和 `out=` 操作，输入和输出都记录写入后的缓冲区值。API 采集按名称过滤 `empty` 条目。
 
 Tensor的`is_nan`含义和特殊数据类型说明见[使用示例：is_nan字段](./pytorch_nan_check_quickstart.md#131-is_nan字段)。图模式采集时会过滤FakeTensor和meta Tensor；落盘格式见[nan_check任务输出](#nan_check-任务)。
 

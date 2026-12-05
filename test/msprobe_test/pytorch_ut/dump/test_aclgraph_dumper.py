@@ -468,6 +468,11 @@ class TestAclGraphDumper(unittest.TestCase):
                     result = mode.__torch_dispatch__(operation, (), args, kwargs)
                     operation.assert_called_once_with(*args, **kwargs)
                     self.assertEqual(result is None, return_type == "()")
+                    input_suffix = ".input_kwargs.result" if keyword_output else ".input.1"
+                    input_flags = [call for call in self.aclgraph_dump_stub.acl_stat.call_args_list
+                                   if call.args[1].endswith(input_suffix)
+                                   and not call.args[1].startswith(self.module.NAN_STATS_PREFIX)]
+                    self.assertEqual([bool(call.args[0]) for call in input_flags], [True])
                     calls = [call for call in self.aclgraph_dump_stub.acl_stat.call_args_list
                              if not call.args[1].startswith(self.module.NAN_STATS_PREFIX) and ".output" in call.args[1]]
                     self.assertEqual([bool(call.args[0]) for call in calls],
@@ -497,6 +502,7 @@ class TestAclGraphDumper(unittest.TestCase):
     def test_nan_check_saves_all_call_tensors_when_any_output_has_nan(self):
         class Model(torch.nn.Module):
             def forward(self, x, other=None):
+                x.fill_(float("nan"))
                 return (torch.ones_like(x), x + other, *(torch.ones_like(x) for _ in range(5)))
 
         for detail in (False, True):
@@ -506,18 +512,20 @@ class TestAclGraphDumper(unittest.TestCase):
                 dumper = self.make_dumper(task="nan_check", level="L0", detail=detail)
                 model = Model()
                 dumper.start(model)
-                model(torch.ones(2), other=torch.full((2,), float("nan")))
+                x = torch.ones(2)
+                model(x, other=torch.zeros(2))
                 saves = self.aclgraph_dump_stub.acl_tensor_save.call_args_list
-                expected = [False, True, False, True, *([False] * 5)]
+                expected = [True, False, False, True, *([False] * 5)]
                 self.assertEqual(len(saves), len(expected))
                 self.assertTrue(all(bool(call.args[4]) for call in saves))
                 self.assertEqual([call.args[3] for call in saves], [True, *([False] * 8)])
+                self.assertEqual(saves[0].args[0].data_ptr(), x.data_ptr())
                 self.assertEqual([bool(torch.isnan(call.args[0]).any()) for call in saves], expected)
                 flags = [call for call in self.aclgraph_dump_stub.acl_stat.call_args_list
                          if not call.args[1].startswith(self.module.NAN_STATS_PREFIX)]
                 self.assertEqual([bool(call.args[0]) for call in flags], expected if detail else [])
 
-    def test_nan_check_preserves_inplace_inputs_and_does_not_save_for_input_nan_only(self):
+    def test_nan_check_collects_inplace_inputs_after_operation(self):
         dumper = self.make_dumper(task="nan_check", level="L1", detail=True)
         dumper._tensor_data_dir_path = "nan_tensors"
         for creates_nan in (False, True):
@@ -525,7 +533,6 @@ class TestAclGraphDumper(unittest.TestCase):
                 self.aclgraph_dump_stub.acl_stat.reset_mock()
                 self.aclgraph_dump_stub.acl_tensor_save.reset_mock()
                 x = torch.ones(2) if creates_nan else torch.full((2,), float("nan"))
-                before = x.clone()
                 with self.module._AclTorchDispatchMode(dumper):
                     if creates_nan:
                         x.add_(float("nan"))
@@ -533,12 +540,11 @@ class TestAclGraphDumper(unittest.TestCase):
                         x.nan_to_num_()
                 saves = self.aclgraph_dump_stub.acl_tensor_save.call_args_list
                 self.assertEqual(len(saves), 2)
-                torch.testing.assert_close(saves[0].args[0], before, equal_nan=True)
-                torch.testing.assert_close(saves[1].args[0], x, equal_nan=True)
+                self.assertTrue(all(call.args[0].data_ptr() == x.data_ptr() for call in saves))
                 self.assertTrue(all(bool(call.args[4]) == creates_nan for call in saves))
                 flags = [call for call in self.aclgraph_dump_stub.acl_stat.call_args_list
                          if not call.args[1].startswith(self.module.NAN_STATS_PREFIX)]
-                self.assertEqual([bool(call.args[0]) for call in flags], [not creates_nan, creates_nan])
+                self.assertEqual([bool(call.args[0]) for call in flags], [creates_nan, creates_nan])
 
     def test_nan_check_json_input_flags_and_all_saved_references_follow_output_gate(self):
         stats = {}
