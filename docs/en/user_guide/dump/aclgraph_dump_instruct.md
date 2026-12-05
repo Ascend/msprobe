@@ -56,7 +56,7 @@ When performing precision alignment in **PyTorch ACLGraph** mode, the overall st
     | `dump_enable` | Optional | Collection switch, bool. The default value is `true`. Modifying this field at runtime dynamically enables or disables collection. For details, see [Dynamic Enable/Disable](#dynamic-enabledisable). |
     | `level` | Optional | Collection level, string. Supports `L0`, `L1`, and `mix`. The default value is `L0`.<br>`L0` collects module input/output; `L1` collects API input/output; and `mix` collects both module and API. |
     | `list` | Optional | Keyword filter list for module or API names, list[str]. The default value is empty, meaning all data covered by the current `level` is collected. |
-    | `custom_api` | Optional | List of full import paths of custom Python APIs, list[str]. Supported only for the `tensor` task. For details, see [Custom API Collection](#custom-api-collection). |
+    | `custom_api` | Optional | Python functions, classes, methods, modules, or packages, as a `list[str]`. Applies to `statistics`, `tensor`, and `nan_check`. See [Custom API Collection](#custom-api-collection). |
     | `slice` | Optional | Slices a tensor, list[dict]. Takes effect only for the `statistics` task. For details, see [slice Configuration](./config_json_introduct.md#slice-configuration). |
 
 2. After completing the file configuration (`config.json`), the following example shows how to use the network-wide collection function:
@@ -171,6 +171,7 @@ Set `task` to `nan_check` in the configuration file to check NaN in model's inte
 | Parameter | Required/Optional | Description |
 | ---- | --------- | ---- |
 | list | Optional | Module/API name keywords, of type `list[str]`. Defaults to `[]`, which does not restrict the range. |
+| custom_api | Optional | Additional Python functions, classes, methods, modules, or packages. See [Custom API Collection](#custom-api-collection). |
 | check_mode | Optional | Detection method, of type `str`. Defaults to `"isnan"`, which is currently the only supported value. Only NaN is detected; Inf and overflow during computation are not detected. |
 | detail | Optional | Whether to generate `dump.json`, of type `bool`. Defaults to `true`. Set it to `false` if you only need tensor files. See [nan_check Task Output](#nan_check-task) for file formats. |
 
@@ -182,7 +183,7 @@ After each replay, call `step()` and check `dump_path/step{step_id}/{rank-or-pid
 
 NaN detection is not yet supported for non-empty FP8/FP4 tensors. Their dtype and shape are kept in `dump.json`, with `is_nan` set to `null`. They do not trigger saving. If another output contains NaN, the tool still attempts to save all inputs and outputs of the call, including FP8/FP4 tensors. Integer, bool, and empty tensors have `is_nan: 0`.
 
-NaN detection checks the full tensor; the `slice` setting does not apply. Detection and keeping the original inputs add computation and memory overhead. Disabling `dump_enable` at runtime stops saving results but does not remove detection and data-copy overhead.
+NaN detection checks the full tensor irrespective of the `slice` setting. Detection runs on every replay. The `dump_enable` switch controls whether the dumper saves results.
 
 ### Tensor Network-wide Collection
 
@@ -209,7 +210,7 @@ After each ACLGraph replay, call `dumper.step()`, and the tool archives the `.pt
 
 For a single Tensor output, use `output.0.pt`; for tuple/list outputs, use `output.0.pt`, `output.1.pt`, etc., by position. For nested containers, continue appending positions or dictionary keys.
 
-In the preceding format, `{api_name}` is the name of the collection target. Module/API collection uses the collection point name (for example, `linear`), and custom API collection uses the full import path configured in `custom_api`. For details, see [Custom API Collection](#custom-api-collection).
+In the preceding format, `{api_name}` identifies the collection target, such as the module name `linear`, a Python function's full import path, or a PyTorch operator name. See [Custom API Collection](#custom-api-collection).
 
 The process identifier in the directory is distinguished by running scenario: in the multi-rank scenario, `rank{rank_id}` is used; in the single-rank scenario, `rank0` is used; if the distributed environment is not initialized in the single-rank scenario, `pid{pid}` is used.
 
@@ -224,7 +225,7 @@ During collection, the `dump_tensor_data` directory is divided into the followin
 
 ### Custom API Collection
 
-For Python APIs that cannot be automatically identified through module hooks or PyTorch dispatch, you can configure the full import path in `tensor.custom_api`. This capability is supported only for the `tensor` task.
+`statistics.custom_api`, `tensor.custom_api`, and `nan_check.custom_api` accept a list of strings. A single list can include Python functions, classes, methods, modules, and packages. These targets are collected in addition to those selected by `level` and `list`. The `statistics` task writes input and output statistics for these APIs to `dump.json`.
 
 ```json
 {
@@ -239,14 +240,40 @@ For Python APIs that cannot be automatically identified through module hooks or 
 }
 ```
 
-`AclGraphDumper.start()` parses and wraps the target API before graph compilation, and recursively collects the tensors in its positional arguments, keyword arguments, and return values. The following requirements must be met during configuration:
+When you specify a Python package, `start()` recursively discovers its submodules and wraps package-owned functions, explicitly exported functions, and public methods of the package's public classes, including inherited methods. This includes submodules exposed by pybind extensions. The dumper logs submodules it cannot import. For example, `"custom_api": ["deep_ep"]` collects the package's Buffer methods such as `dispatch()` and `combine()`. The following example uses the `deep_gemm` package.
 
-- The configured value must be the full path of an importable, callable object.
-- During model graph compilation, the API must be called through the object corresponding to this path; function references that were copied to other variables before `start()` will not be wrapped.
-- `custom_api` takes effect at `start()`; modifying this configuration at runtime does not re-wrap the API.
-- The input, keyword arguments, and output of a custom API share the same replay call index.
+```json
+{
+    "task": "nan_check",
+    "dump_path": "./nan_dump",
+    "nan_check": {
+        "custom_api": ["deep_gemm"]
+    }
+}
+```
 
-The file names written to disk by custom API collection are prefixed with the configured full import path. For example, when `my_package.ops.reshape_and_cache` is configured, the files written to disk are as follows:
+Call `AclGraphDumper.start()` before graph compilation or capture so the selected functions run through their wrappers during capture.
+
+If your code imports functions or caches bound methods before `start()`, call `register_custom_api()` before those references are bound. This method installs wrappers from the configuration. Call `start(model)` on the same instance to enable collection. For early registration of a function whose caller has yet to import it, use its full path, such as `tile_ops.norm.norm`.
+
+```python
+from msprobe.pytorch import AclGraphDumper
+
+dumper = AclGraphDumper("config.json")
+dumper.register_custom_api()
+# Load the model and its dependencies here.
+dumper.start(model)
+```
+
+For a module-level statement such as `from tile_ops.norm import norm as tile_norm`, use `"custom_api": ["tile_norm"]` or `"custom_api": ["tile_ops.norm.norm"]`. At startup the dumper wraps the function and aliases in loaded modules that refer to the same function. If a short name matches different functions, the error lists the candidate full paths.
+
+Use a class's full path to collect its public methods, including inherited methods. To collect specific methods, use their full paths, such as `"custom_api": ["my_package.Buffer.dispatch", "my_package.Buffer.combine"]`. Wrappers are installed on the class, so they also apply when existing instances look up the method. Collection runs when the method returns. If an asynchronous API returns tensors from a later method, select the method that returns the tensors.
+
+`tensor` and `nan_check` skip single-pass iterators such as generators so callers can consume them.
+
+For `nan_check`, returned tensors and arguments named `out` in the function signature can trigger saving. Tensors passed through other parameters are recorded as inputs. The positional arguments, keyword arguments, and outputs of a saved call share a replay call index.
+
+File names for Python APIs start with the function's full import path. For example, configuring `my_package.ops.reshape_and_cache` produces file names like these:
 
 ```text
 my_package.ops.reshape_and_cache.0.input.0.pt

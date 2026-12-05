@@ -15,12 +15,14 @@
 # -------------------------------------------------------------------------
 
 import functools
-import importlib
+import inspect
 import os
+import re
 import shutil
 import threading
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from contextlib import nullcontext
+from types import ClassMethodDescriptorType
 
 import torch
 
@@ -30,6 +32,7 @@ from msprobe.pytorch.aclgraph_dump import (
     get_acl_stat_dict,
     set_acl_stat_switch,
 )
+from msprobe.pytorch.common.api_discovery import discover_custom_apis
 from msprobe.pytorch.common.log import logger
 from msprobe.core.common.const import Const, FileCheckConst
 from msprobe.core.common.file_utils import (
@@ -73,7 +76,8 @@ def _iter_tensors(value, prefix=""):
             next_prefix = f"{prefix}.{key}" if prefix else str(key)
             yield from _iter_tensors(sub, next_prefix)
         return
-    if isinstance(value, Iterable) and not isinstance(value, (str, bytes, bytearray)):
+    # Traversing a single-pass iterator would consume data owned by the caller.
+    if isinstance(value, Iterable) and not isinstance(value, (str, bytes, bytearray, Iterator)):
         for idx, sub in enumerate(value):
             next_prefix = f"{prefix}.{idx}" if prefix else str(idx)
             yield from _iter_tensors(sub, next_prefix)
@@ -106,6 +110,22 @@ def _is_collectable_tensor(tensor):
     except Exception:
         return False
     return True
+
+
+def _outputs_with_writes(output, args, kwargs, writes):
+    if not writes:
+        return output
+    seen = {id(tensor) for _, tensor in _iter_tensors(output)}
+    written_outputs = []
+    for index, name in writes:
+        value = args[index] if index is not None and index < len(args) else kwargs.get(name)
+        for _, tensor in _iter_tensors(value):
+            if id(tensor) not in seen:
+                written_outputs.append(tensor)
+                seen.add(id(tensor))
+    if not written_outputs:
+        return output
+    return tuple(written_outputs) if output is None else (output, *written_outputs)
 
 
 if TorchDispatchMode is not None:
@@ -578,23 +598,15 @@ class AclGraphDumper:
 
     @classmethod
     def _parse_stat_key(cls, key):
-        marker = ".forward."
-        marker_pos = key.find(marker)
-        if marker_pos == -1:
+        io_pattern = r"\.forward\.(input_kwargs|input|output)(?=\.|$)"
+        # Prefer the indexed delimiter so a custom API named `forward` stays in the scope.
+        match = re.search(r"\.[0-9]+" + io_pattern, key) or re.search(io_pattern, key)
+        if match is None:
             return None
 
-        op_name = key[: marker_pos + len(".forward")]
-        op_name = cls._normalize_l0_op_name(op_name)
-        tail = key[marker_pos + len(marker) :]
-        io_candidates = ("input_kwargs", "input", "output")
-        for io_name in io_candidates:
-            if tail == io_name:
-                return op_name, io_name, []
-            prefix = io_name + "."
-            if tail.startswith(prefix):
-                suffix = tail[len(prefix) :]
-                return op_name, io_name, suffix.split(".") if suffix else []
-        return None
+        op_name = cls._normalize_l0_op_name(key[: match.start(1) - 1])
+        suffix = key[match.end() + 1 :]
+        return op_name, match[1], suffix.split(".") if suffix else []
 
     @classmethod
     def _convert_stats_to_dump_data(cls, stats):
@@ -643,10 +655,10 @@ class AclGraphDumper:
                 acl_tensor_save(
                     tensor, self._tensor_save_path(tag), api_name, not call_started[0], self._switch_for_tensor(tensor)
                 )
-                call_started[0] = True
             else:
                 stat_tensor = slice_by_config(tensor, slice_info)
                 acl_stat(stat_tensor, tag, self._switch_for_tensor(stat_tensor))
+            call_started[0] = True
             has_collected = True
         return has_collected
 
@@ -739,26 +751,6 @@ class AclGraphDumper:
             result[key] = record
         return result
 
-    def _collect_custom_api(self, api_name, io_name, value, call_started):
-        """Collect a patched Python API as one replay-time indexed call."""
-        has_collected = False
-        for suffix, tensor in _iter_tensors(value):
-            if not _is_collectable_tensor(tensor):
-                continue
-            tag = f"{api_name}.{io_name}"
-            if suffix:
-                tag = f"{tag}.{suffix}"
-            acl_tensor_save(
-                tensor,
-                self._tensor_save_path(tag),
-                self._safe_file_stem(api_name),
-                not call_started[0],
-                self._switch_for_tensor(tensor),
-            )
-            call_started[0] = True
-            has_collected = True
-        return has_collected
-
     def _patch(self, model):
         dumper = self
 
@@ -835,43 +827,77 @@ class AclGraphDumper:
             module.forward = wrapped_forward
             module._msprobe_aclgraph_origin_forward = origin
 
+    def register_custom_api(self):
+        """Install configured custom API wrappers before capture without activating collection."""
+        if not self.custom_api:
+            return
+        targets = discover_custom_apis(self.custom_api, original_attr="_msprobe_aclgraph_origin")
+        wrappers = {}
+        for owner, name, api_name in targets:
+            # Instance attributes use the already-bound callable from getattr.
+            class_owner = inspect.isclass(owner)
+            descriptor = inspect.getattr_static(owner, name, None) if class_owner else None
+            if isinstance(descriptor, staticmethod):
+                function, bind = descriptor.__func__, staticmethod
+            elif isinstance(descriptor, classmethod):
+                function, bind = descriptor.__func__, classmethod
+            elif isinstance(descriptor, ClassMethodDescriptorType):
+                function, bind = descriptor, classmethod
+            else:
+                function, bind = getattr(owner, name), None
+            origin = getattr(function, "_msprobe_aclgraph_origin", function)
+            key = (id(origin), api_name)
+            if getattr(function, "_msprobe_aclgraph_dumper", None) is self and (not class_owner or name in vars(owner)):
+                wrappers.setdefault(key, function)
+                continue
+            wrapper = wrappers.get(key)
+            if wrapper is None:
+                skip_receiver = class_owner and bind is not staticmethod
+                wrapper = self._make_custom_api_wrapper(origin, api_name, skip_receiver=skip_receiver)
+                wrappers[key] = wrapper
+            setattr(owner, name, bind(wrapper) if bind is not None else wrapper)
+
     @staticmethod
-    def _resolve_custom_api(target):
-        """Resolve ``package.object.method`` to its owning object and attribute."""
-        parts = target.split(".")
-        for module_end in range(len(parts) - 1, 0, -1):
-            try:
-                obj = importlib.import_module(".".join(parts[:module_end]))
-                parent = None
-                for attr in parts[module_end:]:
-                    parent = obj
-                    obj = getattr(obj, attr)
-                return parent, parts[-1], obj
-            except (ImportError, AttributeError):
-                continue
-        raise ValueError(f"custom_api target cannot be resolved: {target}")
+    def _custom_api_writes(origin):
+        try:
+            params = inspect.signature(origin).parameters.values()
+        except (TypeError, ValueError):
+            return ()
+        return tuple(
+            (None if param.kind == inspect.Parameter.KEYWORD_ONLY else index, param.name)
+            for index, param in enumerate(params)
+            if param.name == "out"
+            and param.kind not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
+        )
 
-    def _patch_custom_api(self):
-        for target in self.custom_api:
-            owner, attr_name, origin = self._resolve_custom_api(target)
-            if hasattr(origin, "_msprobe_aclgraph_origin"):
-                continue
-            setattr(owner, attr_name, self._make_custom_api_wrapper(origin, target))
+    def _make_custom_api_wrapper(self, origin, api_name, skip_receiver=False):
+        nan_check = self.task == Const.NAN_CHECK
+        writes = self._custom_api_writes(origin) if nan_check else ()
 
-    def _make_custom_api_wrapper(self, origin, api_name):
         @functools.wraps(origin)
         def wrapped(*args, **kwargs):
+            if not self._running or self._is_dispatch_collecting():
+                return origin(*args, **kwargs)
+            collected_args = (None, *args[1:]) if skip_receiver else args
+            if nan_check:
+                inputs = self._dc(self._snapshot_nan_inputs, collected_args, kwargs, True)
+                output = origin(*args, **kwargs)
+                collected_output = output
+                if writes:
+                    collected_output = self._dc(_outputs_with_writes, output, args, kwargs, writes)
+                self._dc(self._collect_nan_check, api_name, collected_output, inputs)
+                return output
+
             call_started = [False]
-            if self._running:
-                self._dc(self._collect_custom_api, api_name, "input", args, call_started)
-                if kwargs:
-                    self._dc(self._collect_custom_api, api_name, "input_kwargs", kwargs, call_started)
+            for io_name, value in (("input", collected_args), ("input_kwargs", kwargs)):
+                if value:
+                    self._dc(self._collect, api_name, io_name, value, not call_started[0], call_started)
             output = origin(*args, **kwargs)
-            if self._running:
-                self._dc(self._collect_custom_api, api_name, "output", output, call_started)
+            self._dc(self._collect, api_name, "output", output, not call_started[0], call_started)
             return output
 
         wrapped._msprobe_aclgraph_origin = origin
+        wrapped._msprobe_aclgraph_dumper = self
         return wrapped
 
     def _synchronize(self):
@@ -898,10 +924,9 @@ class AclGraphDumper:
                 set_acl_stat_switch(self.switch, self.dump_enable)
         if self.dump_tensor:
             self._prepare_tensor_data_dir()
+        self.register_custom_api()
         self._patch(model)
         self._running = True
-        if self.task == Const.TENSOR:
-            self._patch_custom_api()
 
     def step(self, dump=True):
         if not self._running:
