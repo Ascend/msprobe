@@ -6,7 +6,7 @@ PyTorch场景的分级可视化构图比对：将msProbe工具dump的精度数�
 
 > [!NOTE]
 >
-> 本功能支持在Linux和Windows环境下执行，且Windows环境与Linux环境操作完全一致，通过命令行方式执行。Windows环境下仅支持statistics数据，支持单图构建、双图比对、仅模型结构比对功能。
+> 本功能支持在Linux和Windows环境下执行，且Windows环境与Linux环境操作完全一致，通过命令行方式执行。Windows环境下仅支持统计数据模式，支持单图构建、双图比对。
 
 **基本概念**
 

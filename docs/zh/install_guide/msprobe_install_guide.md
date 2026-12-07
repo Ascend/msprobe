@@ -238,9 +238,9 @@ Successfully installed mindstudio-probe-{version}
 
 | 功能 | Windows支持情况 |
 | ---- | ---- |
-| 精度比对（compare，statistics数据）：整网精度比对 | 支持 |
-| 分级可视化（graph_visualize，statistics数据）：单图构建、双图比对、仅模型结构比对，及TensorBoard查看 | 支持 |
-| 趋势可视化（data2db，statistics数据）：趋势分析及TensorBoard查看 | 支持 |
+| 精度比对（compare，统计数据模式）：整网精度比对 | 支持 |
+| 分级可视化（graph_visualize，统计数据模式）：单图构建、双图比对，及TensorBoard查看 | 支持 |
+| 趋势可视化（data2db，统计数据模式）：精度数据解析和趋势分析功能 | 支持 |
 | 真实数据（task=tensor）、MD5等其他数据模式 | 不支持 |
 | 数据采集（dump）、api_accuracy_checker等训练侧功能 | 不支持（需NPU环境的Linux） |
 | MindSpore框架数据的比对与可视化 | 不支持（依赖mindspore） |
@@ -248,10 +248,10 @@ Successfully installed mindstudio-probe-{version}
 ### 3.2 环境要求
 
 - Windows 10/11 x64
-- Python 3.9~3.14（从python.org安装）
+- Python 3.9~3.14
 - 需要安装CPU版torch（compare功能加载PyTorch比对模块时依赖）
 - 无需安装CANN
-- 需要在本机通过TensorBoard查看结果时，需安装Node.js（用于构建可视化插件前端，一次性操作）
+- 需要在本机通过TensorBoard查看结果时，需安装Node.js
 
 ### 3.3 安装步骤
 
@@ -269,7 +269,7 @@ Successfully installed mindstudio-probe-{version}
    pip install torch --index-url https://download.pytorch.org/whl/cpu
    ```
 
-3. 构建可视化插件前端并安装插件。此步骤需要Node.js，仅需执行一次：
+3. 构建可视化插件前端并安装插件。执行此步骤时需确认环境已安装Node.js：
 
    ```bat
    cd plugins\tb_graph_ascend\hierarchy_plugin\front
@@ -284,14 +284,6 @@ Successfully installed mindstudio-probe-{version}
    cd ..\..\..\..
    pip install -e .\plugins\tb_graph_ascend
    ```
-
-4. 启动TensorBoard查看结果：
-
-   ```bat
-   tensorboard --logdir <结果目录> --port 6006
-   ```
-
-   浏览器访问`http://127.0.0.1:6006`，在**GRAPH_ASCEND**页签查看分级可视化结果，在**TREND ANALYZER**页签查看趋势可视化结果。
 
 ### 3.4 使用注意事项
 

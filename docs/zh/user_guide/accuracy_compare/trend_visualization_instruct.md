@@ -8,7 +8,7 @@
 
 > [!NOTE]
 > 
-> 本功能支持在Linux和Windows环境下执行，且Windows环境与Linux环境操作完全一致，通过命令行方式执行。Windows环境下仅支持statistics数据，支持趋势分析功能。
+> 本功能支持在Linux和Windows环境下执行，且Windows环境与Linux环境操作完全一致，通过命令行方式执行。Windows环境下仅支持统计数据模式，支持精度数据解析和趋势分析功能。
 
 **基本概念**
 

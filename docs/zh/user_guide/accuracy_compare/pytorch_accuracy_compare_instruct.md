@@ -49,7 +49,7 @@
 
 > [!NOTE]
 >
-> 本功能支持在Linux和Windows环境下执行，且Windows环境与Linux环境操作完全一致，通过命令行方式执行。Windows仅支持statistics比对，不支持多卡数据汇总。
+> 本功能支持在Linux和Windows环境下执行，且Windows环境与Linux环境操作完全一致，通过命令行方式执行。Windows仅支持统计数据模式的精度比对。
 
 ### 命令格式
 
