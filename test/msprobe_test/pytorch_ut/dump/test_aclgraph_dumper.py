@@ -21,6 +21,7 @@ import sys
 import tempfile
 import types
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import torch
@@ -225,14 +226,15 @@ class TestAclGraphDumper(unittest.TestCase):
             self.assertEqual(first_signature[:2], second_signature[:2])
             self.assertNotEqual(first_signature[2], second_signature[2])
 
-    def test_iter_tensors_if_nested_values_then_pass(self):
+    def test_iter_tensors_when_values_include_iterator_then_preserves_iterator(self):
         tensor_a = torch.randn(1)
         tensor_b = torch.randn(1)
         tensor_c = torch.randn(1)
         tensor_d = torch.randn(1)
+        stream = iter([tensor_d])
         value = {
             "a": tensor_a,
-            "b": (tensor_b, [tensor_c]),
+            "b": (tensor_b, [tensor_c, stream]),
             "c": SimpleIterable(tensor_d),
             "ignored": "text",
         }
@@ -244,6 +246,7 @@ class TestAclGraphDumper(unittest.TestCase):
             ["a", "b.0", "b.1.0", "c.0"],
         )
         self.assertEqual([tensor for _, tensor in result], [tensor_a, tensor_b, tensor_c, tensor_d])
+        self.assertIs(next(stream), tensor_d)
         self.assertEqual([prefix for prefix, _ in self.module._iter_tensors(tensor_a)], ["0"])
         self.assertEqual([prefix for prefix, _ in self.module._iter_tensors((tensor_a, tensor_b))], ["0", "1"])
         self.assertEqual(list(self.module._iter_tensors("abc")), [])
@@ -1092,7 +1095,7 @@ class TestAclGraphDumper(unittest.TestCase):
                     self.assertTrue(any(".input_kwargs.bias" in tag for tag in module_tags))
                 self.assertFalse(dumper._is_dispatch_collecting())
 
-    def test_patch_custom_api_if_configured_then_collects_indexed_inputs_and_outputs(self):
+    def test_register_custom_api_when_function_is_configured_then_collects_indexed_tensors(self):
         target_module_name = "msprobe_custom_api_test_module"
         target_module = types.ModuleType(target_module_name)
 
@@ -1106,11 +1109,10 @@ class TestAclGraphDumper(unittest.TestCase):
         dumper._running = True
 
         with patch.dict(sys.modules, {target_module_name: target_module}):
-            dumper._patch_custom_api()
+            dumper.register_custom_api()
             output = target_module.reshape_and_cache(torch.ones(1), value_cache=torch.ones(1))
 
         self.assertTrue(torch.equal(output, torch.full((1,), 2.0)))
-        self.assertEqual(self.aclgraph_dump_stub.acl_tensor_save.call_count, 3)
         full_name = f"{target_module_name}.reshape_and_cache"
         calls = self.aclgraph_dump_stub.acl_tensor_save.call_args_list
         self.assertEqual([call.args[2] for call in calls], [full_name] * 3)
@@ -1119,7 +1121,7 @@ class TestAclGraphDumper(unittest.TestCase):
         self.assertIn(f"{full_name}.input_kwargs.value_cache", calls[1].args[1])
         self.assertIn(f"{full_name}.output", calls[2].args[1])
 
-    def test_patch_custom_api_if_same_method_name_then_distinguished_by_full_path(self):
+    def test_register_custom_api_when_methods_share_name_then_distinguishes_full_paths(self):
         target_module_name = "msprobe_custom_api_same_name_test_module"
         target_module = types.ModuleType(target_module_name)
 
@@ -1141,14 +1143,13 @@ class TestAclGraphDumper(unittest.TestCase):
         dumper._running = True
 
         with patch.dict(sys.modules, {target_module_name: target_module}):
-            dumper._patch_custom_api()
+            dumper.register_custom_api()
             output_a = BackendA().forward(torch.ones(1))
             output_b = BackendB().forward(torch.ones(1))
 
         self.assertTrue(torch.equal(output_a, torch.full((1,), 2.0)))
         self.assertTrue(torch.equal(output_b, torch.full((1,), 3.0)))
         calls = self.aclgraph_dump_stub.acl_tensor_save.call_args_list
-        self.assertEqual(len(calls), 4)
         self.assertEqual([call.args[2] for call in calls], [name_a, name_a, name_b, name_b])
         self.assertEqual([call.args[3] for call in calls], [True, False, True, False])
         paths = [call.args[1] for call in calls]
@@ -1157,7 +1158,388 @@ class TestAclGraphDumper(unittest.TestCase):
         self.assertIn(f"./tensor_data/{name_b}.input.1.pt", paths)
         self.assertIn(f"./tensor_data/{name_b}.output.0.pt", paths)
 
-    def test_start_initializes_switch_device_before_patching_model(self):
+    def make_custom_api_dumper(self, *targets, task="nan_check"):
+        dumper = self.make_dumper(task=task, level="L0", keywords=["unmatched"])
+        dumper.custom_api = list(targets)
+        dumper._tensor_data_dir_path = "./tensor_data"
+        dumper._prepare_tensor_data_dir = MagicMock()
+        return dumper
+
+    def test_start_when_custom_api_writes_to_d_then_treats_it_as_input(self):
+        module = types.ModuleType("deep_gemm")
+
+        def bf16_gemm_nt(a, b, d):
+            d.copy_(a + b)
+
+        bf16_gemm_nt.__module__ = "deep_gemm._C"
+        module.bf16_gemm_nt = bf16_gemm_nt
+        module._hidden = bf16_gemm_nt
+        module.foreign = torch.relu
+
+        dumper = self.make_custom_api_dumper("deep_gemm")
+        with patch.dict(sys.modules, {"deep_gemm": module}):
+            dumper.start(OnlyRootModel())
+            self.assertIs(module._hidden, bf16_gemm_nt)
+            self.assertIs(module.foreign, torch.relu)
+            out = torch.zeros(1)
+            self.assertIsNone(module.bf16_gemm_nt(torch.tensor([float("nan")]), torch.ones(1), d=out))
+            self.assertTrue(torch.isnan(out).all())
+
+        calls = self.aclgraph_dump_stub.acl_tensor_save.call_args_list
+        self.assertEqual([call.args[2] for call in calls], ["deep_gemm.bf16_gemm_nt"] * 3)
+        self.assertFalse(any(call.args[4].item() for call in calls))
+        self.assertIn(".input_kwargs.d.pt", calls[2].args[1])
+        self.assertTrue(torch.equal(calls[2].args[0], torch.zeros_like(out)))
+
+    def test_start_when_custom_api_writes_to_out_then_nan_gate_checks_written_tensor(self):
+        module = types.ModuleType("msprobe_custom_nan_test")
+
+        def write(x, *args, out):
+            out.copy_(args[0])
+
+        module.write = write
+        dumper = self.make_custom_api_dumper("msprobe_custom_nan_test.write")
+        with patch.dict(sys.modules, {module.__name__: module}):
+            dumper.start(OnlyRootModel())
+            module.write(torch.tensor([float("nan")]), torch.ones(1), out=torch.zeros(1))
+            module.write(torch.ones(1), torch.tensor([float("nan")]), out=torch.zeros(1))
+
+        calls = self.aclgraph_dump_stub.acl_tensor_save.call_args_list
+        self.assertEqual([call.args[4].item() for call in calls], [False] * 4 + [True] * 4)
+        self.assertTrue(torch.equal(calls[6].args[0], torch.zeros(1)))
+
+    def test_start_when_custom_api_returns_iterable_then_skips_nested_capture(self):
+        module = types.ModuleType("msprobe_iterable_output")
+        value = torch.full((1,), float("nan"))
+
+        def unpack(x):
+            return x + 1
+
+        class Output:
+            def __iter__(self):
+                yield module.unpack(value)
+
+        output = Output()
+
+        def write(x, *, out):
+            out.copy_(x)
+            return output
+
+        module.unpack = unpack
+        module.write = write
+        write_name = f"{module.__name__}.write"
+        dumper = self.make_custom_api_dumper(write_name, f"{module.__name__}.unpack")
+        with patch.dict(sys.modules, {module.__name__: module}):
+            dumper.start(OnlyRootModel())
+            out = torch.zeros(1)
+            self.assertIs(module.write(value, out=out), output)
+            self.assertTrue(torch.isnan(out).all())
+
+        calls = self.aclgraph_dump_stub.acl_tensor_save.call_args_list
+        self.assertEqual([call.args[2] for call in calls], [write_name] * 4)
+        self.assertTrue(all(bool(call.args[4]) for call in calls))
+
+    def test_start_when_custom_api_selects_function_then_wraps_loaded_aliases(self):
+        package = types.ModuleType("msprobe_bare_package")
+        package.__path__ = []
+        native = types.ModuleType(f"{package.__name__}._C")
+        package._C = native
+        caller = types.ModuleType("msprobe_bare_api_caller")
+        other = types.ModuleType("msprobe_bare_api_other")
+
+        def msprobe_compute(a, b, out):
+            out.copy_(a + b)
+
+        msprobe_compute.__module__ = native.__name__
+        target = f"{native.__name__}.msprobe_compute"
+        saves = self.aclgraph_dump_stub.acl_tensor_save
+        modules = {module.__name__: module for module in (package, native, caller, other)}
+        with patch.dict(sys.modules, modules):
+            for name in ("msprobe_compute", "tile_compute", target):
+                with self.subTest(name=name):
+                    native.msprobe_compute = package.msprobe_compute = msprobe_compute
+                    exec("from msprobe_bare_package import msprobe_compute", vars(caller))
+                    exec("from msprobe_bare_package import msprobe_compute as tile_compute", vars(other))
+                    saves.reset_mock()
+                    dumper = self.make_custom_api_dumper(name)
+                    model = OnlyRootModel()
+                    dumper.start(model)
+                    wrapper = native.msprobe_compute
+                    self.assertIsNot(wrapper, msprobe_compute)
+                    for binding in (caller.msprobe_compute, other.tile_compute, package.msprobe_compute):
+                        self.assertIs(binding, wrapper)
+                    dumper.start(model)
+                    self.assertIs(other.tile_compute, wrapper)
+
+                    out = torch.zeros(1)
+                    other.tile_compute(torch.full((1,), float("nan")), torch.ones(1), out)
+                    self.assertTrue(torch.isnan(out).all())
+                    caller.msprobe_compute(torch.ones(1), torch.ones(1), torch.zeros(1))
+                    self.assertEqual([call.args[2] for call in saves.call_args_list], [target] * 8)
+                    self.assertEqual([call.args[4].item() for call in saves.call_args_list], [True] * 4 + [False] * 4)
+
+    def test_register_custom_api_when_bare_name_is_ambiguous_then_raises(self):
+        left = types.ModuleType("msprobe_bare_api_left")
+        right = types.ModuleType("msprobe_bare_api_right")
+        caller = types.ModuleType("msprobe_bare_api_caller")
+
+        def first(x):
+            return x + 1
+
+        def second(x):
+            return x + 2
+
+        left.msprobe_test_bare_op = first
+        right.msprobe_test_bare_op = second
+        caller.msprobe_test_bare_op = first
+        dumper = self.make_dumper(task="nan_check")
+        dumper.custom_api = ["msprobe_test_bare_op"]
+        with patch.dict(sys.modules, {m.__name__: m for m in (left, right, caller)}):
+            with self.assertRaisesRegex(
+                ValueError, r"ambiguous custom_api function.*msprobe_bare_api_left\.msprobe_test_bare_op, "
+                r"msprobe_bare_api_right\.msprobe_test_bare_op"
+            ):
+                dumper.register_custom_api()
+            self.assertIs(left.msprobe_test_bare_op, first)
+            self.assertIs(right.msprobe_test_bare_op, second)
+
+            dumper.custom_api = [f"{left.__name__}.msprobe_test_bare_op"]
+            dumper.register_custom_api()
+            self.assertIsNot(left.msprobe_test_bare_op, first)
+            self.assertIs(caller.msprobe_test_bare_op, left.msprobe_test_bare_op)
+            self.assertIs(right.msprobe_test_bare_op, second)
+
+    def test_register_custom_api_when_called_before_start_then_wraps_future_bindings(self):
+        package = types.ModuleType("msprobe_early_api")
+        caller = types.ModuleType("msprobe_early_api_caller")
+        exec(
+            "def norm(x):\n"
+            "    return x + 1\n"
+            "class Buffer:\n"
+            "    def dispatch(self, x):\n"
+            "        return x * 2\n",
+            vars(package),
+        )
+        buffer = package.Buffer()
+        dumper = self.make_custom_api_dumper(package.__name__)
+        saves = self.aclgraph_dump_stub.acl_tensor_save
+        x = torch.full((1,), float("nan"))
+
+        with patch.dict(sys.modules, {m.__name__: m for m in (package, caller)}):
+            dumper.register_custom_api()
+            exec("from msprobe_early_api import norm as tile_norm", vars(caller))
+            dispatch = buffer.dispatch
+            caller.tile_norm(x)
+            dispatch(x)
+            saves.assert_not_called()
+
+            dumper.register_custom_api()
+            dumper.start(OnlyRootModel())
+            self.assertIs(caller.tile_norm, package.norm)
+            self.assertIs(dispatch.__func__, buffer.dispatch.__func__)
+            caller.tile_norm(x)
+            dispatch(x)
+
+        names = [f"{package.__name__}.norm"] * 2 + [f"{package.__name__}.Buffer.dispatch"] * 2
+        self.assertEqual([call.args[2] for call in saves.call_args_list], names)
+        self.assertTrue(all(bool(call.args[4]) for call in saves.call_args_list))
+
+    def test_start_when_custom_api_targets_instance_classmethod_then_preserves_binding(self):
+        module = types.ModuleType("msprobe_buffer_instance")
+
+        class Buffer:
+            @classmethod
+            def configure(cls, x):
+                return x + 1
+
+        module.buffer = Buffer()
+        target = f"{module.__name__}.buffer.configure"
+        dumper = self.make_custom_api_dumper(target, task="tensor")
+        with patch.dict(sys.modules, {module.__name__: module}):
+            dumper.start(OnlyRootModel())
+            self.assertEqual(module.buffer.configure(torch.ones(1)).item(), 2)
+            self.assertEqual(Buffer.configure(torch.ones(1)).item(), 2)
+
+        calls = self.aclgraph_dump_stub.acl_tensor_save.call_args_list
+        self.assertEqual([call.args[2] for call in calls], [target] * 2)
+
+    def test_start_when_custom_api_selects_class_then_wraps_inherited_methods(self):
+        package = types.ModuleType("deep_ep")
+        package.__path__ = []
+        buffers = types.ModuleType("deep_ep.buffers")
+        package.buffers = buffers
+
+        class NativeBuffer:
+            def finish(self, x):
+                return x + 2
+
+        class BufferBase(NativeBuffer):
+            def dispatch(self, x, *, out):
+                out.copy_(x + 1)
+
+        package.ForeignBuffer = NativeBuffer
+        foreign_finish = NativeBuffer.finish
+        base_dispatch = BufferBase.dispatch
+        BufferBase.__module__ = buffers.__name__
+        saves = self.aclgraph_dump_stub.acl_tensor_save
+        prefix = f"{package.__name__}.EBBuffer"
+        for targets in ((package.__name__,), (f"{prefix}.dispatch", prefix)):
+            with self.subTest(targets=targets):
+                class EBBuffer(BufferBase):
+                    def __iter__(self):
+                        raise AssertionError("buffer state must not be traversed")
+
+                    def combine(self, x, handle):
+                        self.last_handle = handle
+                        return x * 2
+
+                EBBuffer.__module__ = buffers.__name__
+                package.EBBuffer = buffers.EBBuffer = EBBuffer
+                buffer = EBBuffer()
+                saves.reset_mock()
+                dumper = self.make_custom_api_dumper(*targets)
+                with patch.dict(sys.modules, {m.__name__: m for m in (package, buffers)}):
+                    dumper.start(OnlyRootModel())
+                    out, handle = torch.zeros(1), object()
+                    self.assertIsNone(buffer.dispatch(torch.full((1,), float("nan")), out=out))
+                    self.assertTrue(torch.isnan(buffer.finish(buffer.combine(out, handle))).all())
+                    self.assertIs(buffer.last_handle, handle)
+                    self.assertIs(package.EBBuffer, EBBuffer)
+                    self.assertIs(NativeBuffer.finish, foreign_finish)
+                    self.assertIs(BufferBase.dispatch, base_dispatch)
+
+                calls = saves.call_args_list
+                names = [f"{prefix}.dispatch"] * 3 + [f"{prefix}.combine"] * 2 + [f"{prefix}.finish"] * 2
+                self.assertEqual([call.args[2] for call in calls], names)
+                self.assertTrue(all(bool(call.args[4]) for call in calls))
+                self.assertIn(".input.1.pt", calls[0].args[1])
+
+    def test_discover_custom_apis_when_submodule_import_fails_then_skips_it_in_package_scan(self):
+        package = types.ModuleType("msprobe_optional_backend")
+        discover = self.module.discover_custom_apis
+        with tempfile.TemporaryDirectory() as directory:
+            package.__path__ = [directory]
+            (Path(directory) / "optional.py").write_text(
+                "raise RuntimeError('optional backend unavailable')\n", encoding="utf-8"
+            )
+            (Path(directory) / "working.py").write_text(
+                "def run(x):\n    return x + 1\n", encoding="utf-8"
+            )
+            with patch.dict(sys.modules, {package.__name__: package}), \
+                    patch.object(self.module.logger, "warning") as warning:
+                with self.assertRaisesRegex(RuntimeError, "optional backend unavailable"):
+                    discover([f"{package.__name__}.optional"])
+
+                bindings = discover([package.__name__])
+                self.assertEqual(bindings, [(package.working, "run", f"{package.__name__}.working.run")])
+                warning.assert_any_call(
+                    f"custom_api could not import {package.__name__}.optional: optional backend unavailable"
+                )
+
+    def test_discover_custom_apis_when_package_has_lazy_exports_then_finds_available_exports(self):
+        package = types.ModuleType("msprobe_lazy_exports")
+        exec(
+            "__all__ = ['run', 'unavailable']\n"
+            "def _run(x):\n"
+            "    return x + 1\n"
+            "def __getattr__(name):\n"
+            "    if name == 'run':\n"
+            "        return _run\n"
+            "    raise AttributeError(name)\n",
+            vars(package),
+        )
+        with patch.dict(sys.modules, {package.__name__: package}):
+            bindings = self.module.discover_custom_apis([package.__name__])
+        self.assertEqual(bindings, [(package, "run", f"{package.__name__}.run")])
+
+    def test_start_when_custom_api_wraps_model_methods_then_preserves_parameter_iteration(self):
+        package = types.ModuleType("msprobe_parameter_api")
+        for task in ("tensor", "nan_check"):
+            for select_class in (False, True):
+                with self.subTest(task=task, select_class=select_class):
+                    class Net(torch.nn.Linear):
+                        pass
+
+                    Net.__module__ = package.__name__
+                    package.Net = Net
+                    model = Net(2, 1)
+                    expected = [id(parameter) for parameter in model.parameters()]
+                    self.assertEqual(len(expected), 2)
+
+                    target = f"{package.__name__}.Net" if select_class else package.__name__
+                    dumper = self.make_custom_api_dumper(target, task=task)
+                    with patch.dict(sys.modules, {package.__name__: package}):
+                        dumper.start(model)
+                        self.assertEqual([id(parameter) for parameter in model.parameters()], expected)
+
+    def test_start_when_export_shadows_submodule_then_wraps_exported_function(self):
+        package = "msprobe_same_named_api"
+        target = f"{package}.op"
+        module_path = f"{package}.kernels"
+        dumper = self.make_custom_api_dumper(target, module_path, task="tensor")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / package
+            root.mkdir()
+            (root / "__init__.py").write_text(
+                "from .op import op\n"
+                "def __getattr__(name):\n"
+                "    if name == 'kernels':\n"
+                "        raise RuntimeError('import the kernels module explicitly')\n"
+                "    raise AttributeError(name)\n",
+                encoding="utf-8",
+            )
+            (root / "op.py").write_text("def op(x):\n    return x + 1\n", encoding="utf-8")
+            (root / "kernels.py").write_text("def run(x):\n    return x + 2\n", encoding="utf-8")
+            with patch.object(sys, "path", [directory, *sys.path]), patch.dict(sys.modules):
+                dumper.start(OnlyRootModel())
+                module = sys.modules[package]
+                self.assertEqual(module.op(torch.ones(1)).item(), 2)
+                self.assertEqual(module.kernels.run(torch.ones(1)).item(), 3)
+
+        calls = self.aclgraph_dump_stub.acl_tensor_save.call_args_list
+        self.assertEqual([call.args[2] for call in calls], [target] * 2 + [f"{module_path}.run"] * 2)
+
+    def test_discover_custom_apis_when_combining_package_and_explicit_targets_then_returns_unique_bindings(self):
+        package = types.ModuleType("msprobe_recursive_api")
+        native = types.ModuleType(f"{package.__name__}._C")
+        group = native.group = types.ModuleType(f"{native.__name__}.group")
+        package._C = native
+        foreign = package.foreign = types.ModuleType(f"{package.__name__}_extra")
+        caller = types.ModuleType("msprobe_recursive_api_caller")
+        exec("def run(x): return x\ndef _write(x): return x", vars(group))
+        exec("def msprobe_imported_op(x): return x\ndef unrelated(x): return x", vars(foreign))
+        run, imported = group.run, foreign.msprobe_imported_op
+
+        with tempfile.TemporaryDirectory() as directory:
+            kernels = Path(directory) / "kernels"
+            kernels.mkdir()
+            (kernels / "__init__.py").touch()
+            (kernels / "nested.py").write_text("def run(x): return x\n", encoding="utf-8")
+            package.__path__ = [directory]
+            leaf_name = f"{package.__name__}.kernels.nested"
+            targets = [package.__name__, "msprobe_imported_op", f"{group.__name__}.run", package.__name__]
+            with patch.dict(sys.modules, {m.__name__: m for m in (package, foreign, caller)}), \
+                    patch.object(torch._C, "_dispatch_get_all_op_names", side_effect=AssertionError):
+                exec("from msprobe_recursive_api_extra import msprobe_imported_op", vars(caller))
+                self.assertNotIn(leaf_name, sys.modules)
+                bindings = self.module.discover_custom_apis(targets)
+                leaf = sys.modules[leaf_name]
+
+        imported_path = f"{foreign.__name__}.msprobe_imported_op"
+        self.assertCountEqual(
+            bindings,
+            [
+                (foreign, "msprobe_imported_op", imported_path),
+                (caller, "msprobe_imported_op", imported_path),
+                (group, "run", f"{group.__name__}.run"),
+                (group, "_write", f"{group.__name__}._write"),
+                (leaf, "run", f"{leaf_name}.run"),
+            ],
+        )
+        self.assertIs(group.run, run)
+        self.assertIs(caller.msprobe_imported_op, imported)
+
+    def test_start_when_model_is_on_npu_then_sets_switch_before_patching(self):
         dumper = self.make_dumper(task="tensor", keywords=["layers.0"])
         original_switch = MagicMock(spec=torch.Tensor)
         device_switch = torch.ones(1, dtype=torch.int32)
@@ -1174,7 +1556,7 @@ class TestAclGraphDumper(unittest.TestCase):
 
         with patch.object(dumper, "_prepare_tensor_data_dir"), \
                 patch.object(dumper, "_patch", side_effect=check_switch_before_patch), \
-                patch.object(dumper, "_patch_custom_api"):
+                patch.object(dumper, "register_custom_api"):
             dumper.start(model)
 
         self.assertTrue(dumper._running)
@@ -1198,17 +1580,55 @@ class TestAclGraphDumper(unittest.TestCase):
         self.assertEqual(dumper.switch.item(), 0)
         self.assertFalse(dumper.dump_enable)
 
-    def test_start_if_statistics_then_does_not_patch_custom_api(self):
-        dumper = self.make_dumper(task="statistics")
-        dumper.custom_api = ["missing.module.api"]
+    def test_start_when_statistics_configures_custom_api_then_records_each_call(self):
+        target_module = types.ModuleType("msprobe_custom_stat_test_module")
 
-        with patch.object(dumper, "_resolve_rank_id", return_value=0), \
-                patch.object(dumper, "_patch"), \
-                patch.object(dumper, "_patch_custom_api") as mock_patch_custom_api:
-            dumper.start(MagicMock())
+        def forward(value, *, bias=0):
+            return torch.as_tensor(value) + bias
 
-        self.assertTrue(dumper._running)
-        mock_patch_custom_api.assert_not_called()
+        target_module.forward = forward
+        api_name = f"{target_module.__name__}.forward"
+        marker = self.module.FORWARD_START_MARKER
+
+        with tempfile.TemporaryDirectory() as dump_path:
+            dumper = self.make_dumper(dump_path=dump_path, level="L0", task="statistics")
+            dumper.custom_api = [api_name]
+            with patch.dict(sys.modules, {target_module.__name__: target_module}), \
+                    patch.object(dumper, "_resolve_rank_id", return_value=0):
+                dumper.start(ToyModel())
+                first = target_module.forward(torch.tensor([1.0]), bias=torch.tensor([2.0]))
+                second = target_module.forward(5.0)
+
+            calls = self.aclgraph_dump_stub.acl_stat.call_args_list
+            self.assertEqual(
+                [call.args[1] for call in calls],
+                [
+                    f"{api_name}.input.{marker}.0",
+                    f"{api_name}.input_kwargs.bias",
+                    f"{api_name}.output.0",
+                    f"{api_name}.output.{marker}.0",
+                ],
+            )
+            self.aclgraph_dump_stub.acl_tensor_save.assert_not_called()
+
+            self.aclgraph_dump_stub.get_acl_stat_dict.return_value = {
+                f"{api_name}.{index}.forward.output.0": {
+                    "dtype": "Float",
+                    "shape": list(tensor.shape),
+                    "min": tensor.item(),
+                    "max": tensor.item(),
+                    "mean": tensor.item(),
+                    "norm": tensor.item(),
+                }
+                for index, tensor in enumerate((first, second))
+            }
+            dumper.step()
+            dump = self.module.load_json(os.path.join(dump_path, "step0", "rank0", "dump.json"))
+
+        self.assertEqual(list(dump["data"]), [f"{api_name}.0.forward", f"{api_name}.1.forward"])
+        means = [entry["output"][0][self.module.Const.MEAN] for entry in dump["data"].values()]
+        self.assertEqual(means, [3.0, 5.0])
+        self.assertIsNone(dump["dump_data_dir"])
 
     def test_synchronize_if_sync_paths_then_pass(self):
         dumper = self.make_dumper()

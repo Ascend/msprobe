@@ -56,7 +56,7 @@
     | `dump_enable` | 可选 | 采集开关，bool类型，默认值为 `true`。运行过程中修改该字段可动态启停采集，详细说明请参见[动态启停](#动态启停)。                                              |
     | `level`     | 可选 | 采集级别，str类型。支持 `L0`、`L1`、`mix`，默认值为 `L0`。<br>`L0` 采集 module 输入/输出；`L1` 采集 API 输入/输出；`mix` 同时采集 module 和 API。      |
     | `list`      | 可选 | module 或 API 名称的关键词过滤列表，list[str]类型。默认值为空，表示采集当前 `level` 覆盖的全部数据。                                                        |
-    | `custom_api` | 可选 | 自定义 Python API 的完整导入路径列表，list[str]类型，仅 `tensor` 任务支持。详细说明请参见[自定义 API 采集](#自定义-api-采集)。                              |
+    | `custom_api` | 可选 | Python 函数、类、方法、模块或包，list[str] 类型，适用于 `statistics`、`tensor` 和 `nan_check`。详见[自定义 API 采集](#自定义-api-采集)。 |
     | `slice`     | 可选 | 对 Tensor 进行切片，list[dict]类型，仅 `statistics` 任务生效。详细配置方法请参见[slice参数配置说明](./config_json_introduct.md#slice参数配置说明)。             |
 
 2. 完成文件（`config.json`）配置后，下面示例展示如何使用整网采集功能：
@@ -173,8 +173,6 @@ AclGraphDumper.step(dump: bool = True) -> None
 
 **参数说明**
 
-图模式的`nan_check`任务支持的参数范围为以下8项：
-
 | 参数 | 可选/必选 | 解释 |
 | ---- | --------- | ---- |
 | task | 必选 | 设为`"nan_check"`。 |
@@ -184,6 +182,7 @@ AclGraphDumper.step(dump: bool = True) -> None
 | level | 可选 | `str`类型，默认`"L0"`。`L0`检查module，`L1`检查API，`mix`同时检查两者。 |
 | check_mode | 可选 | `str`类型，默认为`"isnan"`。图模式只支持该值。 |
 | list | 可选 | module/API名称关键字，`list[str]`类型，默认为`[]`，表示采集当前`level`覆盖的全部数据。 |
+| custom_api | 可选 | 显式指定 Python 函数、类、方法、模块或包。详见[自定义 API 采集](#自定义-api-采集)。 |
 | detail | 可选 | `bool`类型，默认为`true`，控制是否生成`dump.json`，见[nan_check任务输出](#nan_check-任务)。 |
 
 任一输出 Tensor 含 NaN 时，保存本次模块或 API 调用的全部输入和输出。调用返回后统一采集输入和输出。对于原地更新和 `out=` 操作，输入和输出都记录写入后的缓冲区值。API 采集按名称过滤 `empty` 条目。
@@ -215,7 +214,7 @@ Tensor的`is_nan`含义和特殊数据类型说明见[使用示例：is_nan字�
 
 单 Tensor 输出使用 `output.0.pt`；tuple/list 输出按位置使用 `output.0.pt`、`output.1.pt` 等，嵌套容器继续追加位置或字典键。
 
-其中 `{api_name}` 为采集对象名称：module/API 采集使用采集点名称（如 `linear`）；自定义 API 采集使用 `custom_api` 中配置的完整导入路径，详见[自定义 API 采集](#自定义-api-采集)。
+其中 `{api_name}` 为采集对象名称，例如模块名 `linear`、Python API 完整路径或 PyTorch 算子名。详见[自定义 API 采集](#自定义-api-采集)。
 
 目录中的进程标识按运行场景区分：多卡场景使用 `rank{rank_id}`，单卡场景使用 `rank0`；若单卡场景未初始化分布式环境，则使用 `pid{pid}`。
 
@@ -230,7 +229,7 @@ Tensor的`is_nan`含义和特殊数据类型说明见[使用示例：is_nan字�
 
 ### 自定义 API 采集
 
-对于无法通过 module hook 或 PyTorch dispatch 自动识别的 Python API，可在 `tensor.custom_api` 中配置完整导入路径。该能力仅支持 `tensor` 任务。
+`statistics.custom_api`、`tensor.custom_api` 和 `nan_check.custom_api` 都接受字符串列表，列表中可以混填 Python 函数、类、方法、模块或包。显式选择的 API 会在 `level` 和 `list` 选定的范围之外额外采集。`statistics` 任务将这些 API 的输入和输出统计值写入 `dump.json`。
 
 ```json
 {
@@ -245,14 +244,40 @@ Tensor的`is_nan`含义和特殊数据类型说明见[使用示例：is_nan字�
 }
 ```
 
-`AclGraphDumper.start()` 会在编图前解析并包装目标 API，递归采集其位置参数、关键字参数和返回值中的 Tensor。配置时需满足以下要求：
+填写 Python 包名时，`start()` 会递归发现其子模块，并包装包内函数、显式导出的函数和包内公开类的公开方法（包括继承的方法）。递归也覆盖 pybind 扩展暴露的子模块。子模块导入失败时会记录启动日志。例如，填写 `"custom_api": ["deep_ep"]` 可采集包中 Buffer 类的 `dispatch()` 和 `combine()`。以下示例使用包 `deep_gemm`。
 
-- 配置值必须是可导入、可调用对象的完整导入路径。
-- 模型编图时必须通过该路径对应的对象调用 API；在 `start()` 前已复制到其他变量的函数引用不会被包装。
-- `custom_api` 在 `start()` 时生效，运行过程中修改该配置不会重新包装 API。
-- 自定义 API 的输入、关键字参数和输出共享同一个 replay 调用序号。
+```json
+{
+    "task": "nan_check",
+    "dump_path": "./nan_dump",
+    "nan_check": {
+        "custom_api": ["deep_gemm"]
+    }
+}
+```
 
-自定义 API 采集的落盘文件名以配置的完整导入路径为前缀。例如配置 `my_package.ops.reshape_and_cache` 时，落盘文件形如：
+在编图或捕图前调用 `AclGraphDumper.start()`，使选中的函数在捕图时走包装函数。
+
+如果业务代码会在 `start()` 前导入函数或缓存实例方法，可在绑定这些引用之前调用 `register_custom_api()`。该接口根据配置安装包装，随后用同一个实例调用 `start(model)` 启用采集。提前注册尚未导入的函数时，请填写源函数完整路径，例如 `tile_ops.norm.norm`。
+
+```python
+from msprobe.pytorch import AclGraphDumper
+
+dumper = AclGraphDumper("config.json")
+dumper.register_custom_api()
+# 在这里加载模型及其依赖。
+dumper.start(model)
+```
+
+对于模块顶层的 `from tile_ops.norm import norm as tile_norm`，配置 `"custom_api": ["tile_norm"]` 或 `"custom_api": ["tile_ops.norm.norm"]`。启动时会同时包装原函数以及已加载模块中指向它的别名。裸名有多个不同的候选函数时，错误信息会列出完整路径。
+
+使用类的完整路径可选中它的公开方法，包括继承的方法。使用方法的完整路径可单独选中某个方法，例如 `"custom_api": ["my_package.Buffer.dispatch", "my_package.Buffer.combine"]`。包装安装在类上，已有实例通过属性调用方法时也会生效。采集点位于方法返回处，若某个异步接口在后续方法中才返回 Tensor，请配置返回 Tensor 的那个方法。
+
+`tensor` 和 `nan_check` 都跳过生成器等一次性迭代器，保留调用方的迭代行为。
+
+`nan_check` 检查返回 Tensor 和函数签名里名为 `out` 的参数。通过其他参数传入的 Tensor 按输入记录。任一输出含 NaN 时保存同一次调用的位置参数、关键字参数和输出，三类数据共享同一个 replay 调用序号。
+
+Python API 的落盘文件名以函数完整路径为前缀。例如配置 `my_package.ops.reshape_and_cache` 时，落盘文件形如：
 
 ```text
 my_package.ops.reshape_and_cache.0.input.0.pt
@@ -284,7 +309,7 @@ my_package.ops.reshape_and_cache.0.output.0.pt
 - 新开关值从后续 ACLGraph replay 开始生效。
 - 动态刷新仅更新 `dump_enable`；运行过程中修改 `task`、`level`、`list`、`custom_api` 或 `slice` 不会改变已捕获的图。
 
-`nan_check`也会在`dumper.step()`中刷新开关，修改从后续replay生效。`dump_enable: true`启用Tensor和检测JSON保存；图内NaN检测和原始输入拷贝随replay执行，其计算和内存开销持续存在。
+`nan_check` 也会在 `dumper.step()` 中刷新开关，修改从后续 replay 生效。`dump_enable: true` 启用 Tensor 和检测 JSON 保存。每次 replay 都会执行图内 NaN 检测。
 
 `statistics` 和 `tensor` 共用 Host 动态开关。相邻且没有模型任务穿插的采集点合并为一个 Host 回调；回放时每组读取一次开关，关闭则直接返回，不复制 Tensor、不计算统计值、不保存数据。
 
