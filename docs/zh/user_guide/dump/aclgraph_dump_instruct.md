@@ -193,7 +193,7 @@ Tensor的`is_nan`含义和特殊数据类型说明见[使用示例：is_nan字�
 
 ### Tensor 整网采集
 
-将 `task` 配置为 `tensor` 后，`AclGraphDumper` 会保存采集范围内 module 或 API 的输入、关键字参数和输出 Tensor 真实数据。配置示例如下：
+将 `task` 配置为 `tensor` 后，`AclGraphDumper` 在模块或 API 调用返回后统一采集位置参数、关键字参数和返回值中的 Tensor。对于原地更新和 `out=` 操作，被写入的输入 Tensor 记录写入后的值。配置示例如下：
 
 ```json
 {

@@ -546,6 +546,33 @@ class TestAclGraphDumper(unittest.TestCase):
                          if not call.args[1].startswith(self.module.NAN_STATS_PREFIX)]
                 self.assertEqual([bool(call.args[0]) for call in flags], [creates_nan, creates_nan])
 
+    def test_tensor_collects_api_inputs_after_inplace_and_out_operations(self):
+        dumper = self.make_dumper(task="tensor", level="L1", keywords=["Aten.add"])
+        dumper._tensor_data_dir_path = "tensor_data"
+        saves = []
+
+        def save(tensor, path, api_name, is_call_start, switch):
+            saves.append((Path(path).name.removeprefix(f"{api_name}."), tensor.item(), is_call_start))
+
+        self.aclgraph_dump_stub.acl_tensor_save.side_effect = save
+        x, other, out = torch.tensor([1.0]), torch.tensor([4.0]), torch.zeros(1)
+        with self.module._AclTorchDispatchMode(dumper):
+            x.add_(2.0)
+            result = torch.add(x, other, out=out)
+
+        self.assertIs(result, out)
+        self.assertEqual(
+            saves,
+            [
+                ("input.0.pt", 3.0, True),
+                ("output.0.pt", 3.0, False),
+                ("input.0.pt", 3.0, True),
+                ("input.1.pt", 4.0, False),
+                ("input_kwargs.out.pt", 7.0, False),
+                ("output.0.pt", 7.0, False),
+            ],
+        )
+
     def test_nan_check_json_input_flags_and_all_saved_references_follow_output_gate(self):
         stats = {}
         cases = ((1, 0, 0, 0), (0, 1, 1, 0), (0, 0, 0, 1), (None, 0, None, 1), (None, None, None, None))
@@ -952,6 +979,33 @@ class TestAclGraphDumper(unittest.TestCase):
         dumper._patch(model)
         self.assertIs(model._msprobe_aclgraph_origin_forward, origin_forward)
 
+    def test_tensor_collects_module_inputs_after_forward(self):
+        class InplaceModel(torch.nn.Module):
+            def forward(self, x, *, bias):
+                return x.add_(bias)
+
+        with tempfile.TemporaryDirectory() as dump_path:
+            dumper = self.make_dumper(task="tensor", level="L0", dump_path=dump_path)
+            model = InplaceModel()
+            dumper.start(model)
+            saves = []
+
+            def save(tensor, path, api_name, is_call_start, switch):
+                saves.append((Path(path).name, tensor.item(), is_call_start))
+
+            self.aclgraph_dump_stub.acl_tensor_save.side_effect = save
+            x = torch.tensor([1.0])
+            self.assertIs(model(x, bias=torch.tensor([2.0])), x)
+
+        self.assertEqual(
+            saves,
+            [
+                ("Module.__root__.InplaceModel.input.0.pt", 3.0, True),
+                ("Module.__root__.InplaceModel.input_kwargs.bias.pt", 2.0, False),
+                ("Module.__root__.InplaceModel.output.0.pt", 3.0, False),
+            ],
+        )
+
     def test_patch_if_l0_and_fake_mode_detected_then_module_collect_still_runs(self):
         model = KwModel()
         dumper = self.make_dumper(keywords=[], level="L0")
@@ -1015,7 +1069,8 @@ class TestAclGraphDumper(unittest.TestCase):
 
         def fake_collect(scope, io_name, value, mark_forward_start=False, call_started=None):
             collected_calls.append((scope, io_name, mark_forward_start, value))
-            return any(True for _ in self.module._iter_tensors(value))
+            if any(True for _ in self.module._iter_tensors(value)):
+                call_started[0] = True
 
         cases = (
             ((tensor,), {"alpha": tensor}, ["input", "input_kwargs", "output"], [True, False, False]),
@@ -1100,7 +1155,14 @@ class TestAclGraphDumper(unittest.TestCase):
         target_module = types.ModuleType(target_module_name)
 
         def reshape_and_cache(key, *, value_cache):
-            return key + value_cache
+            return value_cache.add_(key)
+
+        saved_values = []
+
+        def save(tensor, path, api_name, is_call_start, switch):
+            saved_values.append(tensor.item())
+
+        self.aclgraph_dump_stub.acl_tensor_save.side_effect = save
 
         target_module.reshape_and_cache = reshape_and_cache
         dumper = self.make_dumper(task="tensor")
@@ -1113,6 +1175,7 @@ class TestAclGraphDumper(unittest.TestCase):
             output = target_module.reshape_and_cache(torch.ones(1), value_cache=torch.ones(1))
 
         self.assertTrue(torch.equal(output, torch.full((1,), 2.0)))
+        self.assertEqual(saved_values, [1.0, 2.0, 2.0])
         full_name = f"{target_module_name}.reshape_and_cache"
         calls = self.aclgraph_dump_stub.acl_tensor_save.call_args_list
         self.assertEqual([call.args[2] for call in calls], [full_name] * 3)

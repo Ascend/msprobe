@@ -187,7 +187,7 @@ NaN detection checks the full tensor irrespective of the `slice` setting. Detect
 
 ### Tensor Network-wide Collection
 
-After configuring `task` as `tensor`, `AclGraphDumper` saves the real data of the input, keyword arguments, and output tensors of the modules or APIs within the collection scope. An example configuration is as follows:
+With `task` set to `tensor`, `AclGraphDumper` collects tensors from positional arguments, keyword arguments, and return values after each selected module or API call returns. For in-place updates and `out=` operations, the saved input tensors reflect the values after the write. An example configuration is as follows:
 
 ```json
 {
