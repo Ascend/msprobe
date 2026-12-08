@@ -26,5 +26,5 @@ repetition:
     acf_threshold: 0.65  # 自相关阈值
     logp_thresh: -0.2  # top1的logprob阈值
 
-  single_window_thresh: 14  # 当只有一个方法检出时，检出重复的窗口数需要达到该阈值才会退出
-  multi_window_thresh: 2 # 当acf和trajectory两个方法同时检出时，检出重复的窗口数需达到该阈值才会退出
+  single_window_thresh: 14  # 当只有一个方法检出时，检出重复的窗口数须大于该阈值才会上报退出
+  multi_window_thresh: 2  # 当acf和trajectory两个方法同时检出时，检出重复的窗口数须大于该阈值才会上报退出

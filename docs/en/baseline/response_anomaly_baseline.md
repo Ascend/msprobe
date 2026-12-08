@@ -1,6 +1,6 @@
 # Performance Baseline Report of the Response Anomaly Detection Tool
 
-This document provides the initialization latency, memory footprint, single-request latency, and batch throughput baselines of the msProbe Response Anomaly detection tool in Default Mode (Token-Only Sequence), intended for users evaluating detection overhead.
+This document provides the initialization latency, memory footprint, single-request latency, and batch throughput baselines of the msProbe Response Anomaly detection tool in Default Mode (Token-Only Sequence, referred to below as "Default Mode"), intended for users evaluating detection overhead.
 
 ## Environment Information
 
@@ -14,11 +14,11 @@ NumPy: 2.4.6
 
 Test vocabulary: Synthetic ByteLevel BPE `tokenizer.json` (`vocab_size = 151,643`, aligned with mainstream large-vocabulary LLMs)
 
-This baseline serves as a performance reference for the Response Anomaly detection tool in Default Mode (Token-Only Sequence). The performance baseline test data in the following scenarios comes from statistical measurements across multiple runs; actual runtime performance may slightly fluctuate depending on hardware configuration and environment status.
+This baseline serves as a performance reference for the Response Anomaly detection tool in Default Mode. The performance baseline test data in the following scenarios comes from statistical measurements across multiple runs; actual runtime performance may slightly fluctuate depending on hardware configuration and environment status.
 
 ## Initialization Latency and Memory Footprint Baseline
 
-This baseline serves as a reference for first-time vocabulary loading (cold start), in-process cache reuse (warm start), and retained memory footprint in Default Mode (Token-Only Sequence).
+This baseline serves as a reference for first-time vocabulary loading (cold start), in-process cache reuse (warm start), and retained memory footprint in Default Mode.
 
 | Metric | Measured Result | Notes |
 | :--- | :--- | :--- |
@@ -28,7 +28,7 @@ This baseline serves as a reference for first-time vocabulary loading (cold star
 
 ## Single-Request Detection Latency Baseline
 
-This baseline serves as a reference for single-request full-scan detection latency across different output sequence lengths on normal non-anomalous text in Default Mode (Token-Only Sequence).
+This baseline serves as a reference for single-request full-scan detection latency across different output sequence lengths on normal non-anomalous text in Default Mode.
 
 | Sequence Length (tokens) | Rare-Char Detection p50 | Repetition Detection p50 | `detector.detect` p50 / p95 | Per-Token Cost | `analyze_output_anomaly` p50 |
 | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -43,7 +43,7 @@ Stress workload reference (sequence length `2048` tokens): Under a 5% cross-scri
 
 ## Batch Detection Throughput Baseline
 
-This baseline serves as a reference for batch detection latency and single-core CPU throughput across different batch sizes when calling `detector.run` on sequences of `2048` tokens in Default Mode (Token-Only Sequence).
+This baseline serves as a reference for batch detection latency and single-core CPU throughput across different batch sizes when calling `detector.run` on sequences of `2048` tokens in Default Mode.
 
 | Batch Size | Total Tokens | Batch Latency (p50 / p95) | Amortized Per Request | Single-Core Throughput |
 | :---: | :---: | :---: | :---: | :---: |
