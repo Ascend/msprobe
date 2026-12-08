@@ -95,6 +95,16 @@ class TensorHandler:
             return torch._C._functorch.is_gradtrackingtensor(tensor)
         return False
 
+    @staticmethod
+    def is_nz_format(tensor):
+        if tensor.device.type != "npu" or not hasattr(torch_npu, "get_npu_format"):
+            return False
+        try:
+            return torch_npu.get_npu_format(tensor) == torch_npu.Format.FRACTAL_NZ
+        except Exception as e:
+            logger.debug(f"Failed to get npu format, the detail info: {e}.")
+            return False
+
     def is_dtensor(self, tensor):
         return self.has_dtensor and isinstance(tensor, dist.tensor.DTensor)
 
@@ -174,11 +184,7 @@ class TensorHandler:
         if self.is_empty_data(common_tensor):
             logger.debug(f"Saving fake tensor or meta tensor is not supported, the current tensor is {file_path}.")
             return
-        if (
-            common_tensor.device.type == "npu"
-            and hasattr(torch_npu, "get_npu_format")
-            and torch_npu.get_npu_format(common_tensor) == torch_npu.Format.FRACTAL_NZ
-        ):
+        if self.is_nz_format(common_tensor):
             logger.debug(f"Saving tensors with NZ format is not supported, the current tensor is {file_path}.")
             return
         if not is_hifloat8_tensor(common_tensor) and common_tensor.untyped_storage().data_ptr() == 0:
@@ -381,11 +387,7 @@ class PytorchDataProcessor(BaseDataProcessor):
         tensor_stat = TensorStatInfo()
         if self.tensor_handler.is_empty_data(data) or self.tensor_handler.is_batchedtensor(data):
             return tensor_stat
-        if (
-            data.device.type == "npu"
-            and hasattr(torch_npu, "get_npu_format")
-            and torch_npu.get_npu_format(data) == torch_npu.Format.FRACTAL_NZ
-        ):
+        if self.tensor_handler.is_nz_format(data):
             return tensor_stat
 
         data_clone = data.detach()
