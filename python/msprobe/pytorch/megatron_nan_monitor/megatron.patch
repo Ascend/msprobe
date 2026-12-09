@@ -1,0 +1,171 @@
+--- a/megatron/training/training.py
++++ b/megatron/training/training.py
+@@ -132,6 +132,13 @@
+     RerunDataIterator,
+     RerunMode,
+ )
++
++# msprobe NaN/Inf minimal monitor: no-op unless MSPROBE_NAN_ENABLE=1
++try:
++    from msprobe.pytorch.megatron_nan_monitor import megatron_nan as _msprobe_nan
++except Exception:
++    _msprobe_nan = None
++
+ from megatron.training.initialize import initialize_megatron
+ from megatron.training.initialize import write_args_to_tensorboard
+ from megatron.training.initialize import set_jit_fusion_options
+@@ -907,6 +914,9 @@
+
+     timers('model-and-optimizer-setup').stop()
+     print_datetime('after model, optimizer, and learning rate ' 'scheduler are built')
++
++    if _msprobe_nan is not None:
++        _msprobe_nan.init_from_env(args)
+     config = get_model_config(model[0])
+
+     # Build a separate inference model for RL if requested.
+@@ -1042,6 +1052,8 @@
+                 non_loss_data_func,
+                 inference_model,
+             )
++            if _msprobe_nan is not None:
++                _msprobe_nan.close()
+
+         print_datetime('after training is done')
+
+@@ -1616,6 +1628,8 @@
+     timers = get_timers()
+
+     rerun_state_machine = get_rerun_state_machine()
++    if _msprobe_nan is not None:
++        _msprobe_nan.begin_step(iteration)
+     save_dgrads_in_this_iteration = (args.save_dgrads_interval is not None and
+                                      (iteration + 1) % args.save_dgrads_interval == 0)
+     save_wgrads_in_this_iteration = (args.save_wgrads_interval is not None and
+@@ -1693,6 +1707,9 @@
+         for model_chunk in model:
+             model_chunk.force_all_reduce = False
+
++        if _msprobe_nan is not None:
++            _msprobe_nan.finish_pass()
++
+     # Checkpoint main_grads.
+     if save_wgrads_in_this_iteration:
+         # Collect state_dict of wgrads (each param's .main_grad field).
+@@ -1710,6 +1727,8 @@
+
+     should_checkpoint, should_exit, exit_code = rerun_state_machine.should_checkpoint_and_exit()
+     if should_exit:
++        if _msprobe_nan is not None:
++            _msprobe_nan.end_step()
+         return {}, True, should_checkpoint, should_exit, exit_code, None, None, 0
+
+     # Empty unused memory.
+@@ -1781,6 +1800,8 @@
+                 loss_reduced[key] = val
+             else:
+                 raise ValueError(f"Invalid value shape: {val[0].shape} for key {key}")
++        if _msprobe_nan is not None:
++            _msprobe_nan.end_step()
+         return (
+             loss_reduced,
+             skipped_iter,
+@@ -1791,6 +1812,8 @@
+             num_zeros_in_grad,
+             log_max_attention_logit,
+         )
++    if _msprobe_nan is not None:
++        _msprobe_nan.end_step()
+     return {}, skipped_iter, should_checkpoint, should_exit, exit_code, grad_norm, num_zeros_in_grad, log_max_attention_logit
+
+
+--- a/megatron/core/pipeline_parallel/schedules.py
++++ b/megatron/core/pipeline_parallel/schedules.py
+@@ -21,6 +21,13 @@
+     is_vp_last_stage,
+ )
+ from megatron.core.process_groups_config import ProcessGroupCollection
++
++# msprobe NaN/Inf minimal monitor: no-op unless MSPROBE_NAN_ENABLE=1
++try:
++    from msprobe.pytorch.megatron_nan_monitor import megatron_nan as _msprobe_nan
++except Exception:
++    _msprobe_nan = None
++
+ from megatron.core.transformer.cuda_graphs import create_cudagraphs
+ from megatron.core.transformer.enums import CudaGraphScope
+ from megatron.core.transformer.moe.router import MoEAuxLossAutoScaler
+@@ -399,6 +406,10 @@
+         Tensor or list[Tensor]: The output object(s) from the forward step.
+         Tensor: The number of tokens.
+     """
++
++    if _msprobe_nan is not None:
++        _msprobe_nan.pp_input(input_tensor, current_microbatch, vp_stage)
++
+     from megatron.core.transformer.multi_token_prediction import MTPLossAutoScaler
+
+     if config.timers is not None:
+@@ -441,6 +452,10 @@
+         is_last_stage,
+     )
+
++    if _msprobe_nan is not None:
++        _msprobe_nan.pp_output(output_tensor, current_microbatch, vp_stage,
++                               is_last_stage)
++
+     if unwrap_output_tensor:
+         return output_tensor, num_tokens
+     return [output_tensor], num_tokens
+--- a/megatron/core/rerun_state_machine.py
++++ b/megatron/core/rerun_state_machine.py
+@@ -17,6 +17,13 @@
+ from megatron.core._rank_utils import log_single_rank, safe_get_rank
+ from megatron.core.dist_checkpointing.mapping import ShardedObject
+
++# msprobe NaN/Inf minimal monitor: no-op unless MSPROBE_NAN_ENABLE=1
++try:
++    from msprobe.pytorch.megatron_nan_monitor import megatron_nan as _msprobe_nan
++except Exception:
++    _msprobe_nan = None
++
++
+ """DISCLAIMER: THIS IS AN EXPERIMENTAL FEATURE.
+
+ The rerun state machine implementation in this file is alpha-level code to help
+@@ -512,6 +519,10 @@
+           verifying the result is the same.
+         """
+
++        if _msprobe_nan is not None:
++            rejection_func = _msprobe_nan.wrap_native_rejection(
++                rejection_func, message)
++
+         # If reruns are disabled, still validate the result and throw a RuntimeError if it is
+         # rejected when fatal. This is a backward-compatible behavior for infs and NaNs.
+         if self.mode == RerunMode.DISABLED:
+--- a/megatron/core/distributed/param_and_grad_buffer.py
++++ b/megatron/core/distributed/param_and_grad_buffer.py
+@@ -28,6 +28,13 @@
+ from .distributed_data_parallel_config import DistributedDataParallelConfig
+ from .reduce_scatter_with_fp32_accumulation import reduce_scatter_with_fp32_accumulation
+
++# msprobe NaN/Inf minimal monitor: no-op unless MSPROBE_NAN_ENABLE=1
++try:
++    from msprobe.pytorch.megatron_nan_monitor import megatron_nan as _msprobe_nan
++except Exception:
++    _msprobe_nan = None
++
++
+ logger = logging.getLogger(__name__)
+
+ try:
+@@ -219,6 +226,8 @@
+         """
+         rerun_state_machine = get_rerun_state_machine()
+         for i in range(len(self.buckets)):
++            if _msprobe_nan is not None:
++                _msprobe_nan.grad_bucket(i)
+             grad_norm = self.buckets[i].grad_data.norm(p=2)
+             # check for NaN, Inf and unexpectedly large grads
+             if check_for_nan_or_inf:
