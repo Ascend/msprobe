@@ -116,7 +116,7 @@
 
 #### 2.2.3 工具固定
 
-`msprobe`工具包提供`seed_all`接口快速固定网络中所有随机种子、`Dropout`层及算子计算和通信确定性，除`seed_all`之外只需再手动关闭数据集`shuffle`。
+`msProbe`工具包提供`seed_all`接口快速固定网络中所有随机种子、`Dropout`层及算子计算和通信确定性，除`seed_all`之外只需再手动关闭数据集`shuffle`。
 
 **使用方式：**
 
@@ -162,7 +162,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 - 对于稳定复现的问题，精度问题分析的基本原理是通过采集标杆和`NPU`训练过程中数据并进行细粒度对比，发现可能异常的计算`API`及相关算子。
 - 对于不稳定复现的问题，一般是涉及不支持确定性计算的特殊算子、内存踩踏、硬件层面导致的多比特翻转或三方库和框架`bug`，需进行逐一排查。
 
-我们推荐使用昇腾`MindStudio Training Tools`工具链下提供的精度调试工具包`msprobe`在训练过程中采集数据并分析问题，详细使用方式可参考[msprobe工具定位](#4-msprobe工具定位)。
+我们推荐使用昇腾`MindStudio Training Tools`工具链下提供的精度调试工具包`msProbe`在训练过程中采集数据并分析问题，详细使用方式可参考[msProbe工具定位](#4-msprobe工具定位)。
 
 #### 2.3.1 稳定复现场景
 
@@ -203,7 +203,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 
     - 在`Megatron`、`DeepSpeed`类模型中，`overlap`参数（如`overlap-param-gather`、`overlap-grad-reduce`等）存在较高风险，可先关闭该类参数。
     - 在`FSDP`框架下使用混合精度出现的`NaN`问题，建议优先排查TorchNPU框架导致的内存踩踏，可尝试切换TorchNPU版本。
-    - `FA`（`npu_fusion_attention`）融合算子功能复杂，使用时易出现传参规范错误的问题，可先关闭`FA`分支，定界是否为`FA`导致。若定界确实为`FA`分支导致后，请参照[FA官网文档](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu/torch_npu-npu_fusion_attention.md)来排查是否存在使用规范错误。
+    - `FA`（`npu_fusion_attention`）融合算子功能复杂，使用时易出现传参规范错误的问题，可先关闭`FA`分支，定界是否为`FA`导致。若定界确实为`FA`分支导致后，请参照[FA官网文档](https://gitcode.com/Ascend/op-plugin/blob/26.3.0/docs/zh/custom_APIs/torch_npu/torch_npu-npu_fusion_attention.md)来排查是否存在使用规范错误。
     - 确保打开了`Inf`/`NaN`模式或者非饱和模式，参照[附录-非饱和模式](#53-非饱和模式)。
 
 ##### 2.3.1.2 首Step Loss差异
@@ -297,9 +297,9 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 
 1. [精度采集工具](#43-精度采集工具)改`异步dump`，具体操作为在`config.json`文件中加入`async_dump: true`的配置项，同时采集开启流同步无`NaN`+不开流同步有`NaN`的两组训练中最先出现`NaN`的`tensor`数据。对于异步`dump`仍影响问题复现的，使用手动挂`Hook`或者`print`的方式采集数据。
 2. 分析`tensor`差异特征是否满足内存踩踏的规律性，一般内存踩踏时踩踏区域较为规整，如为按整倍踩（如`2048`）、按行踩、按列踩等。
-3. 使用`profiling`结合`insight`工具查看计算并行关系，具体操作参考[profiling使用文档](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/quick_start/msprof_quick_start.md)和[insight使用文档](https://gitcode.com/Ascend/msinsight/blob/master/docs/zh/user_guide/overview.md)。
+3. 使用`profiling`结合`insight`工具查看计算并行关系，具体操作参考[profiling使用文档](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/zh/quick_start/msprof_quick_start.md)和[insight使用文档](https://gitcode.com/Ascend/msinsight/blob/26.3.0/docs/zh/user_guide/overview.md)。
 4. 添加`ptr`内存地址打印，针对`NaN`出现的位置侵入式修改PyTorch或TorchNPU源码添加打印。
-5. 使用[算子检测工具](https://gitcode.com/Ascend/mssanitizer/blob/master/docs/zh/quick_start/mssanitizer_quick_start.md)排查算子流水内（不同指令间执行）、流水间（算子搬运操作）和核间（`aicube`和`aivector`并行）的实现是否存在异常，来判断该算子是否存在内存踩踏。
+5. 使用[算子检测工具](https://gitcode.com/Ascend/mssanitizer/blob/26.3.0/docs/zh/quick_start/mssanitizer_quick_start.md)排查算子流水内（不同指令间执行）、流水间（算子搬运操作）和核间（`aicube`和`aivector`并行）的实现是否存在异常，来判断该算子是否存在内存踩踏。
 6. 若以上排查仍未能定位根因，可进一步参考更详细的内存问题定位指南。
 
 ##### 2.3.2.2 算子确定性问题
@@ -540,7 +540,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 若未触发以上现象，跳转[训推一致排查](#2335-训推一致排查)，否则需重点检查：
 
 - 现象1 — 检查权重对象：
-   一般发生此种现象，代表**某些层权重未同步**，`resharding`过程中通常存在截断、偏移、指针分离等问题。若某层在`parameters`属性中注册的`weight`指针与其实际计算使用的`weight`指针出现分离，会导致即使打印`named_parameters()`里的权重正常更新，但实际计算使用权重无变化。若首步推理权重无变化，在`safetensors`模式下权重仍为初始化加载的正常权重，在首步（甚至前几步）不会表现出明显异常，但在`dummy`模式下，将导致推理侧权重仍为随机初始化权重，直接表现为推理输出乱码。
+   一般发生此种现象，代表**某些层权重未同步**，`resharding`过程中通常存在截断、偏移、指针分离等问题。若某层在`parameters`属性中注册的`weight`指针与其实际计算使用的`weight`指针出现分离，会导致即使打印`named_parameters()`里的权重正常更新，但实际计算使用的权重无变化。若首步推理权重无变化，在`safetensors`模式下权重仍为初始化加载的正常权重，在首步（甚至前几步）不会表现出明显异常，但在`dummy`模式下，将导致推理侧权重仍为随机初始化权重，直接表现为推理输出乱码。
 
 - 现象2 — 检查权重读写/切分：
    一般发生此种现象，**代表权重已进行同步，但同步成错误值**。读写可切换`disk`和`hccl`两种读写配置看是否存在差异，或查看切分检查`TP/PP`等配置是否对齐等。
@@ -1194,7 +1194,7 @@ GPU上运行结果：
 **定位方法**：
 
 1. 打开确定性（计算确定性+通信确定性）、设随机种子、关闭Dropout、固定数据集读取顺序
-    通过msprobe工具中的seed_all来自动实现以上目的（除数据集读取之外）：
+    通过msProbe工具中的seed_all来自动实现以上目的（除数据集读取之外）：
 
     ```python
     from msprobe.pytorch import seed_all
@@ -1257,17 +1257,17 @@ GPU上运行结果：
 
 ![image.png](https://raw.gitcode.com/user-images/assets/7898473/91e3f75b-3c9b-4b25-86e4-789a76790ae0/image.png 'image.png')
 
-## 4. msprobe工具定位
+## 4. msProbe工具定位
 
-本章介绍msprobe工具包的安装、使用思路及步骤说明，也可同步参考[msprobe官网](https://gitcode.com/Ascend/msprobe)查看最新版本说明文档。
+本章介绍msProbe工具包的安装、使用思路及步骤说明，也可同步参考[msProbe官网](https://gitcode.com/Ascend/msprobe)查看最新版本说明文档。
 
 ### 4.1 工具安装
 
-msprobe工具包安装请参考[msProbe工具安装指南](../install_guide/msprobe_install_guide.md)
+msProbe工具包安装请参考[msProbe工具安装指南](../install_guide/msprobe_install_guide.md)
 
 ### 4.2 工具概述
 
-下表是msprobe工具包所含的主要功能模块列表和简单介绍。
+下表是msProbe工具包所含的主要功能模块列表和简单介绍。
 
 |工具集| 基本原理|
 | --- | --- |
@@ -1278,7 +1278,7 @@ msprobe工具包安装请参考[msProbe工具安装指南](../install_guide/mspr
 |趋势可视化工具|  针对dump/monitor采集的数据，进行全局分卡、分层、分步数的趋势可视化分析|
 |精度预检工具| 通过采样模型训练中使用的算子API和输入shape，dtype及数值分布或者真实输入数据，伪造输入张量或者使用真实输入数据在GPU和NPU分别运行并比对结果|
 
-msprobe工具包内的工具分为数据采集和数据比对两大类，整体使用逻辑如下：
+msProbe工具包内的工具分为数据采集和数据比对两大类，整体使用逻辑如下：
 
 - 数据采集：
   - 精度采集工具，适用于问题第一现场步数确定的场景。
@@ -1295,7 +1295,7 @@ msprobe工具包内的工具分为数据采集和数据比对两大类，整体�
 
 ### 4.3 精度采集工具
 
-对于一些问题第一现场明确的问题，可以优先采用精度采集工具进行训练数据采集。msprobe工具可在训练脚本内添加 dump 接口挂hook，并在启动训练时采集API或模块级的前反向输入输出数据的统计值或具体tensor值。
+对于一些问题第一现场明确的问题，可以优先采用精度采集工具进行训练数据采集。msProbe工具可在训练脚本内添加 dump 接口挂hook，并在启动训练时采集API或模块级的前反向输入输出数据的统计值或具体tensor值。
 
 **使用说明**
 

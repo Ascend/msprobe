@@ -13,7 +13,7 @@ KV Collect 按步采集每个 token 的 KV Cache 统计值（均值和方差）�
 在启动 vLLM 的 Python 环境中执行以下命令，从源码安装 msprobe：
 
 ```shell
-git clone https://gitcode.com/Ascend/msprobe.git
+git clone https://gitcode.com/Ascend/msprobe.git -b 26.3.0
 cd msprobe
 pip install --no-deps .
 ```

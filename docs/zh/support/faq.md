@@ -145,7 +145,7 @@ if __name__ == "__main__":
    debugger.stop()
    ```
 
-6. 在使用msProbe进行PyTorch框架的数据采集功能时，请注意确认环境变量NPU_ASD_ENABLE=0，即关闭特征值检测功能。由于工具冲突，在该功能开启的情况下可能导致某些API数据采集的缺失。
+6. 在使用msProbe进行PyTorch框架的数据采集时，请注意确认环境变量NPU_ASD_ENABLE=0，即关闭特征值检测功能。由于工具冲突，在该功能开启的情况下可能导致某些API数据采集的缺失。
 
 ## 精度预检（PyTorch）
 
@@ -290,7 +290,7 @@ npu_scaled_masked_softmax融合算子工具已支持dump，本例仅供参考。
 
    答：正常现象，dataloader通过raise结束程序，堆栈信息可忽略。
 
-9. 使用msProbe工具数据采集功能后，模型出现报错，报错信息为：`activation_func must be F.gelu`或`ValueError(Only support fusion of gelu and swiglu)`。
+9. 启动msProbe工具数据采集功能后，模型出现报错，报错信息为：`activation_func must be F.gelu`或`ValueError(Only support fusion of gelu and swiglu)`。
 
     答：这一类报错常见于Megatron/MindSpeed/ModelLink等加速库或模型仓中，原因是工具本身会封装torch的API（API类型和地址会发生改变），而有些API在工具使能前类型和地址就已经确定，此时工具无法对这类API再进行封装，而加速库中会对某些API进行类型检查，即会把工具无法封装的原始的API和工具封装之后的API进行判断，所以会报错。
     规避方式包含如下三种：
@@ -303,4 +303,4 @@ npu_scaled_masked_softmax融合算子工具已支持dump，本例仅供参考。
 
 10. 添加msProbe工具后触发与AsStrided算子相关、或者编译相关的报错，如：`Failed to compile Op [AsStrided]`。
 
-     答：注释工具目录`MindStudio-Probe/python/msprobe/pytorch/dump/api_dump/support_wrap_ops.yaml`文件中`Tensor:`下的`- t`和`- transpose`。
+     答：注释工具目录`MindStudio-Probe/python/msprobe/pytorch/dump/api_dump/support_wrap_ops.yaml`文件中`tensor:`下的`- t`和`- transpose`。

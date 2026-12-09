@@ -145,7 +145,7 @@
 - 通信确定性：
 `export HCCL_DETERMINISTIC=TRUE`
 
-针对以上**固定随机性**和**打开确定性**操作，msprobe工具包提供seed_all接口，在PyTorch场景下快速固定网络中所有随机种子、Dropout层及算子计算和通信确定性。
+针对以上**固定随机性**和**打开确定性**操作，msProbe工具包提供seed_all接口，在PyTorch场景下快速固定网络中所有随机种子、Dropout层及算子计算和通信确定性。
 
 使用方式：
 
@@ -191,7 +191,7 @@ vLLM的推理流程分为两个主要阶段：prefill阶段和decode阶段。pre
 
 ##### 5.1.1.1 常用工具介绍
 
-vLLM场景的精度问题定位，主要使用msprobe工具下的dump和比对能力进行问题定位。由于vLLM涉及多种拉起方式，以vLLM 0.9版本为例下面逐一介绍各种拉起方式下的工具使能。
+vLLM场景的精度问题定位，主要使用msProbe工具下的dump和比对能力进行问题定位。由于vLLM涉及多种拉起方式，以vLLM 0.9版本为例下面逐一介绍各种拉起方式下的工具使能。
 
 ###### 5.1.1.1.1 V0场景
 
@@ -203,7 +203,7 @@ vLLM场景的精度问题定位，主要使用msprobe工具下的dump和比对�
 
     ![image.png](https://raw.gitcode.com/user-images/assets/7898473/20631717-1da6-426d-8d03-52a84a0ed29c/image.png 'image.png')
 
-    config 配置文件，具体字段的含义参见[config介绍](../user_guide//dump/config_json_introduct.md)，msprobe接口介绍参见[PyTorch场景精度数据采集](../user_guide/dump/pytorch_data_dump_instruct.md)，可以通过在start接口中设置token_range参数来控制需要采集的token数据。
+    config 配置文件，具体字段的含义参见[config介绍](../user_guide//dump/config_json_introduct.md)，msProbe接口介绍参见[PyTorch场景精度数据采集](../user_guide/dump/pytorch_data_dump_instruct.md)，可以通过在start接口中设置token_range参数来控制需要采集的token数据。
 
 - **V0，离线模式，TP>1**
 
@@ -298,7 +298,7 @@ GPU->vllm/v1/worker/gpu_model_runner.py  GPUModelRunner.execute_model
 
 - 使用msProbe dump数据。
 
-    msprobe dump的使用方式，可以参考[常用工具介绍](#5111-常用工具介绍)章节的常用工具介绍。dump级别推荐优先使用mix级别+statistics模式，可以得到如下形式的dump数据：
+    msProbe dump的使用方式，可以参考[常用工具介绍](#5111-常用工具介绍)章节的常用工具介绍。dump级别推荐优先使用mix级别+statistics模式，可以得到如下形式的dump数据：
 
     ![image.png](https://raw.gitcode.com/user-images/assets/7898473/f5c9ea68-a488-41c1-a57a-3166a251edae/image.png 'image.png')
 
@@ -331,7 +331,7 @@ MindIE（Mind Inference Engine，昇腾推理引擎）是华为昇腾针对AI全
 当前仅支持通过源码编译的方式获取具有dump ATB模型精度数据能力的msProbe whl安装包。编译安装步骤如下：
 
 ```shell
-git clone https://gitcode.com/Ascend/msprobe.git -b master
+git clone https://gitcode.com/Ascend/msprobe.git -b 26.3.0
 cd msprobe
 
 pip install uv

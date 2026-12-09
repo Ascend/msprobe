@@ -278,7 +278,7 @@ msprobe_dump_npu
 
 ```bash
 cd ~
-git clone --depth 1 --single-branch https://gitcode.com/Ascend/msprobe.git
+git clone --depth 1 --single-branch https://gitcode.com/Ascend/msprobe.git -b 26.3.0
 cp -rf ~/msprobe/examples/quick_start/gpu_dump ~/msprobe_dump_gpu
 ```
 

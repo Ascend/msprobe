@@ -2,7 +2,7 @@
 
 本例采集一次前向、反向计算：
 
-- 负数开平方使 loss 变为 NaN，再从落盘文件找到产生 NaN 的 API 和输入值。
+- 负数开平方使 Loss 变为 NaN，再从落盘文件找到产生 NaN 的 API 和输入值。
 - 使用单卡PyTorch NPU、eager执行场景和默认`isnan`模式，入口为`PrecisionDebugger`。AclGraph图模式请参见[NaN自动检测](./aclgraph_dump_instruct.md#nan-自动检测)。
 
 先在`config.json`中配置采集范围，再用`PrecisionDebugger.start()`和`stop()`包住要检查的代码。运行后，查看`dump.json`中的NaN检测结果；需要看具体的输入、输出数据时，读取`.pt`文件；需要找调用位置时，查看`stack.json`。
@@ -203,4 +203,4 @@ export INF_NAN_MODE_FORCE_DISABLE=1
 python3 repro_nan.py
 ```
 
-`dump.json`以API为粒度记录`is_nan`检测结果。即使输出Tensor正常，也可能检测到过程溢出；int64运算的检测结果存在偏差风险，需结合实际数值复核。`tensor_list`指定的API发生溢出时，触发异常并将详细数据保存到`extra-info`，供[Tensor解析工具](https://gitcode.com/cann/oam-tools/blob/master/docs/zh/user_guide/msaicerr/Dump_files_parsing.md)分析。
+`dump.json`以API为粒度记录`is_nan`检测结果。即使输出Tensor正常，也可能检测到过程溢出；int64运算的检测结果存在偏差风险，需结合实际数值复核。`tensor_list`指定的API发生溢出时，触发异常并将详细数据保存到`extra-info`，供[Tensor解析工具](https://gitcode.com/cann/oam-tools/blob/9.3.0/docs/zh/user_guide/msaicerr/Dump_files_parsing.md)分析。

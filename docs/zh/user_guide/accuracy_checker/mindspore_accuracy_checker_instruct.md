@@ -10,7 +10,7 @@
 
 - MSAdapter：用于PyTorch到MindSpore的兼容层，可使部分PyTorch代码在MindSpore上运行。
 
-- 随机生成模式：通过值域自动构造输入数据，结果精度略低，用于快速定位可能的精度问题。 
+- 随机生成模式：通过值域自动构造输入数据，结果精度略低，用于快速定位可能的精度问题。
 - 真实数据模式：使用模型dump生成的真实输入数据比对，结果更可靠。
 
 **离线预检流程**
@@ -105,7 +105,7 @@ acc_check命令用于对dump.json中记录的所有API执行单元测试，比�
 
 - 预检依赖dump的真实数据，需确保dump配置为level="L1"或level="mix"。
 
-- 随机数据模式下，-save_error_data会额外保存输入输出文件，请提前评估磁盘容量。
+- 随机生成模式下，-save_error_data会额外保存输入输出文件，请提前评估磁盘容量。
 
 **命令格式**
 
@@ -122,7 +122,7 @@ msprobe acc_check -api_info <dump_json_path> [-o <out_path>] [-csv_path <result_
 | -api_info或--api_info_file | 必选    | 指定API信息文件dump.json，str类型。对其中的Mint API以及部分Tensor API进行预检，预检支持的Tensor API列表详见[预检支持列表](../../../../python/msprobe/mindspore/api_accuracy_checker/checker_support_api.yaml)。 |
 | -o或--out_path    | 可选    | 指定预检结果存盘路径，str类型，默认“./”。                                                                                                                                             |
 | -csv_path或--result_csv_path | 可选    | 指定本次运行中断时生成的`accuracy_checking_result_{timestamp}.csv`文件路径，执行acc_check中断时，若想从中断处继续执行，配置此参数即可，str类型。需要指定为上次中断的`accuracy_checking_result_{timestamp}.csv`文件。详见[断点续检](#断点续检)。 |
-| -save_error_data              | 可选    | 保存（随机数据模式）精度未达标的API输入输出数据。                                                                                                                                           |
+| -save_error_data              | 可选    | 保存（随机生成模式）精度未达标的API输入输出数据。                                                                                                                                           |
 
 **示例1：执行预检**
 
@@ -132,7 +132,7 @@ msprobe acc_check -api_info ./dump.json -o ./checker_result
 
 acc_check执行结果在-o参数指定路径下生成，包括`accuracy_checking_result_{timestamp}.csv`和`accuracy_checking_details_{timestamp}.csv`两个文件。`accuracy_checking_result_{timestamp}.csv`属于API级，标明每个API是否通过测试。建议用户先查看`accuracy_checking_result_{timestamp}.csv`文件，对于其中没有通过测试的或者特定感兴趣的API，根据其API Name字段在`accuracy_checking_details_{timestamp}.csv`中查询其各个输出的达标情况以及比较指标。详细介绍请参见[预检结果说明](#预检结果说明)。
 
-随机数据模式下，如果需要保存比对不达标的输入和输出数据，可以在acc_check执行命令结尾添加`-save_error_data`，例如：
+随机生成模式下，如果需要保存比对不达标的输入和输出数据，可以在acc_check执行命令结尾添加`-save_error_data`，例如：
 
 **示例2：保存未达标输入输出数据**
 
@@ -171,10 +171,10 @@ msprobe multi_acc_check -api_info <dump_json_path> [-d <device_list>] [-o <out_p
 | -api_info或--api_info_file | 必选    | 指定API信息文件dump.json。对其中的Mint API以及部分Tensor API进行预检，预检支持的Tensor API列表详见[预检支持列表](../../../../python/msprobe/mindspore/api_accuracy_checker/checker_support_api.yaml)。                    |
 | -o或--out_path             | 可选    | 指定预检结果存盘路径，默认“./”。                                                                                                                                            |
 | -csv_path或--result_csv_path | 可选    | 指定本次运行中断时生成的`accuracy_checking_result_{timestamp}.csv`文件路径，执行acc_check中断时，若想从中断处继续执行，配置此参数即可。需要指定为上次中断的`accuracy_checking_result_{timestamp}.csv`文件。详见[断点续检](#断点续检)。 |
-| -d或--device               | 可选    | 指定DeviceID，选择acc_check代码运行所在的卡，默认值为0，支持同时指定0~Device数量-1，例如0 1 2 3 4。                                                                                          |
-| -save_error_data          | 可选    | 保存（随机数据模式）精度未达标的API输入输出数据。                                                                                                                                    |
+| -d或--device               | 可选    | 指定Device ID，选择acc_check代码运行所在的卡，默认值为0，支持同时指定0~Device数量-1，例如0 1 2 3 4。                                                                                          |
+| -save_error_data          | 可选    | 保存（随机生成模式）精度未达标的API输入输出数据。                                                                                                                                    |
 
-在不同卡数下，使用38B语言大模型的预检耗时基线参考[multi_acc_check耗时基线](../../baseline/mindspore_accuracy_checker_perf_baseline.md)。
+在不同卡数下，使用38B大语言模型的预检耗时基线参考[multi_acc_check耗时基线](../../baseline/mindspore_accuracy_checker_perf_baseline.md)。
 
 **使用示例**
 
@@ -202,9 +202,9 @@ multi_acc_check预检执行后，会在每个Device下各自生成两个csv文�
 
 - 必须保证accuracy\_checking\_result\_*.csv与对应的accuracy\_checking\_details\_*.csv未被修改过。
 
-- 必须使用上次中断生成的CSV文件，否则无法保证断点续检的正确性。
+- 必须使用上次中断生成的csv文件，否则无法保证断点续检的正确性。
 
-- 断点续检不会重新创建CSV文件，而是在原文件后追加结果。
+- 断点续检不会重新创建csv文件，而是在原文件后追加结果。
 
 **使用示例**
 
@@ -232,7 +232,7 @@ msprobe acc_check -api_info ./dump.json -csv_path xxx/accuracy_checking_result_{
 | Status              | API预检通过状态，pass表示通过测试，error表示未通过。 |
 | Message             | 提示信息。            |
 
-注意：PyTorch无法对dtype为整数类型的tensor进行反向求导，而MindSpore支持。反向过程的预检仅比较dtype为浮点型的输出。
+注意：PyTorch无法对dtype为整数类型的Tensor进行反向求导，而MindSpore支持。反向过程的预检仅比较dtype为浮点型的输出。
 
 `accuracy_checking_result_{timestamp}.csv`
 

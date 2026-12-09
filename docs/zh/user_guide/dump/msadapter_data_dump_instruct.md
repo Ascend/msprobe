@@ -180,7 +180,7 @@ dump接口详细介绍请参见[接口介绍](#接口介绍)章节。
 
     dump参数详细介绍请参见《[config.json配置文件介绍](./config_json_introduct.md)》。
 
-2. 编写模型训练脚本`net.py`，并在脚本中插入msprobe工具dump接口。脚本内容如下：
+2. 编写模型训练脚本`net.py`，并在脚本中插入msProbe工具dump接口。脚本内容如下：
 
     ```python
     import mindspore as ms
@@ -616,7 +616,7 @@ msprobe.mindspore.seed_all(seed=1234, mode=False, rm_dropout=False)
 
   注意：确定性计算会导致API执行性能降低，建议在发现模型多次执行结果不同的情况下开启。
 
-* **rm_dropout** (bool)：可选参数，控制dropout失效的开关。可配置True或False，默认值：False。参数示例：rm_dropout=True。该参数设置为True后，将会使mindspore.ops.Dropout，mindspore.ops.Dropout2D，mindspore.ops.Dropout3D，mindspore.mint.nn.Dropout和mindspore.mint.nn.functional.dropout失效，以避免因随机dropout造成的网络随机性。建议在采集mindspore数据前开启。
+* **rm_dropout** (bool)：可选参数，控制dropout失效的开关。可配置True或False，默认值：False。参数示例：rm_dropout=True。该参数设置为True后，将会使mindspore.ops.Dropout，mindspore.ops.Dropout2D，mindspore.ops.Dropout3D，mindspore.mint.nn.Dropout和mindspore.mint.nn.functional.dropout失效，以避免因随机dropout造成的网络随机性。建议在采集MindSpore数据前开启。
 
   注意：通过rm_dropout控制dropout失效或生效需要在初始化Dropout实例前调用才能生效。
 

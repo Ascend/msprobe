@@ -23,7 +23,7 @@
 
 ## 定位过程
 
-使用 msprobe 工具对不开启确定性、加载权重的训练 dump 一遍数据，通过可视化工具的溢出检测功能可以看到 RMSNorm 反向位于 high level；进一步查看对应的前向过程 dump 数据，发现权重的统计值很大。
+使用 msProbe 工具对不开启确定性、加载权重的训练 dump 一遍数据，通过可视化工具的溢出检测功能可以看到 RMSNorm 反向位于 high level；进一步查看对应的前向过程 dump 数据，发现权重的统计值很大。
 
 ![](../figures/cases/ascend_gemma_retrain_loss_diff_analysis/overflow_detect_high_level.png)
 

@@ -36,7 +36,7 @@
 
 **尝试6**：GPU 侧关闭确定性，看 Loss 曲线差异有多大；若 GPU 关闭确定性差异也超出阈值，则需重新评估判定标准 → 无确定性问题。
 
-其中尝试 5 中观测到一个现象：GPU 的 layerNorm 转 CPU 后差异同样超出阈值。
+在尝试 5 中观测到一个现象：GPU 的 layerNorm 转 CPU 后差异同样超出阈值。
 
 ![](../figures/cases/ascend_qwen2_5_omni_loss_diff_localization/gpu_layernorm_to_cpu_diff.png)
 

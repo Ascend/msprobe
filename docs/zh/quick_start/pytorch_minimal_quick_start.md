@@ -17,7 +17,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
 python -m pip install mindstudio-probe==26.2.0
-git clone --depth 1 https://gitcode.com/Ascend/msprobe.git
+git clone --depth 1 https://gitcode.com/Ascend/msprobe.git -b 26.3.0
 cd msprobe/examples/quick_start/minimal
 python -m pip show mindstudio-probe torch
 msprobe --help

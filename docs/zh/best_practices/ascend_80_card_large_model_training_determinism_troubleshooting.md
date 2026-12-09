@@ -30,7 +30,7 @@
 
 ### 步骤二：链路追踪与差异点定位
 
-1. **通信链路回溯**：从 Rank 0 的 Distributed._all_gather_base 输出不一致入手，逐级向上游通信组（Group 0~7, 7~15 等）回溯。
+1. **通信链路回溯**：从 Rank 0 的 Distributed._all_gather_base 输出不一致入手，逐级向上游通信组（Group 0~7, 8~15 等）回溯。
 
    ![](../figures/cases/ascend_80_card_large_model_training_determinism_troubleshooting/comm_trace_chain.png)
 
@@ -47,7 +47,7 @@
 
 1. **构建单算子脚本**：提取差异点的 Input (Query, Key, Value, Mask) 和 Output，编写 Python 脚本调用 torch_npu.npu_fusion_attention 进行单算子验证。在定位机器上单算子循环运行数百遍，未复现问题。
 2. **排除其他因素**：尝试关闭 FA 特性，问题仍存在。尝试设置环境变量 CLOSE_MATMUL_K_SHIFT=1，问题仍存在。
-3. **引入内存竞争检测**：怀疑存在算子内部竞争（Race Condition）。使用 mssanitizer 进行静态插桩检测，确认存在竞争风险。在代码中临时添加同步机制后，报错消失，验证了竞争假设。
+3. **引入内存竞争检测**：怀疑存在算子内部竞争（Race Condition）。使用 msSanitizer 进行静态插桩检测，确认存在竞争风险。在代码中临时添加同步机制后，报错消失，验证了竞争假设。
 
    ![](../figures/cases/ascend_80_card_large_model_training_determinism_troubleshooting/mssanitizer_race_report.png)
 
@@ -64,6 +64,6 @@
 
 ## 经验总结与建议
 
-1. **确定性调试技巧**：当全量 Dump 导致问题不复现时，应考虑采集行为对执行时序的影响，尝试降低采集粒度（如 L1 级别）或缩小模型规模。对于难以复现的随机性问题，单算子脚本结合 mssanitizer 是定位内存竞争的有效手段。
+1. **确定性调试技巧**：当全量 Dump 导致问题不复现时，应考虑采集行为对执行时序的影响，尝试降低采集粒度（如 L1 级别）或缩小模型规模。对于难以复现的随机性问题，单算子脚本结合 msSanitizer 是定位内存竞争的有效手段。
 2. **算子开发规范**：在涉及多核并行或数据搬迁的算子开发中，必须严格检查同步机制，确保数据访问的原子性和顺序性，避免 Race Condition。
 3. **环境配置参考**：若遇到类似算子间竞争问题，可尝试设置 ASCEND_LAUNCH_BLOCKING=1 强制算子串行下发，以辅助判断是否为算子间并发竞争问题。若遇到类似算子内竞争问题，可尝试在算子内部大量增加 flag 等待，以辅助判断是否为算子内并发竞争问题。

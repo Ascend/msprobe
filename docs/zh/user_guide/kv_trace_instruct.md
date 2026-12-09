@@ -13,7 +13,7 @@ KV Trace 记录请求标识、缓存块编号、token 位置和读写槽位，�
 在部署 vLLM 的 Python 环境中执行以下命令，从源码安装 msProbe：
 
 ```shell
-git clone https://gitcode.com/Ascend/msprobe.git
+git clone https://gitcode.com/Ascend/msprobe.git -b 26.3.0
 cd msprobe
 pip install --no-deps .
 ```

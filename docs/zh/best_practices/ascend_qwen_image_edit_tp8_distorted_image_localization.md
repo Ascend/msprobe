@@ -2,7 +2,7 @@
 
 ## 背景概述
 
-在昇腾平台上，基于 Megatron 对 Qwen-Image-Edit 图像编辑模型进行多卡并行适配并用于数据合成时，使用张量并行（TP）推理会在并行度较高的情况下出现生成图片异常（俗称“花图”）的阻塞问题。本文记录了该问题的完整定位过程：通过 msprobe 分级可视化比对单卡与多卡的算子精度差异，最终定位到根因是并行组内随机种子不一致，并给出同步广播的修复方案，为同类多卡推理精度差异问题提供排查思路。
+在昇腾平台上，基于 Megatron 对 Qwen-Image-Edit 图像编辑模型进行多卡并行适配并用于数据合成时，使用张量并行（TP）推理会在并行度较高的情况下出现生成图片异常（俗称“花图”）的阻塞问题。本文记录了该问题的完整定位过程：通过 msProbe 分级可视化比对单卡与多卡的算子精度差异，最终定位到根因是并行组内随机种子不一致，并给出同步广播的修复方案，为同类多卡推理精度差异问题提供排查思路。
 
 ## 问题现象
 
@@ -13,13 +13,13 @@
 
 ## 定位过程
 
-根据现象，NPU 上不同配置导致出现问题，故优先在 NPU 上对 TP1 和 TP8 进行对比，定位模型的精度差异原因。使用的工具为 msprobe（MindStudio 工具链下精度调试部分的工具包，主要包括精度采集、精度比对和可视化分析等功能，目前适配 [PyTorch](https://gitee.com/link?target=https%3A%2F%2Fpytorch.org%2F) 和 [MindSpore](https://gitee.com/link?target=https%3A%2F%2Fwww.mindspore.cn%2F) 框架）。
+根据现象，NPU 上不同配置导致出现问题，故优先在 NPU 上对 TP1 和 TP8 进行对比，定位模型的精度差异原因。使用的工具为 msProbe（MindStudio 工具链下精度调试部分的工具包，主要包括精度采集、精度比对和可视化分析等功能，目前适配 [PyTorch](https://gitee.com/link?target=https%3A%2F%2Fpytorch.org%2F) 和 [MindSpore](https://gitee.com/link?target=https%3A%2F%2Fwww.mindspore.cn%2F) 框架）。
 
 问题定位流程如下：数据采集 → 分级可视化构图对比 → 代码定位及解决方案。
 
 ### 步骤1：采集 TP1 和 TP8 数据
 
-msprobe 工具主要通过在训练推理脚本内添加 dump 接口，具体使用函数 PrecisionDebugger 进行数据采集。训练结束后，工具将 dump 的数据保存在 dump_path 指定的目录下，目录结构如下：
+msProbe 工具主要通过在训练推理脚本内添加 dump 接口，具体使用函数 PrecisionDebugger 进行数据采集。训练结束后，工具将 dump 的数据保存在 dump_path 指定的目录下，目录结构如下：
 
 ![](../figures/cases/ascend_qwen_image_edit_tp8_distorted_image_localization/dump_directory_structure.png)
 

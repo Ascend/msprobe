@@ -2,7 +2,7 @@
 
 ## 摘要
 
-在强化学习系统的开发与部署中，训练与推理阶段的行为偏差——即“训推不一致”——往往是导致训练loss震荡、收敛缓慢甚至reward崩溃的隐性根源。本文首先介绍训推一致性的背景与定义，指出导致训推不一致的本质原因。随后，聚焦训推对齐核心技术：介绍msprobe精度工具以及在训推一致对齐场景下的工具能力。最后，通过一次真实场景的实战案例复盘，展示如何因训推不一致引发训练曲线剧烈波动，以及reward崩溃。通过对齐手段恢复训练稳定性、提升整体训练精度的全过程。本文旨在为强化学习实践者提供一套可落地的稳定性分析框架与解决思路，让模型不仅在训练环境中“游刃有余”，更在推理部署中“表里如一”。
+在强化学习系统的开发与部署中，训练与推理阶段的行为偏差——即“训推不一致”——往往是导致训练loss震荡、收敛缓慢甚至reward崩溃的隐性根源。本文首先介绍训推一致性的背景与定义，指出导致训推不一致的本质原因。随后，聚焦训推对齐核心技术：介绍msProbe精度工具以及在训推一致对齐场景下的工具能力。最后，通过一次真实场景的实战案例复盘，展示如何因训推不一致引发训练曲线剧烈波动，以及reward崩溃。通过对齐手段恢复训练稳定性、提升整体训练精度的全过程。本文旨在为强化学习实践者提供一套可落地的稳定性分析框架与解决思路，让模型不仅在训练环境中“游刃有余”，更在推理部署中“表里如一”。
 
 ## 1. 训推一致性的背景与意义
 
@@ -344,9 +344,9 @@ Routing Replay有R2/R3两种变体。
 作用：同时减少训练-推理偏差和策略陈旧性。
 在实际训推一致对齐过程中，可以开启R3来进行精度对齐。
 
-#### 2.2.3 msprobe工具数据采集
+#### 2.2.3 msProbe工具数据采集
 
-数据采集能力可以使用MindStudio团队提供的msprobe工具。msProbe工具通过在模型脚本中添加`PrecisionDebugger`接口并启动训练的方式，采集模型在运行过程中的精度数据。
+数据采集能力可以使用MindStudio团队提供的msProbe工具。msProbe工具通过在模型脚本中添加`PrecisionDebugger`接口并启动训练的方式，采集模型在运行过程中的精度数据。
 **功能特点**
 
 * **多粒度数据采集**：支持L0(模块级)、L1（API级）以及mix(L0+L1)的不同粒度的数据采集。
@@ -595,7 +595,7 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
    ![](../figures/cases/ascend_rl_train_infer_consistency_alignment/topk_indices_diff.png)
 
-   topk_indices训推调用的过程如下，由于msprobe没采到lightning_indexer的输入输出，修改如下代码重新采集dump数据，dump级别为tensor+mix。
+   topk_indices训推调用的过程如下，由于msProbe没采到lightning_indexer的输入输出，修改如下代码重新采集dump数据，dump级别为tensor+mix。
 
    ![](../figures/cases/ascend_rl_train_infer_consistency_alignment/indexer_dump_code_mod.png)
 
