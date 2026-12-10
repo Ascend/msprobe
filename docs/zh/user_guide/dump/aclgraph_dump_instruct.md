@@ -108,6 +108,8 @@
 `AclGraphDumper` 用于采集整网中间数据，支持 module 级别、API 级别以及 module+API 混合级别采集。`statistics` 任务输出Tensor形状、数据类型和统计值；`tensor` 任务输出 Tensor 真实数据。
 `AclGraphDumper` 的初始化与 `start` 调用需在模型编图（如`torch.npu.graph`或`torch.compile`）之前完成。
 
+当模块或 API 的返回值中没有 Tensor 时，例如返回通信句柄或 `None`，`statistics`、`tensor` 和 `nan_check` 都将调用后的输入 Tensor 记录为输出。先遍历位置参数，再遍历关键字参数，输出序号从 0 开始连续编号。采集点位于 API 返回处，异步通信在此时可能尚未完成。
+
 > [!NOTE]
 >
 > 使用整网采集会使图 capture（编图）阶段变慢。这是因为工具会在编图过程中向 ACLGraph 中插入采集节点（用于统计值计算或 Tensor 数据准备等），图中节点数量随采集范围增大而增多，capture 阶段耗时相应增加，采集的 module/API 数量越多，影响越明显。编图完成后，这些采集节点会作为图的一部分在每次 replay 时执行，以完成数据采集。
@@ -187,13 +189,13 @@ AclGraphDumper.step(dump: bool = True) -> None
 | custom_api | 可选 | 显式指定 Python 函数、类、方法、模块或包。详见[自定义 API 采集](#自定义-api-采集)。 |
 | detail | 可选 | `bool`类型，默认为`true`，控制是否生成`dump.json`，见[nan_check任务输出](#nan_check-任务)。 |
 
-任一输出 Tensor 含 NaN 时，保存本次模块或 API 调用的全部输入和输出。调用返回后统一采集输入和输出。对于原地更新和 `out=` 操作，输入和输出都记录写入后的缓冲区值。API 采集按名称过滤 `empty` 条目。
+任一输出 Tensor 含 NaN 时，保存本次模块或 API 调用的全部输入和输出。返回值中没有 Tensor 时，用作输出的输入 Tensor 也参与 NaN 判定。输出在调用后采集。模块和普通算子的输入也在调用后采集，自定义 API 的输入使用调用前的快照。API 采集按名称过滤 `empty` 条目。
 
 Tensor的`is_nan`含义和特殊数据类型说明见[使用示例：is_nan字段](./pytorch_nan_check_quickstart.md#131-is_nan字段)。图模式采集时会过滤FakeTensor和meta Tensor；落盘格式见[nan_check任务输出](#nan_check-任务)。
 
 ### Tensor 整网采集
 
-将 `task` 配置为 `tensor` 后，`AclGraphDumper` 在模块或 API 调用返回后统一采集位置参数、关键字参数和返回值中的 Tensor。对于原地更新和 `out=` 操作，被写入的输入 Tensor 记录写入后的值。配置示例如下：
+将 `task` 配置为 `tensor` 后，`AclGraphDumper` 在模块或 API 调用前采集位置参数和关键字参数中的 Tensor，调用后采集输出 Tensor。配置示例如下：
 
 ```json
 {
@@ -277,7 +279,7 @@ dumper.start(model)
 
 `tensor` 和 `nan_check` 都跳过生成器等一次性迭代器，保留调用方的迭代行为。
 
-`nan_check` 检查返回 Tensor 和函数签名里名为 `out` 的参数。通过其他参数传入的 Tensor 按输入记录。任一输出含 NaN 时保存同一次调用的位置参数、关键字参数和输出，三类数据共享同一个 replay 调用序号。
+当自定义 API 的返回值包含 Tensor 时，`nan_check` 将返回的 Tensor 和函数签名里名为 `out` 的 Tensor 参数作为输出检查。任一输出含 NaN 时保存同一次调用的位置参数、关键字参数和输出，三类数据共享同一个 replay 调用序号。
 
 Python API 的落盘文件名以函数完整路径为前缀。例如配置 `my_package.ops.reshape_and_cache` 时，落盘文件形如：
 

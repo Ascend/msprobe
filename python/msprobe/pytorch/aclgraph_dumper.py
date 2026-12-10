@@ -116,6 +116,8 @@ def _outputs_with_writes(output, args, kwargs, writes):
     if not writes:
         return output
     seen = {id(tensor) for _, tensor in _iter_tensors(output)}
+    if not seen:
+        return output
     written_outputs = []
     for index, name in writes:
         value = args[index] if index is not None and index < len(args) else kwargs.get(name)
@@ -125,7 +127,7 @@ def _outputs_with_writes(output, args, kwargs, writes):
                 seen.add(id(tensor))
     if not written_outputs:
         return output
-    return tuple(written_outputs) if output is None else (output, *written_outputs)
+    return (output, *written_outputs)
 
 
 if TorchDispatchMode is not None:
@@ -158,39 +160,23 @@ if TorchDispatchMode is not None:
                 schema = getattr(func, "_schema", None)
 
             call_started = [False]
-            if dumper.task == Const.STATISTICS:
+            if dumper.task != Const.NAN_CHECK:
                 dumper._dc(dumper._collect_inputs, op_name, args, kwargs, call_started)
 
             output = func(*args, **kwargs)
 
             collected_output = output
+            nan_inputs = ()
             if schema is not None:
-                seen = {id(tensor) for _, tensor in _iter_tensors(output)}
-                written_outputs = []
-                for index, arg in enumerate(schema.arguments):
-                    if arg.alias_info is None or not arg.alias_info.is_write:
-                        continue
-                    value = args[index] if index < len(args) else kwargs.get(arg.name)
-                    for _, tensor in _iter_tensors(value):
-                        if id(tensor) not in seen:
-                            written_outputs.append(tensor)
-                            seen.add(id(tensor))
-                if written_outputs:
-                    collected_output = tuple(written_outputs) if output is None else (output, *written_outputs)
+                writes = [
+                    (index, arg.name)
+                    for index, arg in enumerate(schema.arguments)
+                    if arg.alias_info is not None and arg.alias_info.is_write
+                ]
+                collected_output = dumper._dc(_outputs_with_writes, output, args, kwargs, writes)
             if dumper.task == Const.NAN_CHECK:
                 nan_inputs = dumper._dc(dumper._snapshot_nan_inputs, args, kwargs, False)
-                dumper._dc(dumper._collect_nan_check, op_name, collected_output, nan_inputs)
-                return output
-            if dumper.task == Const.TENSOR:
-                dumper._dc(dumper._collect_inputs, op_name, args, kwargs, call_started)
-            dumper._dc(
-                dumper._collect,
-                op_name,
-                "output",
-                collected_output,
-                mark_forward_start=not call_started[0],
-                call_started=call_started,
-            )
+            dumper._dc(dumper._collect_output, op_name, collected_output, args, kwargs, call_started, nan_inputs)
             return output
 
 
@@ -623,14 +609,25 @@ class AclGraphDumper:
             if value:
                 self._collect(scope, io_name, value, not call_started[0], call_started)
 
-    def _collect(self, module_name, io_name, value, mark_forward_start=False, call_started=None):
+    def _collect_output(self, scope, output, args, kwargs, call_started, nan_inputs=()):
+        tensor_entries = list(_iter_tensors(output))
+        if not tensor_entries:
+            output = [tensor for _, tensor in _iter_tensors((args, kwargs)) if _is_collectable_tensor(tensor)]
+            tensor_entries = None
+        if self.task == Const.NAN_CHECK:
+            self._collect_nan_check(scope, output, nan_inputs, tensor_entries=tensor_entries)
+        else:
+            self._collect(scope, "output", output, not call_started[0], call_started, tensor_entries=tensor_entries)
+
+    def _collect(self, module_name, io_name, value, mark_forward_start=False, call_started=None, tensor_entries=None):
         if self.task == Const.NAN_CHECK:
             return self._collect_nan_check(module_name, value)
         has_collected = False
         has_marked = False
         call_started = [False] if call_started is None else call_started
         slice_info = self.slice_info
-        for suffix, tensor in _iter_tensors(value):
+        tensor_entries = _iter_tensors(value) if tensor_entries is None else tensor_entries
+        for suffix, tensor in tensor_entries:
             if not _is_collectable_tensor(tensor):
                 continue
             tag = f"{self._module_scope(module_name)}.{io_name}"
@@ -643,6 +640,8 @@ class AclGraphDumper:
                 has_marked = True
             if effective_suffix:
                 tag = f"{tag}.{effective_suffix}"
+            # Keep the collection op's aliased return separate from the model's tensor during tracing.
+            tensor = tensor.detach()
             if self.task == Const.TENSOR:
                 api_name = self._safe_file_stem(self._module_scope(module_name))
                 acl_tensor_save(
@@ -675,10 +674,9 @@ class AclGraphDumper:
             return torch.isnan(torch.amax(tensor.real)) | torch.isnan(torch.amax(tensor.imag))
         return torch.isnan(torch.amax(tensor))
 
-    def _collect_nan_check(self, module_name, output, inputs=()):
-        outputs = [
-            (suffix, tensor.detach()) for suffix, tensor in _iter_tensors(output) if _is_collectable_tensor(tensor)
-        ]
+    def _collect_nan_check(self, module_name, output, inputs=(), tensor_entries=None):
+        tensor_entries = _iter_tensors(output) if tensor_entries is None else tensor_entries
+        outputs = [(suffix, tensor.detach()) for suffix, tensor in tensor_entries if _is_collectable_tensor(tensor)]
         tensors = [*inputs, *(("output", suffix, tensor) for suffix, tensor in outputs)]
         if not tensors:
             return False
@@ -782,27 +780,17 @@ class AclGraphDumper:
                 call_started = [False]
                 # Child module hooks run inside the root API dispatch mode in mix.
                 # Exclude collection operations while keeping model APIs visible.
-                if collect_module_data and dumper.task == Const.STATISTICS:
+                if collect_module_data and dumper.task != Const.NAN_CHECK:
                     dumper._dc(dumper._collect_inputs, module_dump_name, args, kwargs, call_started)
 
                 with dispatch_mode:
                     output = __origin(*args, **kwargs)
 
                 if collect_module_data:
+                    nan_inputs = ()
                     if dumper.task == Const.NAN_CHECK:
                         nan_inputs = dumper._dc(dumper._snapshot_nan_inputs, args, kwargs, False)
-                        dumper._dc(dumper._collect_nan_check, module_dump_name, output, nan_inputs)
-                    else:
-                        if dumper.task == Const.TENSOR:
-                            dumper._dc(dumper._collect_inputs, module_dump_name, args, kwargs, call_started)
-                        dumper._dc(
-                            dumper._collect,
-                            module_dump_name,
-                            "output",
-                            output,
-                            mark_forward_start=not call_started[0],
-                            call_started=call_started,
-                        )
+                    dumper._dc(dumper._collect_output, module_dump_name, output, args, kwargs, call_started, nan_inputs)
                 return output
 
             module.forward = wrapped_forward
@@ -860,22 +848,15 @@ class AclGraphDumper:
             if not self._running or self._is_dispatch_collecting():
                 return origin(*args, **kwargs)
             collected_args = (None, *args[1:]) if skip_receiver else args
-            if nan_check:
-                inputs = self._dc(self._snapshot_nan_inputs, collected_args, kwargs, True)
-                output = origin(*args, **kwargs)
-                collected_output = output
-                if writes:
-                    collected_output = self._dc(_outputs_with_writes, output, args, kwargs, writes)
-                self._dc(self._collect_nan_check, api_name, collected_output, inputs)
-                return output
-
             call_started = [False]
-            if self.task == Const.STATISTICS:
+            nan_inputs = ()
+            if nan_check:
+                nan_inputs = self._dc(self._snapshot_nan_inputs, collected_args, kwargs, True)
+            else:
                 self._dc(self._collect_inputs, api_name, collected_args, kwargs, call_started)
             output = origin(*args, **kwargs)
-            if self.task == Const.TENSOR:
-                self._dc(self._collect_inputs, api_name, collected_args, kwargs, call_started)
-            self._dc(self._collect, api_name, "output", output, not call_started[0], call_started)
+            collected_output = self._dc(_outputs_with_writes, output, args, kwargs, writes) if writes else output
+            self._dc(self._collect_output, api_name, collected_output, collected_args, kwargs, call_started, nan_inputs)
             return output
 
         wrapped._msprobe_aclgraph_origin = origin

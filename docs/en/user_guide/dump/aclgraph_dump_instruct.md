@@ -106,6 +106,8 @@ When performing precision alignment in **PyTorch ACLGraph** mode, the overall st
 `AclGraphDumper` is used for network-wide collection of intermediate data. It supports collection at the module level, API level, and module + API level. The `statistics` task outputs tensor shapes, data types, and statistical values; the `tensor` task outputs real tensor data.
 The initialization and `start` call of `AclGraphDumper` must be completed before model graph compilation (such as `torch.npu.graph` or `torch.compile`).
 
+When a module or API returns no tensors, for example when it returns a communication handle or `None`, the `statistics`, `tensor`, and `nan_check` tasks record the input tensors as outputs using their values after the call. The tasks traverse positional arguments first, then keyword arguments, and number the outputs consecutively starting at 0. Collection is scheduled when the API returns, which can precede the completion of asynchronous communication.
+
 > [!NOTE]
 >
 > Using network-wide collection makes the graph capture phase slower. This is because the tool inserts collection nodes into the ACLGraph during capture (for statistics computation or tensor data preparation). As the collection scope grows, more nodes are added to the graph, and the capture phase takes longer accordingly; the more modules/APIs are collected, the more noticeable the impact. After capture, these collection nodes become part of the graph and execute on every replay to collect data.
@@ -177,7 +179,7 @@ Set `task` to `nan_check` in the configuration file to check NaN in model's inte
 
 Choose the collection scope with `level`: `L0` checks modules, `L1` checks APIs, and `mix` checks both. Use `list` to select names and `rank` to select devices.
 
-If any output of a call contains NaN, all inputs and outputs of that call are saved. If only an input contains NaN and the outputs are normal, no tensor files are saved. Input and output tensors are collected after the call. For in-place and `out=` operations, the saved input and output records reflect the buffers after the write. APIs whose names contain `empty` are skipped.
+If any output of a call contains NaN, all inputs and outputs of that call are saved. When a call returns no tensors, the input tensors used as outputs also participate in NaN detection. Outputs are collected after the call. Inputs to modules and standard operators are also collected after the call. For custom APIs, inputs are collected from a snapshot taken before the call. APIs whose names contain `empty` are skipped.
 
 After each replay, call `step()` and check `dump_path/step{step_id}/{rank-or-pid}/`. The `dump_tensor_data/` directory contains the input and output `.pt` files. With `detail` enabled, `dump.json` also shows whether each tensor contains NaN. An empty `dump.json` is not generated when no collection data is available.
 
@@ -187,7 +189,7 @@ NaN detection checks the full tensor irrespective of the `slice` setting. Detect
 
 ### Tensor Network-wide Collection
 
-With `task` set to `tensor`, `AclGraphDumper` collects tensors from positional arguments, keyword arguments, and return values after each selected module or API call returns. For in-place updates and `out=` operations, the saved input tensors reflect the values after the write. An example configuration is as follows:
+With `task` set to `tensor`, `AclGraphDumper` collects tensors from positional and keyword arguments before each selected module or API call and collects output tensors after the call. An example configuration is as follows:
 
 ```json
 {
@@ -271,7 +273,7 @@ Use a class's full path to collect its public methods, including inherited metho
 
 `tensor` and `nan_check` skip single-pass iterators such as generators so callers can consume them.
 
-For `nan_check`, returned tensors and arguments named `out` in the function signature can trigger saving. Tensors passed through other parameters are recorded as inputs. The positional arguments, keyword arguments, and outputs of a saved call share a replay call index.
+When the return value of a custom API contains tensors, `nan_check` checks the returned tensors and tensor arguments named `out` in the function signature as outputs. The positional arguments, keyword arguments, and outputs of a saved call share a replay call index.
 
 File names for Python APIs start with the function's full import path. For example, configuring `my_package.ops.reshape_and_cache` produces file names like these:
 
