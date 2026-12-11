@@ -49,15 +49,23 @@ class MindsporeDataProcessor(BaseDataProcessor):
         self._crc_executor = ThreadPoolExecutor(max_workers=os.cpu_count() // 2)
 
     @staticmethod
-    def compute_crc32_bytes(tensor_bytes):
-        return f"{zlib.crc32(tensor_bytes):08x}"
+    def compute_crc32_bytes(tensor_array, use_raw_bf16_bits=False):
+        if use_raw_bf16_bits:
+            # bf16->fp32为无损位扩展：fp32每个元素的高16位即原始bf16位型。
+            # 提取复原原始bf16字节流，使CRC-32与PyTorch侧compute_crc32_from_tensor一致，
+            # 保证训推精度对齐（MindSpore vs PyTorch）场景下md5可直接比对。
+            # ascontiguousarray已连续时零拷贝；兜底切片/转置等非连续视图，
+            # 避免zlib.crc32在_crc_executor线程内抛ValueError导致dump中断。
+            tensor_array = np.ascontiguousarray(tensor_array)
+            tensor_array = (tensor_array.view(np.uint32) >> 16).astype(np.uint16)
+        return f"{zlib.crc32(tensor_array):08x}"
 
     @staticmethod
     def get_md5_for_tensor(x):
+        is_bf16 = x.dtype == ms.bfloat16
         x = convert_bf16_to_fp32(x)
-        tensor_bytes = x.asnumpy().tobytes()
-        crc32_hash = zlib.crc32(tensor_bytes)
-        return f"{crc32_hash:08x}"
+        tensor_array = x.asnumpy()
+        return MindsporeDataProcessor.compute_crc32_bytes(tensor_array, use_raw_bf16_bits=is_bf16)
 
     @staticmethod
     def analyze_dtype_in_kwargs(element):
@@ -199,11 +207,14 @@ class MindsporeDataProcessor(BaseDataProcessor):
         tensor_json.update({Const.TENSOR_STAT_INDEX: placeholder_index})
 
         if self.config.summary_mode == Const.MD5 and not self.config.async_dump:
+            is_bf16 = tensor.dtype == ms.bfloat16  # 转换前判定原始dtype，供CRC按原始bf16位计算
             tensor = convert_bf16_to_fp32(tensor)
             # 拷贝并搬到 CPU
-            tensor_bytes = tensor.asnumpy()
+            tensor_array = tensor.asnumpy()
 
-            future = self._crc_executor.submit(MindsporeDataProcessor.compute_crc32_bytes, tensor_bytes)
+            future = self._crc_executor.submit(
+                MindsporeDataProcessor.compute_crc32_bytes, tensor_array, use_raw_bf16_bits=is_bf16
+            )
 
             crc_placeholder = self.data_writer.append_crc32_to_buffer(future)
             tensor_json[Const.MD5_INDEX] = crc_placeholder

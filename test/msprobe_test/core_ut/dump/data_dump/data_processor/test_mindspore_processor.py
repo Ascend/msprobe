@@ -16,6 +16,7 @@
 
 import unittest
 import zlib
+from concurrent.futures import Future
 from unittest.mock import patch, MagicMock
 
 import mindspore as ms
@@ -23,8 +24,15 @@ import numpy as np
 from packaging.version import parse as version_parse
 from mindspore import Tensor, ops, mint
 
+from msprobe.core.common.const import Const
 from msprobe.core.dump.data_dump.data_processor.mindspore_processor import MindsporeDataProcessor, TensorDataProcessor
 from msprobe.mindspore.common.log import logger
+
+# golden常量：zlib.crc32([1.0, 2.0, 3.0]的原始bf16字节) == PyTorch侧compute_crc32_from_tensor，
+# 两侧单测引用同一常量，作为跨框架md5对齐契约。
+BF16_BITS_CRC = "7a3c1979"
+# 旧行为对照：zlib.crc32([1.0, 2.0, 3.0]的fp32字节)，用于回归校验非bf16路径不变。
+FP32_BYTES_CRC = "b20e96b1"
 
 
 def patch_norm(value):
@@ -58,12 +66,31 @@ class TestMindsporeDataProcessor(unittest.TestCase):
         self.processor = MindsporeDataProcessor(self.config, self.data_writer)
         self.tensor = ms.Tensor(np.array([1.0, 2.0, 3.0]).astype(np.float32))
 
+    def test_compute_crc32_bytes_raw_bf16(self):
+        # fp32数组视作bf16无损扩展而来：use_raw_bf16_bits=True时按原始bf16位计算CRC，
+        # 与PyTorch侧compute_crc32_from_tensor结果一致（见BF16_BITS_CRC契约）。
+        fp32 = np.array([1.0, 2.0, 3.0], dtype=np.float32)
+        self.assertEqual(MindsporeDataProcessor.compute_crc32_bytes(fp32, True), BF16_BITS_CRC)
+        # 默认路径（非bf16）行为不变：直接对原始字节做CRC。
+        self.assertEqual(MindsporeDataProcessor.compute_crc32_bytes(fp32), FP32_BYTES_CRC)
+        # 非连续输入（转置视图）不抛异常，结果与连续化后一致（按逻辑元素序计算）。
+        noncontig = np.arange(12, dtype=np.float32).reshape(3, 4).T
+        contig = np.ascontiguousarray(noncontig)
+        self.assertEqual(
+            MindsporeDataProcessor.compute_crc32_bytes(noncontig, True),
+            MindsporeDataProcessor.compute_crc32_bytes(contig, True),
+        )
+
     def test_get_md5_for_tensor(self):
         tensor = ms.Tensor([1.0, 2.0, 3.0], dtype=ms.bfloat16)
-        expected_crc32 = zlib.crc32(np.array([1.0, 2.0, 3.0], dtype=np.float32).tobytes())
+        # md5（CRC-32）计算对象为tensor原始bf16位字节，与PyTorch侧语义一致。
+        expected_crc32 = zlib.crc32(
+            (np.array([1.0, 2.0, 3.0], dtype=np.float32).view(np.uint32) >> 16).astype(np.uint16)
+        )
         expected_md5 = f"{expected_crc32:08x}"
         result = self.processor.get_md5_for_tensor(tensor)
         self.assertEqual(result, expected_md5)
+        self.assertEqual(result, BF16_BITS_CRC)
 
     def test_analyze_builtin(self):
         test_slice = slice(1, 3, None)
@@ -171,6 +198,61 @@ class TestMindsporeDataProcessor(unittest.TestCase):
         result.pop('md5_index', None)
 
         self.assertEqual(result, expected_result)
+
+    @unittest.skipIf(version_parse(np.__version__) >= version_parse("2.0.0"),
+                     "mindspore is not compatible with numpy >= 2.0")
+    def test__analyze_tensor_md5_raw(self):
+        # md5分支：bf16 tensor的CRC-32按原始bf16位计算（与PyTorch侧一致），
+        # 取数通道仍为convert_bf16_to_fp32 + asnumpy，位型在worker内复原。
+        self.config.summary_mode = 'md5'
+        self.config.async_dump = False
+        tensor = ms.Tensor([1.0, 2.0, 3.0], dtype=ms.bfloat16)
+        submitted = {}
+
+        def fake_submit(fn, *args, **kwargs):
+            submitted['fn'] = fn
+            submitted['args'] = args
+            submitted['kwargs'] = kwargs
+            future = Future()
+            future.set_result(fn(*args, **kwargs))
+            return future
+
+        self.processor._crc_executor = MagicMock()
+        self.processor._crc_executor.submit.side_effect = fake_submit
+        self.data_writer.append_crc32_to_buffer.side_effect = lambda future: future
+
+        result = self.processor._analyze_tensor(tensor, 'test_suffix')
+
+        self.assertIs(submitted['fn'], MindsporeDataProcessor.compute_crc32_bytes)
+        self.assertTrue(submitted['kwargs'].get('use_raw_bf16_bits'))
+        # 提交的是fp32字节（取数通道不变），位型复原在compute_crc32_bytes内完成。
+        np.testing.assert_array_equal(submitted['args'][0], np.array([1.0, 2.0, 3.0], dtype=np.float32))
+        self.assertEqual(result[Const.MD5_INDEX].result(), BF16_BITS_CRC)
+
+    @unittest.skipIf(version_parse(np.__version__) >= version_parse("2.0.0"),
+                     "mindspore is not compatible with numpy >= 2.0")
+    def test__analyze_tensor_md5_non_bf16(self):
+        # 非bf16 dtype的md5值保持bit级不变：use_raw_bf16_bits=False走原路径。
+        self.config.summary_mode = 'md5'
+        self.config.async_dump = False
+        tensor = ms.Tensor(np.array([1.0, 2.0, 3.0], dtype=np.float32))
+        submitted = {}
+
+        def fake_submit(fn, *args, **kwargs):
+            submitted['kwargs'] = kwargs
+            future = Future()
+            future.set_result(fn(*args, **kwargs))
+            return future
+
+        self.processor._crc_executor = MagicMock()
+        self.processor._crc_executor.submit.side_effect = fake_submit
+        self.data_writer.append_crc32_to_buffer.side_effect = lambda future: future
+
+        result = self.processor._analyze_tensor(tensor, 'test_suffix')
+
+        self.assertIn('use_raw_bf16_bits', submitted['kwargs'])
+        self.assertFalse(submitted['kwargs']['use_raw_bf16_bits'])
+        self.assertEqual(result[Const.MD5_INDEX].result(), FP32_BYTES_CRC)
 
 
 class TestTensorDataProcessor(unittest.TestCase):
