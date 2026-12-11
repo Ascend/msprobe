@@ -474,7 +474,8 @@ csv2tensorboard_by_step(
     - 首次监测：查看config.json文件中`dynamic_on`字段，若为`true`则在下一步开启监测。
     - 非首次监测：查看config.json文件时间戳，若时间戳更新且config.json文件中`dynamic_on`字段为`true`则在下一步开启监测。
 - **停止**：
-  到达`collect_times`之后自动停止并修改config.json文件中`dynamic_on`字段为`false`，可再通过上述操作重启。
+  注意：单独修改config.json文件中`dynamic_on`字段为`false`并不会直接停止。
+  停止需要到达`collect_times`之后自动停止并修改config.json文件中`dynamic_on`字段为`false`，可再通过上述操作重启。
 
 **注意事项**：
 

@@ -472,7 +472,8 @@ In dynamic start and stop mode, the start and stop operations are controlled as 
     - First monitoring: Check `dynamic_on` in the **config.json** file. If the value is `true`, go to the next step to enable monitoring.
     - Non-first monitoring: Check the timestamp of the **config.json** file. If the timestamp is updated and `dynamic_on` is `true`, go to the next step to enable monitoring.
 - **Stop**:
-  After the threshold specified by `collect_times` is reached, monitoring automatically stops and the value of `dynamic_on` is changed to `false`. You can perform the preceding operations to restart monitoring.
+  Note: Setting `dynamic_on` to `false` in the **config.json** file alone does not stop monitoring directly.
+  Monitoring stops only after the threshold specified by `collect_times` is reached. Then, monitoring automatically stops and the value of `dynamic_on` is changed to `false`. You can perform the preceding operations to restart monitoring.
 
 **Precautions**:
 
