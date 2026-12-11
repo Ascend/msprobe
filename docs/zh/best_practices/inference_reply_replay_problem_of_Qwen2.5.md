@@ -8,7 +8,7 @@
 
 ## 问题现象
 
-在昇腾环境上，基于 vLLM 推理框架部署 Qwen2.5-7B-Instruct 模型后，某个推理用例偶现持续输出"\n"，回复不终止的问题。问题回复如下图所示。
+在昇腾环境上，基于 vLLM 推理框架部署 Qwen2.5-7B-Instruct 模型后，某个推理用例偶现持续输出"\n"、回复不终止的问题。问题回复如下图所示。
 
 ![推理服务回复持续输出换行符、回复不终止的异常回复截图](../figures/cases/inference_reply_replay_problem_of_Qwen2.5/bad_response.png)
 
@@ -117,7 +117,7 @@ vllm_ascend: 0.13.0rc1
 
 着重关注异常回复中的第 2 个 token。其原始 logits 满足输出预期（Pxx），说明 Qwen2.5 模型本身推理正常，但结构化后的 logits 中丢失了有效字符 `P` 的内容，变成 `" "`、`"\n"` 等无意义 token。这再次证实了是结构化输出导致的问题。
 
-接下来，对 apply_grammar_bitmask 函数进行分析。从代码中可以看出，结构化的本质是使用 grammar_bitmask numpy 数组对原始 logits 进行掩码操作。因此，采集了"万人研究"后若干 token 的 grammar_bitmask 数据。
+接下来，对 apply_grammar_bitmask 函数进行分析。从代码中可以看出，结构化的本质是使用 grammar_bitmask NumPy 数组对原始 logits 进行掩码操作。因此，采集了"万人研究"后若干 token 的 grammar_bitmask 数据。
 
 apply_grammar_bitmask 函数源码如下：
 
@@ -185,7 +185,7 @@ class NPUModelRunner(GPUModelRunner):
 
 预期输出"万人研究\\\"PREDICT\\\"和..."中的"\\\"" token 因采样随机性被替换为"\""时，解码后端（xgrammar）会认为字符串变量已闭合，掩盖"PREDICT..."的输出，以保证回复内容为合法的 JSON 字符串。然而，从 Qwen2.5 模型推理角度看，prompt 中"万人研究"后还有大量有意义内容，不应停止推理。
 
-JSON 格式合法性（xgrammar）与回复内容完整性（Qwen2.5-7B-Instruct）之间的冲突，导致了持续输出"\n"，回复不终止现象的发生。
+JSON 格式合法性（xgrammar）与回复内容完整性（Qwen2.5-7B-Instruct）之间的冲突，导致了持续输出"\n"、回复不终止现象的发生。
 
 ## 解决方案
 

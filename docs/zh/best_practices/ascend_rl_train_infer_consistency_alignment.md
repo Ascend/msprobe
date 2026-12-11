@@ -10,15 +10,15 @@
 
 ### 1.1 什么是训推不一致？
 
-**训推不一致**指的是 Rollout（推理）引擎与训练引擎之间存在的**数值不一致性**，即使两个引擎使用完全相同的模型权重，针对相同的 Token 序列，它们计算出的对数概率也可能存在细微差异。该差异映射到模型行为，可以总结为行为策略（behavior policy）和参考策略（reference policy）不一致。
+**训推不一致**指的是Rollout（推理）引擎与训练引擎之间存在的**数值不一致性**，即使两个引擎使用完全相同的模型权重，针对相同的 Token 序列，它们计算出的对数概率也可能存在细微差异。该差异映射到模型行为，可以总结为行为策略（behavior policy）和参考策略（reference policy）不一致。
 
-行为策略：实际负责生成 rollout 的策略，也就是“你在什么分布下采样到了这些数据”。在现代 LLM-RL 系统里，它对应的是推理引擎里的那套实现（vLLM / SGLang 等），在异步框架下往往还是多个 worker 策略的混合分布。
+行为策略：实际负责生成rollout的策略，也就是“你在什么分布下采样到了这些数据”。在现代 LLM-RL 系统里，它对应的是推理引擎里的那套实现（vLLM / SGLang 等），在异步框架下往往还是多个 worker 策略的混合分布。
 
-参考策略：训练目标里拿来做重要性采样、clipping 或 KL 约束的策略，典型地就是 PPO / GRPO 里的“旧策略”（old policy）。
+参考策略：训练目标里拿来做重要性采样、clipping或KL约束的策略，典型地就是PPO / GRPO里的“旧策略”（old policy）。
 
-目标策略：训练目标里要优化的策略，也就是“你想让模型变成什么样”。典型地就是 PPO / GRPO 里的“新策略”（new policy）。
+目标策略：训练目标里要优化的策略，也就是“你想让模型变成什么样”。典型地就是PPO / GRPO里的“新策略”（new policy）。
 
-在最经典、理想化的设定里，我们通常期望**行为策略=参考策略**。但在现实系统中，受异步更新、不同推理 / 训练后端、MoE 路由波动甚至硬件数值差异等因素影响，二者往往会出现不同程度的偏离。
+在最经典、理想化的设定里，我们通常期望**行为策略=参考策略**。但在现实系统中，受异步更新、不同推理 / 训练后端、MoE路由波动甚至硬件数值差异等因素影响，二者往往会出现不同程度的偏离。
 
 ### 1.2 为什么训推一致性难以保证？
 
@@ -46,9 +46,9 @@ y = fused_rms_norm(x, weight)
 
 ```
 
-#### (2)**精度类型差异**：训练 FP32/BF16 与推理 FP16/INT8 量化带来的数值截断
+#### (2)**精度类型差异**：训练FP32/BF16与推理FP16/INT8量化带来的数值截断
 
-#### (3)**并行策略**：训练时的张量并行 vs 推理时的连续批处理，导致浮点累加顺序差异
+#### (3)**并行策略**：训练时的张量并行vs推理时的连续批处理，导致浮点累加顺序差异
 
 ```makeup
 (0.1 + 1e20) - 1e20
@@ -66,13 +66,13 @@ y = fused_rms_norm(x, weight)
 
 训推不一致的影响并非均匀分布，其破坏力在两种典型配置下会急剧放大：
 
-**MoE 架构**：专家路由的“蝴蝶效应”
+**MoE架构**：专家路由的“蝴蝶效应”
 
-专家选择机制对数值误差极度敏感。训推两端只要在选择 Top-K 专家时出现微小分歧——哪怕只是单个专家的排序差异——就会导致后续计算路径的彻底分叉。这种分歧不是线性累积，而是**阶跃式跳变**：一旦选错专家，后续所有激活值、注意力模式、输出生成都会走向完全不同的分支。
+专家选择机制对数值误差极度敏感。训推两端只要在选择Top-K专家时出现微小分歧——哪怕只是单个专家的排序差异——就会导致后续计算路径的彻底分叉。这种分歧不是线性累积，而是**阶跃式跳变**：一旦选错专家，后续所有激活值、注意力模式、输出生成都会走向完全不同的分支。
 
 **长推理模型**：误差传播的“雪球效应”
 
-模型输出越长，浮点误差的累积就越呈指数级扩张。短输出场景下，末尾 token 的 logprob 误差可能仅源于最后一层的数值噪声；而在长推理链中，早期 token 的微小偏差会通过自回归机制逐层传导，最终使末端分布产生数量级的偏移。
+模型输出越长，浮点误差的累积就越呈指数级扩张。短输出场景下，末尾token的logprob误差可能仅源于最后一层的数值噪声；而在长推理链中，早期 token 的微小偏差会通过自回归机制逐层传导，最终使末端分布产生数量级的偏移。
 
 最终便会导致模型训练不稳定，logp_diff_mean逐步飙升，甚至reward崩溃。
 
@@ -335,7 +335,7 @@ Routing Replay有R2/R3两种变体。
 
 （1）Vanilla Routing Replay (R2)：对应verl中开关`actor_rollout_ref.actor.router_replay.mode="R2"`
 
-机制：回放训练引擎在采样阶段计算出的专家路径。R2 的目标是减轻专家路由对策略陈旧的影响，其方法是在梯度更新阶段，复现训练引擎中 rollout 策略所选择的路由专家。
+机制：回放训练引擎在采样阶段计算出的专家路径。R2的目标是减轻专家路由对策略陈旧的影响，其方法是在梯度更新阶段，复现训练引擎中rollout策略所选择的路由专家。
 
 作用：主要减少策略陈旧性对路由的影响。
 
@@ -406,7 +406,7 @@ Routing Replay有R2/R3两种变体。
 
 #### 2.2.4 训练侧数据采集
 
-以 Megatron 后端采集为例。
+以Megatron后端采集为例。
 
 在verl/workers/actor/megatron_actor.py文件下，MegatronPPOActor类的compute_log_prob方法中调用forward_backward_batch前后，增加工具初始化及dump开关。
 
@@ -414,7 +414,7 @@ Routing Replay有R2/R3两种变体。
 
 #### 2.2.5 推理侧数据采集
 
-以 vLLM 推理后端采集为例。
+以vLLM推理后端采集为例。
 
 1. 在vllm_ascend/worker/model_runner_v1.py文件下NPUModelRunner的__init__方法中，增加工具初始化代码，同时增加确定性开关。
 
@@ -463,7 +463,7 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
 ## 3. 实战案例复盘
 
-### 3.1 kimi2.5 训推对齐案例
+### 3.1 Kimi2.5训推对齐案例
 
 #### 3.1.1 问题现象
 
@@ -497,7 +497,7 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
    ![q_nope与q_rope拼接前后逐段对比结果，显示q_rope部分未与推理实现对齐](../figures/cases/ascend_rl_train_infer_consistency_alignment/q_rope_diff.png)
 
-   进一步向前排查观测q_rope的计算来源，首先可以确认训推关于rope的实现方式不一致。
+   进一步向前排查观测q_rope的计算来源，首先可以确认训推关于RoPE的实现方式不一致。
 
    推理实现：使用`npu_interleave_rope`融合算子。
 
@@ -533,7 +533,7 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
 修复MindSpeed实现，使得`original_max_position_embeddings=self.config.original_max_position_embeddings,`再次训练，logp_diff下降为0.004左右，reward训练100步稳定上升。
 
-### 3.2 DS3.2 训推对齐案例
+### 3.2 DS3.2训推对齐案例
 
 #### 3.2.1 背景
 
@@ -583,7 +583,7 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
    根据调用堆栈一直往前找，推理侧的来源是经过左边的vllm_ascend的自定义融合算子，训练侧的来源是经过右边的CANN 8.5中的融合算子，对比结果如下：
 
-   ![vllm_ascend自定义融合算子与cann8.5融合算子的调用代码对比，位于调用堆栈上层](../figures/cases/ascend_rl_train_infer_consistency_alignment/fused_op_compare.png)
+   ![vllm_ascend自定义融合算子与CANN 8.5融合算子的调用代码对比，位于调用堆栈上层](../figures/cases/ascend_rl_train_infer_consistency_alignment/fused_op_compare.png)
 
    因为工具原因没采到这两个融合算子的输入输出，只能往前找输入的q、k、v的来源。先排查q的一致性，q的来源如下：
 
@@ -645,13 +645,13 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
    ![推理与训练对q分别执行split与rope的操作代码对比，左侧推理右侧训练](../figures/cases/ascend_rl_train_infer_consistency_alignment/split_rope_ops_compare.png)
 
-   推理和训练分别走了不同的rope操作，经过rope操作之后，输出的q_pe和x_pe统计值能对上，但是逐元素对比对不上。
+   推理和训练分别走了不同的RoPE操作，经过rope操作之后，输出的q_pe和x_pe统计值能对上，但是逐元素对比对不上。
 
    ![rope后q_pe与x_pe的统计值对比结果，统计量能对上但逐元素不一致](../figures/cases/ascend_rl_train_infer_consistency_alignment/rope_output_stats_1.png)
 
    ![rope后q_pe与x_pe的逐元素比对结果，显示元素级数值无法对齐](../figures/cases/ascend_rl_train_infer_consistency_alignment/rope_output_stats_2.png)
 
-   走进apply_rotary_pos_emb_bshd_in_complex函数内部，可以看到针对输出进行了一个fp32转bf16的操作。
+   走进apply_rotary_pos_emb_bshd_in_complex函数内部，可以看到针对输出进行了一个FP32转BF16的操作。
 
    ![apply_rotary_pos_emb_bshd_in_complex函数内对输出做fp32转bf16的代码片段](../figures/cases/ascend_rl_train_infer_consistency_alignment/fp32_to_bf16_code.png)
 
@@ -679,7 +679,7 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
    基于上述排查过程，目前把问题定位到是推理和训练在indexer模块里算topk_indices（调用npu_lightning_indexer融合算子）之前，npu_lightning_indexer有3个输入q、k和weights，推理和训练对q、k和weights的处理逻辑不一样，具体表现为如下两点：
 
-   1. 针对q和k，训练侧进行rope时使用的精度是fp32，rope完之后进行了一次降精操作，fp32->bfloat16，训练侧随后多进行一次rotate_activation操作，里面执行了一次哈达玛转换。
+   1. 针对q和k，训练侧进行RoPE时使用的精度是FP32，rope完之后进行了一次降精操作，fp32->bfloat16，训练侧随后多进行一次rotate_activation操作，里面执行了一次哈达玛转换。
    2. 针对weights，训练侧相比于推理侧多进行了一次缩放操作。
 
    #### 3.2.4 问题修复

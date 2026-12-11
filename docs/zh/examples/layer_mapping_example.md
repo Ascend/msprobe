@@ -55,7 +55,7 @@
 | Module.module.module.language_model.encoder.ParallelTransformer.forward.0 | Module.module.module.decoder.TransformerBlock.forward.0          | NPU为language_model.encoder，GPU为decoder               |
 | Module.module.module.language_model.encoder.layers.0.ParallelTransformerLayer.forward.0 | Module.module.module.decoder.layers.0.TransformerLayer.forward.0 | 父层级有差异，本层级NPU和GPU都叫layers，无差异                        |
 
-### 构建layer_mapping配置文件
+### 构建layer mapping配置文件
 
 准备一个命名为mapping.yaml的文件，建立**module_name**的映射关系。
 

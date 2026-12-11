@@ -15,7 +15,7 @@ MindSpore场景分级可视化构图比对：将msProbe工具dump的精度数据
 
 1. 进行工具安装以及数据的采集，详见[使用前准备](#使用前准备)。
 2. 使用命令行工具生成图结构文件，详见[分级可视化操作指导](#分级可视化操作指导)。
-3. 启动tensorboard服务，详见[启动tensorboard](#启动tensorboard)。
+3. 启动TensorBoard服务，详见[启动TensorBoard](#启动tensorboard)。
 4. 使用浏览器查看图结构，分析模型结构和精度数据，详见[浏览器查看](#浏览器查看)。
 
 **注意事项**
@@ -350,9 +350,9 @@ msprobe graph_visualize -tp ./target_path -o ./output_path --rank_size 8 --tp 8 
 msprobe graph_visualize -tp ./target_path -o ./output_path --rank_size 8 --tp 1 --pp 8 --vpp 2
 ```
 
-> 以上所有示例中，target_path和golden_path格式必须满足[分级可视化构图所需dump文件落盘格式](#分级可视化构图所需dump文件落盘格式)的多rank格式或多step格式
+> 以上所有示例中，target_path和golden_path格式必须满足[分级可视化构图所需dump文件落盘格式](#分级可视化构图所需dump文件落盘格式)的多rank格式或多step格式。
 
-## 启动tensorboard
+## 启动TensorBoard
 
 ### 可直连的服务器
 
@@ -372,9 +372,9 @@ ubuntu是机器地址，6008是端口号。
 
 ### 不可直连的服务器
 
-**如果链接打不开（服务器无法直连需要挂vpn才能连接等场景），可以尝试以下方法，选择其一即可：**
+**如果链接打不开（服务器无法直连需要挂VPN才能连接等场景），可以尝试以下方法，选择其一即可：**
 
-1. 本地电脑网络手动设置代理，例如Windows10系统，在【手动设置代理】中添加服务器地址（例如10.123.12.12）。
+1. 本地电脑网络手动设置代理，例如Windows 10系统，在【手动设置代理】中添加服务器地址（例如10.123.12.12）。
 
    ![Windows10系统本地网络【手动设置代理】界面，填写服务器地址与端口的操作入口](../../figures/visualization/proxy.png)
 
@@ -388,7 +388,7 @@ ubuntu是机器地址，6008是端口号。
 
    **如果当前服务器开启了防火墙，则此方法无效，需要关闭防火墙，或者尝试后续方法。**
 
-2. 或者使用vscode连接服务器，在vscode终端输入：
+2. 或者使用VS Code连接服务器，在VS Code终端输入：
 
    ```bash
    tensorboard --logdir out_path
@@ -416,7 +416,7 @@ ubuntu是机器地址，6008是端口号。
 
 ![浏览器输入机器地址加端口号后打开的TensorBoard页面，地址已自动拼接/#graph_ascend](../../figures/visualization/vis_browser_1.png)
 
-如果您切换了TensorBoard的其他功能，此时想回到模型分级可视化页面，可以点击左上方的**GRAPH_ASCEND**。
+如果切换了TensorBoard的其他功能，此时想回到模型分级可视化页面，可以点击左上方的**GRAPH_ASCEND**。
 
 ![TensorBoard页面左上方的GRAPH_ASCEND入口，点击可返回模型分级可视化页面](../../figures/visualization/vis_browser_2.png)
 
@@ -438,7 +438,7 @@ ubuntu是机器地址，6008是端口号。
 
 - name：参数名称，例如input.0
 - type：类型，例如mindspore.Tensor
-- dtype：数据类型，例如BFloat32
+- dtype：数据类型，例如BFloat16
 - shape：张量形状，例如[32, 1, 32]
 - Max：最大值
 - Min：最小值

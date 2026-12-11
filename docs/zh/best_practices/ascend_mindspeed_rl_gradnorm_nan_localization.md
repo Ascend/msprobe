@@ -1,8 +1,10 @@
-# 昇腾 Mindspeed-RL 强化学习训练 grad_norm NaN：定位思路与防护方案
+# 昇腾 MindSpeed-RL 强化学习训练 grad_norm NaN：定位思路与防护方案
+
+本文档介绍昇腾MindSpeed-RL强化学习训练中grad_norm出现NaN的定位思路与防护方案，通过Dump数据定位NaN产生位置、排查第0步确定性差异确认根因，并给出配置修正与compute_kl函数增加NaN防护机制的优化措施，适用于使用Mindspeed-RL进行强化学习训练的调优人员。
 
 ## 背景概述
 
-在基于 Mindspeed-RL 框架进行大模型强化学习（RL）训练过程中，偶发梯度范数（grad_norm）出现 NaN（Not a Number）导致训练中断的问题。该问题通常表现为在特定训练步数后，模型输出层或损失计算环节出现数值异常，进而引发反向传播失败。由于 RL 训练涉及 Actor 与 Reference 模型的对齐计算，KL 散度（KL Divergence）的计算稳定性对整体训练至关重要。本文记录了一次针对此类 NaN 问题的完整排查过程及优化方案。
+在基于 MindSpeed-RL 框架进行大模型强化学习（RL）训练过程中，偶发梯度范数（grad_norm）出现 NaN（Not a Number）导致训练中断的问题。该问题通常表现为在特定训练步数后，模型输出层或损失计算环节出现数值异常，进而引发反向传播失败。由于 RL 训练涉及 Actor 与 Reference 模型的对齐计算，KL 散度（KL Divergence）的计算稳定性对整体训练至关重要。本文记录了一次针对此类 NaN 问题的完整排查过程及优化方案。
 
 ## 问题现象
 
@@ -17,21 +19,21 @@
 
 首先通过 Dump 数据工具分析梯度与损失值的传播路径，确定 NaN 产生的具体算子位置。
 
-![](../figures/cases/ascend_mindspeed_rl_gradnorm_nan_localization/dump_nan_localization_1.png)
+![Dump数据工具输出的梯度与损失值传播路径视图，显示output_layer处梯度值出现异常](../figures/cases/ascend_mindspeed_rl_gradnorm_nan_localization/dump_nan_localization_1.png)
 
-![](../figures/cases/ascend_mindspeed_rl_gradnorm_nan_localization/dump_nan_localization_2.png)
+![Dump数据中output_layer激活值与梯度的进一步定位视图，指向模型外部KL Loss计算环节异常](../figures/cases/ascend_mindspeed_rl_gradnorm_nan_localization/dump_nan_localization_2.png)
 
 **分析结论**：
 
 Dump 数据显示，`output_layer` 的梯度或激活值出现异常。结合 RL 训练流程，问题大概率出在模型外部计算 Loss（特别是 KL Loss）的环节，而非模型内部前向传播算子本身。
 
-### 2. 排查"第一现场"：第 91 步是否为初始故障点
+### 2. 排查“第一现场”：第 91 步是否为初始故障点
 
 检查第 91 步附近的 Loss 日志，发现 KL Loss 计算中使用了 `clamp` 操作限制数值范围。若放开 `clamp`，KL Loss 值极大（e30+ 量级）。
 
 **推断**：
 
-KL Loss 过大意味着 Reference 模型（ref_logprob）与 Actor 模型（predict_logprob）的概率分布差异巨大。第 91 步出现的 NaN 可能是长期累积误差或分布偏移后的结果，而非故障的"第一现场"。因此，需要向前追溯，检查训练初期的状态。
+KL Loss 过大意味着 Reference 模型（ref_logprob）与 Actor 模型（predict_logprob）的概率分布差异巨大。第 91 步出现的 NaN 可能是长期累积误差或分布偏移后的结果，而非故障的“第一现场”。因此，需要向前追溯，检查训练初期的状态。
 
 ### 3. 排查第 0 步：发现确定性差异
 
@@ -46,7 +48,7 @@ KL Loss 过大意味着 Reference 模型（ref_logprob）与 Actor 模型（pred
 
 这两者共同导致了 Actor 和 Reference 模型在处理数据时的确定性行为差异，从而在第 0 步就产生了非零的 KL Loss。随着训练步数增加，这种初始偏差被放大，最终在第 91 步导致数值溢出并产生 NaN。
 
-![](../figures/cases/ascend_mindspeed_rl_gradnorm_nan_localization/step0_determinism_diff.png)
+![第0步Actor与Reference模型前向传播确定性差异的对比数据，显示初始KL Loss非零](../figures/cases/ascend_mindspeed_rl_gradnorm_nan_localization/step0_determinism_diff.png)
 
 ## 问题根因
 

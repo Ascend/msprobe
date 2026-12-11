@@ -69,7 +69,7 @@ F.linear = custom_linear
 
 ![torchtitan框架FSDP2后端中打印linear调用栈、定位dump工具添加位置的代码截图](https://raw.gitcode.com/user-images/assets/7898473/0ddc5861-2d0f-4a2e-8cec-18c4268cc649/image.png 'image.png')
 
-#### 2.3.6 VERL (FSDP后端)
+#### 2.3.6 verl (FSDP后端)
 
 使能确定性的位置：
 
@@ -93,7 +93,7 @@ compute_ref_log_prob
 
 ![VERL框架fsdp后端compute_ref_log_prob函数中dump工具的添加位置代码截图](https://raw.gitcode.com/user-images/assets/7898473/ce7f7a79-3f7a-425b-9172-6ac41d716954/image.png 'image.png')
 
-#### 2.3.7 VERL (SGLang后端)
+#### 2.3.7 verl (SGLang后端)
 
 **示例版本说明**
 
@@ -157,4 +157,4 @@ compute_ref_log_prob
     +   actor_rollout_ref.rollout.engine_kwargs.sglang.disable_cuda_graph=True
     ```
 
-2. verl中使用ray自动纳管NPU会导致卡不可见，需要设置环境变量`export RAY_EXPERIMENTAL_NOSET_ASCEND_RT_VISIBLE_DEVICES=1`。
+2. verl中使用Ray自动纳管NPU会导致卡不可见，需要设置环境变量`export RAY_EXPERIMENTAL_NOSET_ASCEND_RT_VISIBLE_DEVICES=1`。

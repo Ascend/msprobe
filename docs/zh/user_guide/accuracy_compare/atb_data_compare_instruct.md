@@ -94,8 +94,8 @@ ATB精度数据比对输出Excel表格文件。
 | Golden Data Name          | 标杆数据名称，由 OP 名称、OP ID、IO类型、索引组成。例如0_WordEmbedding/input.1。 |
 | Target Device and PID     | 采集待比对数据时的device ID和进程号。 |
 | Golden Device and PID     | 采集标杆数据时的device ID和进程号。 |
-| Target Execution Count    | 采集待比对数据时的op执行轮次。 |
-| Golden Execution Count    | 采集标杆数据时的op执行轮次。 |
+| Target Execution Count    | 采集待比对数据时的OP执行轮次。 |
+| Golden Execution Count    | 采集标杆数据时的OP执行轮次。 |
 | Target Data Type          | 待比对数据的数据类型。 |
 | Golden Data Type          | 标杆数据的数据类型。 |
 | Target Data Shape         | 待比对数据的数据形状。 |

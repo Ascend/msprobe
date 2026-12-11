@@ -1,5 +1,7 @@
 # 图像生成模型迁移昇腾 NPU 后推理噪声重：baddbmm 溢出定位与动态精度提升修复
 
+本文档介绍图像生成模型迁移昇腾NPU后出现推理噪声的排查与修复过程，通过Dump工具比对中间层数据将差异定位到baddbmm算子FP16溢出，并采用动态精度提升至FP32修复，适用于跨平台迁移模型时需要排查推理精度不一致的开发者。
+
 ## 背景概述
 
 在将图像生成模型从其他硬件平台迁移至昇腾 NPU 的过程中，开发者常面临推理精度不一致的挑战：模型权重保持一致，但底层算子实现、计算顺序与数值精度处理机制的差异，可能导致生成图像出现噪声或伪影。本文记录了一次因 `baddbmm` 算子中间变量溢出导致推理异常的排查与修复过程，为跨平台模型部署的精度对齐提供参考。
@@ -8,7 +10,7 @@
 
 将模型迁移至昇腾 NPU 环境后，使用相同权重进行图像生成测试时，发现 NPU 端生成的图像存在明显的视觉噪声，而迁移前环境结果正常。
 
-![](../figures/cases/ascend_image_gen_model_baddbmm_overflow_fix/noisy_image_comparison.png)
+![迁移前后生成图像对比，NPU端图像存在明显视觉噪声而迁移前环境同权重输出正常](../figures/cases/ascend_image_gen_model_baddbmm_overflow_fix/noisy_image_comparison.png)
 
 **工程代码仓库：** [https://gitee.com/cudi/kolors](https://gitee.com/cudi/kolors)
 
@@ -29,16 +31,16 @@ seed_all(mode=True)
 
 通过对比中间层数据，发现 `torch.cat` 接口的输入数据存在不一致：
 
-![](../figures/cases/ascend_image_gen_model_baddbmm_overflow_fix/dump_cat_input_diff.png)
+![Dump采集的中间层数据比对，显示torch.cat接口的输入数据在两端不一致](../figures/cases/ascend_image_gen_model_baddbmm_overflow_fix/dump_cat_input_diff.png)
 
 `latents` 存在差异，需结合调用栈进一步确认其计算来源。
 
-![](../figures/cases/ascend_image_gen_model_baddbmm_overflow_fix/latents_diff.png)
+![latents变量在迁移前后的中间层数据差异对比，NPU端取值与迁移前环境不一致](../figures/cases/ascend_image_gen_model_baddbmm_overflow_fix/latents_diff.png)
 
 进一步追溯 `latents` 变量的计算链路，发现上游算子 `Torch.baddbmm.552.forward` 的输入数据在两端基本一致，但 NPU 端的输出出现了 `-inf`（负无穷），而迁移前环境输出正常。
 
 
-![image](../figures/cases/ascend_image_gen_model_baddbmm_overflow_fix/baddbmm_output_inf.png)
+![baddbmm算子输出比对，NPU端结果为-inf负无穷而迁移前环境同输入输出正常](../figures/cases/ascend_image_gen_model_baddbmm_overflow_fix/baddbmm_output_inf.png)
 
 这表明问题核心在于 `baddbmm` 算子内部的数值计算稳定性。
 

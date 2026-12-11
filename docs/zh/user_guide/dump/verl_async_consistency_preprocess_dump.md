@@ -23,7 +23,7 @@ verl v0.9.0.dev引入V1 Trainer，相关适配方法请参见《[verl V1 Trainer
 
 此外，当前场景下还需做以下调整：
 
-- 在当前异步rollout模式下，要使能vLLM的dump功能，需要在vLLM的`additional_config`中添加`dump_config_path`参数，指向msprobe的推理侧配置文件。**注意**：`/home/config_generate.json` 为示例路径，实际部署时需根据实际配置文件路径修改。
+- 在当前异步rollout模式下，要使能vLLM的dump功能，需要在vLLM的`additional_config`中添加`dump_config_path`参数，指向msProbe的推理侧配置文件。**注意**：`/home/config_generate.json` 为示例路径，实际部署时需根据实际配置文件路径修改。
 - 训练侧需关闭 `val_before_train`，避免训练前验证调用`generate_sequence`接口，对 dump 结果造成干扰。
 
 ```diff
@@ -250,7 +250,7 @@ class DispatchLogger:
 {"source":"dispatch_logger","timestamp":"2026-05-13T10:00:00","pid":3680237,"rank":0,"step":0,"phase":"prefill","total_num_scheduled_tokens":95,"requests":[{"request_id":"f1f254c04e0c443b85ea1e7359e842dc","type":"new","tokens":95}]}
 ```
 
-**注意**： vllm ≥ v0.14.0的版本会给外部传入的 request_id 追加 8 字符随机后缀，生成格式 {original_request_id}-{8hex}，例如 `f1f254c04e0c443b85ea1e7359e842dc-12345678`，选取时需要去掉后缀，用`f1f254c04e0c443b85ea1e7359e842dc` 才能与训练侧 `request_id` 匹配。
+**注意**：vLLM ≥ v0.14.0的版本会给外部传入的 request_id 追加 8 字符随机后缀，生成格式 {original_request_id}-{8hex}，例如 `f1f254c04e0c443b85ea1e7359e842dc-12345678`，选取时需要去掉后缀，用`f1f254c04e0c443b85ea1e7359e842dc` 才能与训练侧 `request_id` 匹配。
 
 ### 训练侧：模型执行采集
 
@@ -475,7 +475,7 @@ Megatron 的 `forward_backward_batch` 没有显式的 micro_batch 循环——�
 
 ### 训练侧：仅计算 Prompt 部分
 
-**功能**：从 rollout 返回的训练数据中裁剪掉 response token，使训练阶段的前向只包含 prompt prefill 部分。训推一致性比对目前仅支持 prefill 部分，此改动确保 msprobe 在训练侧采集的 tensor 与推理侧 prefill step 的 tensor 在计算内容上等价。通过 `PROMPTS_ONLY=1` 环境变量控制。
+**功能**：从 rollout 返回的训练数据中裁剪掉 response token，使训练阶段的前向只包含 prompt prefill 部分。训推一致性比对目前仅支持 prefill 部分，此改动确保 msprobe 在训练侧采集的 tensor 与推理侧 prefill step 的 tensor 在计算内容上等价，通过 `PROMPTS_ONLY=1` 环境变量控制。
 
 两种异步模式下的改动位置不同：
 
@@ -670,11 +670,11 @@ vLLM Server (request_id)
 
 ### 关联步骤
 
-1. **选取推理 step**：在 `dispatch_log.jsonl` 中找到合适的 `step`和`request_id`（`phase`为 `prefill`，且`requests`数量为1的），注意，vllm ≥ v0.14.0的版本会给外部传入的 request_id 追加 8
+1. **选取推理 step**：在 `dispatch_log.jsonl` 中找到合适的 `step`和`request_id`（`phase`为 `prefill`，且`requests`数量为1的），注意，vLLM ≥ v0.14.0的版本会给外部传入的 request_id 追加 8
     字符随机后缀，生成格式 {original_request_id}-{8hex}，选取时需要去掉后缀，才能与训练侧 `request_id` 匹配。
-2. **定位训练 step**：在 `update_actor_log.jsonl` 中搜索同一 `request_id`，找到 `step` 和 `rank`
-3. **读取 dump 数据**：根据 step 序号和`rank`序号读取对应的 `dump.json`
-4. **进行训推一致性比对**
+2. **定位训练 step**：在 `update_actor_log.jsonl` 中搜索同一 `request_id`，找到 `step` 和 `rank`。
+3. **读取 dump 数据**：根据 step 序号和`rank`序号读取对应的 `dump.json`。
+4. **进行训推一致性比对**。
 
 ### JSON 字段规范
 

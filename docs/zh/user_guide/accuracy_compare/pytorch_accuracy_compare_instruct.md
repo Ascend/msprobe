@@ -4,7 +4,7 @@
 
 - 本节主要介绍通过命令行和比对函数的方式进行 CPU 或 GPU 与 NPU 的精度数据比对，执行精度比对操作前需要先完成 CPU 或 GPU 与 NPU 的精度数据 dump，参见《[PyTorch场景精度数据采集](../dump/pytorch_data_dump_instruct.md)》。
 
-- msprobe 使用子命令 compare 进行比对，可支持单卡和多卡场景的精度数据比对。
+- msProbe 使用子命令 compare 进行比对，可支持单卡和多卡场景的精度数据比对。
 
 - 比对函数均通过单独创建精度比对脚本执行，可支持单卡和多卡场景的精度数据比对。
 
@@ -400,9 +400,9 @@ PyTorch 精度比对是以 CPU 或 GPU 的计算结果为标杆，通过计算�
 
 ![精度比对结果文件示例表格，展示API信息与Result、Err_Message等比对指标列](../../figures/compare_result_1.png)
 
-![compare_result](../../figures/compare_result_2.png)
+![compare_result结果文件示例：比对指标与Result、Err_message列的表格内容](../../figures/compare_result_2.png)
 
-![compare_result](../../figures/compare_result_3.png)
+![compare_result结果文件示例：比对指标与Data_Name等列的数据展示](../../figures/compare_result_3.png)
 
 **提示**：在比对结果文件中，可以通过：Result（比对结果）、Err_Message（错误信息提示）定位可疑算子，但鉴于每种指标都有对应的判定标准，还需要结合实际情况进行判断。
 
@@ -655,7 +655,7 @@ Module.module.language_model.embedding.word_embedding.VocabParallelEmbedding.for
 
 input_args、input_kwargs和output使用统一的命名规则，当值是list类型时，名称后面添加'.{index}'，当值类型是dict类型时，名称后面加'.{key}'，当值类型是具体Tensor或null或int或float或bool或空list/dict等时，命名结束。
 
-以下面api的dump文件为例：
+以下面API的dump文件为例：
 
 ```yaml
   "Functional.max_pool2d.0.forward": {

@@ -198,7 +198,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
                 - 若为`input`，则怀疑存在未被采集的特殊算子，需对照代码栈分析`input`来源。
                 - 若为`output`，则`output`所在算子需重点分析。
                 其中`dump.json`文件中`input`、`weight`、`output`位置识别方法可参考[精度采集工具](#43-精度采集工具)中的`dump.json`统计量结果详解。
-            2. 若没有定位到可疑算子，可能为累积误差导致，参照`Loss`对齐问题（[首Step Loss差异](#2312-首step-loss差异)/[长稳Loss差异](#2313-长稳训练loss差异)）进一步分析。
+            2. 若没有定位到可疑算子，可能为累积误差导致，参照`Loss`对齐问题（[首Step Loss差异](#2312-首step-loss差异)/[长稳训练Loss差异](#2313-长稳训练loss差异)）进一步分析。
     - 若模型规模较大，精度采集工具所需时长过长或者不稳定复现，也可考虑使用[训练状态监测工具](#46-训练状态监测工具)或[非工具手段补充](#49-非工具手段补充)中手动挂`Hook`的方式来采集各层梯度，看是否有梯度异常的层。
 
 2. 在`NaN`问题中，若根据以上排查没有找到根因，可补充排查以下几种特殊情况：
@@ -263,7 +263,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
         - 若问题同时表现为`Grad Norm`先`Loss`后，则优先采集训练过程中梯度数据。
         - 若问题主要表现在`Loss`上，则优先采集训练过程中激活值和权重数据。
 
-2. `dump`数据可参照上一节使用分级可视化工具或精度比对工具进行分析，训练状态监测数据参考[4.6节使用思路](#46-训练状态监测工具)进行结果分析。
+2. `dump`数据可参照上一节使用分级可视化工具或精度比对工具进行分析，训练状态监测数据参考[训练状态监测工具](#46-训练状态监测工具)进行结果分析。
 3. 若标杆数据采集成本较大，在不确定步数的情况下无法频繁采集，可补充精度预检工具+无标杆工具进行排查。
 4. 在长稳问题中，若根据以上排查没有找到根因，可补充排查以下两种特殊情况：
 
@@ -471,7 +471,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
     | --- | --- | --- | --- |
     |Math| 规则打分| 数学题答案高度结构化，规则打分是最高效的打分方式，一般直接使用字符串匹配。| 对齐标杆的规则打分代码。 |
     |Code| 沙箱打分| 代码的正确性无法靠字符串匹配（如不同写法实现同一功能），必须通过沙箱执行结合测试用例验证。|   对齐沙箱执行与用例判定逻辑。|
-    |通用| 模型打分| 通用场景（如闲聊、文案）无唯一标准答案，只能靠`Reward Model`学习人工偏好。| 1. 排查打分模型是否开启了随机性配置。<br>2. 参考[首Step差异章节](#2312-首step-loss差异)进行数据采集与比对。|
+    |通用| 模型打分| 通用场景（如闲聊、文案）无唯一标准答案，只能靠`Reward Model`学习人工偏好。| 1. 排查打分模型是否开启了随机性配置。<br>2. 参考[首Step Loss差异章节](#2312-首step-loss差异)进行数据采集与比对。|
 
 ##### 2.3.3.3 基础训练排查
 
@@ -526,7 +526,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 这一步骤我们称之为`resharding`权重同步，其需兼顾三大核心职责：
 
 - **权重分片适配**：将训练侧的多卡分片权重，按推理侧的并行策略重新拆分 / 合并，适配推理的显存与计算需求。
-- **权重读写管控**：负责权重在磁盘（disk）、多卡间（hccl）的读写与同步，确保权重从训练节点写入、推理节点读取的全过程无截断、无偏移、无丢失。
+- **权重读写管控**：负责权重在磁盘（disk）、多卡间（HCCL）的读写与同步，确保权重从训练节点写入、推理节点读取的全过程无截断、无偏移、无丢失。
 - **权重名称转换**：统一训练与推理侧的权重模块命名（如消除分布式训练的权重后缀、对齐训推模块名称映射），避免因名称不匹配导致权重加载失败。
 
 分布式推理框架中一般可配置使用`dummy`假数据来进行首次执行，用以估算后续正式推理所分配的显存以及计算图的`capture size`。在`verl`框架中（`actor_rollout_ref.rollout.load_format`超参），推理初始化权重格式有如下两种：
@@ -609,7 +609,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 设`max_response_len`=`1`，让推理模型只跑`prefill`，同时观察`logp_diff`情况：
 
 - 仍异常 → 单`prefill`也有问题，可进行训推一致性比对（触发比对指标）。
-- 变正常 → 大概率为推理`decode`模块特有的问题，可以重点参考排查上一节的[kv cache](#23351-kv-cache排查)读取与写入逻辑。
+- 变正常 → 大概率为推理`decode`模块特有的问题，可以重点参考排查上一节的[kv cache排查](#23351-kv-cache排查)读取与写入逻辑。
 
 **比对前置条件**
 
@@ -825,7 +825,7 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
 在可视化比对工具中，提供`点点匹配`功能，用户可通过浏览器界面，鼠标选择两个待匹配的灰色节点进行匹配。当前仅支持统计值数据模式。
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/6d7ed4aa-17d6-4d4a-a045-22f5c2e3e160/image.png 'image.png')
+![可视化比对界面中的点点匹配操作入口，在左侧选中两个灰色未匹配节点后手动建立对应关系](https://raw.gitcode.com/user-images/assets/7898473/6d7ed4aa-17d6-4d4a-a045-22f5c2e3e160/image.png 'image.png')
 
 ##### 2.3.3.6 长稳训练排查
 
@@ -922,9 +922,9 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
 根据启动脚本或训练日志对比NPU和标杆的训练配置。
 
-比对发现NPU用的fsdp配置，GPU用的DDP配置，训练Loss差异不大但下游指标差异大。
+比对发现NPU用的FSDP配置，GPU用的DDP配置，训练Loss差异不大但下游指标差异大。
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/5b506a50-f3c3-406e-9c8e-a1e878709b64/image.png 'image.png')
+![配置比对截图，NPU使用fsdp配置与GPU使用DDP配置时Loss接近但下游WER指标差异明显](https://raw.gitcode.com/user-images/assets/7898473/5b506a50-f3c3-406e-9c8e-a1e878709b64/image.png 'image.png')
 
 **解决方案**：同步GPU配置。
 
@@ -932,15 +932,15 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
 #### 3.1.2 读取数据不一致
 
-**案例**：某大语言模型，从LLama-Factory NPU（标杆）迁移到ModelLink NPU训练，Loss对不齐。
+**案例**：某大语言模型，从LLaMA-Factory NPU（标杆）迁移到ModelLink NPU训练，Loss对不齐。
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/7efdae1a-4765-4914-9a7e-ffb41378aa1d/image.png 'image.png')
+![迁移至ModelLink NPU训练的Loss曲线截图，显示与LLama-Factory标杆曲线逐渐分离](https://raw.gitcode.com/user-images/assets/7898473/7efdae1a-4765-4914-9a7e-ffb41378aa1d/image.png 'image.png')
 
 **定位方法：**
 
 打印比较输入的tokens等信息，具体位置需结合训练代码（如ModelLink可直接在modellink/pretrain_gpt.py的forward_step函数中添加打印），如图所示：
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/c29037c7-896a-4bc8-baba-4a35a61f3bfb/image.png 'image.png')
+![在ModelLink的pretrain_gpt.py的forward_step函数中添加输入tokens打印的代码截图](https://raw.gitcode.com/user-images/assets/7898473/c29037c7-896a-4bc8-baba-4a35a61f3bfb/image.png 'image.png')
 
 可以看到读取的tokens数据末尾存在不一致的问题。
 
@@ -948,13 +948,13 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
 **结果**：修复后Loss对齐。
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/655f0a54-b851-49f5-a750-cd6cbf32a691/image.png 'image.png')
+![修复数据预处理后的输入tokens比对截图，显示与标杆的序列末尾数据已一致](https://raw.gitcode.com/user-images/assets/7898473/655f0a54-b851-49f5-a750-cd6cbf32a691/image.png 'image.png')
 
 #### 3.1.3 模型结构不一致
 
 **案例**：某MoE模型，从GPU迁移到NPU后，Loss对不齐。
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/9cd35663-a6f7-4056-88a3-29051af73e60/image.png 'image.png')
+![MoE模型从GPU迁移到NPU后的Loss曲线截图，显示两条曲线持续对不齐](https://raw.gitcode.com/user-images/assets/7898473/9cd35663-a6f7-4056-88a3-29051af73e60/image.png 'image.png')
 
 **定位方法：**
 
@@ -962,13 +962,13 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
 查看代码发现，NPU中residual是input_layernorm后的，GPU上是input_layernorm前的，两者模型顺序结构不一致。
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/880aab30-4973-43fb-a0cb-8e2914a63299/image.png 'image.png')
+![NPU与GPU模型结构代码对比截图，显示residual与input_layernorm的先后顺序相反](https://raw.gitcode.com/user-images/assets/7898473/880aab30-4973-43fb-a0cb-8e2914a63299/image.png 'image.png')
 
 **解决方案**：将NPU中的input_layernorm也放到residual后面。
 
 **结果**：对齐模型结构后Loss对齐。
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/08c4b411-aabd-486b-abe9-49a1ded42b87/image.png 'image.png')
+![调整模型结构后重新训练的Loss曲线截图，显示与GPU标杆重新贴合](https://raw.gitcode.com/user-images/assets/7898473/08c4b411-aabd-486b-abe9-49a1ded42b87/image.png 'image.png')
 
 ### 3.2 分场景定位案例
 
@@ -978,7 +978,7 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
 **案例**：某视觉模型从GPU迁移到NPU ModelLink训练，从一开始就梯度溢出。
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/3127cf1c-086e-48d8-8092-7762c8f5e3f9/image.png 'image.png')
+![视觉模型从第0步起的Loss与Grad Norm截图，显示梯度逐层增大直至溢出](https://raw.gitcode.com/user-images/assets/7898473/3127cf1c-086e-48d8-8092-7762c8f5e3f9/image.png 'image.png')
 
 从用户共享的训练截图中可以看到第0步梯度反向时逐层变大直至溢出。
 
@@ -1005,7 +1005,7 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
     从训练截图中可看到每次self_attn反向之后梯度逐层变大，查看self_attn代码发现使用了FA算子，该算子历史上因使用规范引起的精度问题较多，优先查看dump中对应的反向数据，发现每次经过FA层反向后，norm值量级明显增大。
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/6693c940-3bc0-452c-b25d-6c203fcf1aa8/image.png 'image.png')
+    ![self_attn反向梯度norm统计截图，显示每次经过FA层反向后norm量级明显增大](https://raw.gitcode.com/user-images/assets/7898473/6693c940-3bc0-452c-b25d-6c203fcf1aa8/image.png 'image.png')
 
 2. 快速验证，先在ModelLink的训练配置中规避FA融合算子，删除如下超参：
 
@@ -1019,9 +1019,9 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
     在进行FA计算前，会将batch_size和seq_len做flatten，此时shape=[7154, 32, 128]，下一步去除其中的pad，因此Q和KV的输入长度变成了[5079, 32, 128]。
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/a66e4909-82f0-437e-8fc4-f5b8d046d488/image.png 'image.png')
+    ![变长场景FA计算示意图，显示实际传入的attention mask为[5079,5079]而规则要求[3577,3577]](https://raw.gitcode.com/user-images/assets/7898473/a66e4909-82f0-437e-8fc4-f5b8d046d488/image.png 'image.png')
 
-    按照官网说明，此时attention mask按照规则本该为[maxSq, maxSkv]，即[3577, 3577]，但实际客户代码中使用[query.shape[0], key.shape[0]]，即 [5079, 5079]，使用规范错误，导致算子底层执行计算时会按行读取，导致出现0、1的数值错位，最终导致梯度溢出。
+    按照官网说明，此时attention mask按照规则本该为[maxSq, maxSkv]，即[3577, 3577]，但实际客户代码中使用[query.shape[0], key.shape[0]]，即[5079, 5079]，使用规范错误，导致算子底层执行计算时会按行读取，导致出现0、1的数值错位，最终导致梯度溢出。
 
 **解决方案**：修正FA训练时传入的attention_mask。
 
@@ -1031,14 +1031,14 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
 **案例**：某语音模型首Step就Loss对不齐。
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/64e451db-52a8-41b8-820c-b55c378769de/image.png 'image.png')
+![语音模型首Step Loss对比曲线截图，显示第0步即出现明显差异](https://raw.gitcode.com/user-images/assets/7898473/64e451db-52a8-41b8-820c-b55c378769de/image.png 'image.png')
 
 **定位方法**：
 
 1. 使用精度采集工具采集第0步的mix级别数据，config.json配置参考[3.2.1.1节](#3211-溢出或nan问题)中的定位方法。
     精度采集工具在代码中插入方法可参考如下方式：
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/0434a5a0-46fe-45f0-98e9-a05884141ad8/image.png 'image.png')
+    ![精度采集工具在训练脚本中插入PrecisionDebugger的代码位置截图](https://raw.gitcode.com/user-images/assets/7898473/0434a5a0-46fe-45f0-98e9-a05884141ad8/image.png 'image.png')
 
 2. 通过分级可视化工具分析差异
     可视化命令为：
@@ -1047,9 +1047,9 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
     msprobe graph_visualize -tp ./target_path -gp ./golden_path -o ./output_path
     ```
 
-    在输出目录中可以看到生成的vis后缀文件，用tensorboard打开可视化界面：
+    在输出目录中可以看到生成的vis后缀文件，用TensorBoard打开可视化界面：
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/99186c98-1b3f-47b8-bb6d-68113895e3f9/image.png 'image.png')
+    ![tensorboard打开的分级可视化界面截图，显示gelu算子节点被标红](https://raw.gitcode.com/user-images/assets/7898473/99186c98-1b3f-47b8-bb6d-68113895e3f9/image.png 'image.png')
 
     可以看到gelu算子标红，算子精度可疑。
 3. 也可通过精度比对工具进行比对
@@ -1061,7 +1061,7 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
     分析表格发现gelu算子输入差异较小，输出差异较大。
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/0c44ccee-3715-4dfc-b3c0-660e1d85db73/image.png 'image.png')
+    ![精度比对结果表格截图，显示gelu算子输入差异较小而输出差异较大](https://raw.gitcode.com/user-images/assets/7898473/0c44ccee-3715-4dfc-b3c0-660e1d85db73/image.png 'image.png')
 
 **解决方案**：将gelu算子计算转CPU，精度问题解决，明确该问题为gelu算子导致，但转CPU会影响性能，后续联系算子支撑人员提供了TorchNPU的gelu修复包。
 
@@ -1069,9 +1069,9 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
 ##### 3.2.1.3 长稳训练Loss不一致
 
-**案例**：某搜索模型从fp32转bf16之后，前期Loss差异不大后期Loss跑飞。
+**案例**：某搜索模型从FP32转BF16之后，前期Loss差异不大后期Loss跑飞。
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/52b9c64d-a386-4a3a-8e5e-dc001fae004b/image.png 'image.png')
+![fp32转bf16后的训练Loss曲线截图，显示前期拟合后期跑飞](https://raw.gitcode.com/user-images/assets/7898473/52b9c64d-a386-4a3a-8e5e-dc001fae004b/image.png 'image.png')
 
 **定位方法**：
 
@@ -1096,17 +1096,17 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
     代码中插入方式如下：
 
-     ![image.png](https://raw.gitcode.com/user-images/assets/7898473/f42a70bb-0abb-4ad4-b59e-c547c831d444/image.png 'image.png')
+     ![monitor工具在训练脚本中插入TrainerMon的代码位置截图](https://raw.gitcode.com/user-images/assets/7898473/f42a70bb-0abb-4ad4-b59e-c547c831d444/image.png 'image.png')
 
 2. 采集后可得到每张卡上的grad_unreduced-xx-xx.csv和grad_reduced-xx-xx.csv，其中xx为步数，查看在360步之后的开始上扬位置的reduce前各层梯度数据，结果如下：
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/8b62626a-e35e-42c1-a2a2-178be0c0815c/image.png 'image.png')
+    ![360步后各层梯度norm趋势截图，显示embedding附近梯度明显上扬](https://raw.gitcode.com/user-images/assets/7898473/8b62626a-e35e-42c1-a2a2-178be0c0815c/image.png 'image.png')
 
     其中横坐标为反向的层顺序，左边为output，右边为embedding，可看到权重梯度norm值较大的位置在embedding附近，而对比fp32的梯度数据在embedding层上也相对稳定。
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/581924af-bb80-4eaa-88d3-fb962423c878/image.png 'image.png')
+    ![bf16与fp32的embedding层梯度norm对比截图，显示bf16侧数值不稳定](https://raw.gitcode.com/user-images/assets/7898473/581924af-bb80-4eaa-88d3-fb962423c878/image.png 'image.png')
 
-    因此重点怀疑embedding层梯度在bf16上相较于fp32存在数值不稳定现象。
+    因此重点怀疑embedding层梯度在BF16上相较于FP32存在数值不稳定现象。
 
 **解决方案**：对embedding的梯度做梯度裁剪。
 
@@ -1116,14 +1116,14 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
 ##### 3.2.2.1 内存踩踏案例
 
-**案例**：某多模态模型从GPU迁移到NPU后做微调，使用框架为fsdp，训练第2步Loss出现NaN。
+**案例**：某多模态模型从GPU迁移到NPU后做微调，使用框架为FSDP，训练第2步Loss出现NaN。
 NPU上运行结果：
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/751daf11-9dba-4536-a5cc-1d1a5eb6c10e/image.png 'image.png')
+![多模态模型在NPU上训练第2步Loss出现NaN的截图](https://raw.gitcode.com/user-images/assets/7898473/751daf11-9dba-4536-a5cc-1d1a5eb6c10e/image.png 'image.png')
 
 GPU上运行结果：
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/b60f3448-308a-4421-95aa-068f4cae60fa/image.png 'image.png')
+![同一多模态模型在GPU上训练Loss正常的截图，与NPU侧结果对照](https://raw.gitcode.com/user-images/assets/7898473/b60f3448-308a-4421-95aa-068f4cae60fa/image.png 'image.png')
 
 **定位方法**：
 
@@ -1138,24 +1138,24 @@ GPU上运行结果：
     ```
 
     开启流同步后问题也消失。
-    基于以上2个现象怀疑该fsdp模型训练存在内存踩踏问题。
+    基于以上2个现象怀疑该FSDP模型训练存在内存踩踏问题。
 3. 缩小排查范围：
     该模型由四个部分组成：vae、dit、denoiser和conditioner。
     从训练完整模型改为只训练dit.transformer.layers，Loss仍然有NaN，确认是transformer.layers问题。
 4. 通过手动挂局部hook的方式打印梯度：
     发现第1步Loss NaN不是第一现场，先出现NaN的是第0步post_attention_layernorm反向梯度。
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/9e98aad8-0158-4171-894e-6e3bb0778138/image.png 'image.png')
+    ![手动挂hook打印的第0步各层梯度截图，显示post_attention_layernorm反向梯度先出现NaN](https://raw.gitcode.com/user-images/assets/7898473/9e98aad8-0158-4171-894e-6e3bb0778138/image.png 'image.png')
 
     与打开流同步的无NaN的梯度数据进行对比，除了input_layernorm和post_attention_layernorm层的weight和bias，其余的参数都能对上。
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/2b958529-a687-42da-84c8-6f26a49979d4/image.png 'image.png')
+    ![开启流同步与异步dump的梯度数据比对截图，除两层layernorm的weight和bias外其余参数一致](https://raw.gitcode.com/user-images/assets/7898473/2b958529-a687-42da-84c8-6f26a49979d4/image.png 'image.png')
 
     对应dump中的接口为Functional.layer_norm.10和Functional.layer_norm.11。
 5. 结合具体代码进行分析：
     post_attention_layernorm对于图像和文本连续下发了两次。
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/e273c809-1669-4ce6-9ae1-2081b474b387/image.png 'image.png')
+    ![post_attention_layernorm对图像和文本连续下发两次的代码截图](https://raw.gitcode.com/user-images/assets/7898473/e273c809-1669-4ce6-9ae1-2081b474b387/image.png 'image.png')
 
     将其次数改为1次时NaN消失，明确该问题出现在该算子重复调用时。
     分析内存踩踏特征的方式是按异常数据是否存在规律性和连续性，所以需先采集对应数据。
@@ -1167,21 +1167,21 @@ GPU上运行结果：
 7. 分析异步dump数据：
     参考无Loss NaN的dump.json文件，torch.split.192.backward的输入应为Functional.layer_norm.11的输出，而不开流同步时异步dump的torch.split.192.backward的输入与Functional.layer_norm.11的输出对不上，对比本该相等的2组数据：
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/f4c2607e-d9ff-42fd-9801-2f7f5d89bfe7/image.png 'image.png')
+    ![torch.split.192.backward输入与layer_norm.11输出本该相等的两组数据对比截图](https://raw.gitcode.com/user-images/assets/7898473/f4c2607e-d9ff-42fd-9801-2f7f5d89bfe7/image.png 'image.png')
 
     发现刚好踩了size=2048（0-2047基本不等，2048-3071相等），满足内存踩踏特征。
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/d70832b1-c199-4ca8-9233-48ab0da20540/image.png 'image.png')
+    ![踩踏区域按2048对齐的数值对比截图，0-2047不相等而2048-3071相等](https://raw.gitcode.com/user-images/assets/7898473/d70832b1-c199-4ca8-9233-48ab0da20540/image.png 'image.png')
 
 8. 算子内存地址打印：
     尝试通过修改TorchNPU源码对算子的输入和输出tensor对应的ptr地址和shape进行打印。
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/62c1f075-9756-4022-a450-c275882e551a/image.png 'image.png')
+    ![修改TorchNPU源码打印算子输入输出ptr地址与shape的日志截图](https://raw.gitcode.com/user-images/assets/7898473/62c1f075-9756-4022-a450-c275882e551a/image.png 'image.png')
 
     从日志发现两个连续layernorm中，存在cast算子输出对concat算子输入的踩踏（两者地址一致）。
     踩踏现场确认如下：
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/1c25de8b-129f-4762-951d-0248f8402591/image.png 'image.png')
+    ![cast算子输出与concat算子输入地址一致的踩踏现场日志截图](https://raw.gitcode.com/user-images/assets/7898473/1c25de8b-129f-4762-951d-0248f8402591/image.png 'image.png')
 
 总结根因为缺失record的backend +多流并行的FSDP +连续下发的layernorm导致了内存踩踏。
 
@@ -1225,16 +1225,16 @@ GPU上运行结果：
 
     比对2次采集的数据，最先出现异常的是masked_fill.23的输入。
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/23f89bbd-8f60-44ca-a777-575602508164/image.png 'image.png')
+    ![两次md5采集的比对结果截图，显示masked_fill.23的输入最先出现异常](https://raw.gitcode.com/user-images/assets/7898473/23f89bbd-8f60-44ca-a777-575602508164/image.png 'image.png')
 
     根据dump结果中的stack.json调用栈和代码查找输入来源，代码往上翻找为mmcv的MSDA。
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/46e01b68-e868-4574-9f06-91e29abba68c/image.png 'image.png')
+    ![stack.json调用栈与代码截图，显示masked_fill.23的输入来源于mmcv的MSDA](https://raw.gitcode.com/user-images/assets/7898473/46e01b68-e868-4574-9f06-91e29abba68c/image.png 'image.png')
 
     与MSDA算子支撑人员确认该算子暂不支持确定性计算，建议可用小算子组合进行代替。
     小算子代替后masked_fill.23输入一致，但发现grid_sample输出仍有差异。
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/7f726fa8-2cce-4a44-8789-20a17071775c/image.png 'image.png')
+    ![替换MSDA为小算子后的比对截图，显示grid_sample输出仍有差异](https://raw.gitcode.com/user-images/assets/7898473/7f726fa8-2cce-4a44-8789-20a17071775c/image.png 'image.png')
 
     与grid_sample算子支撑人员确认该算子也暂不支持确定性计算。
 
@@ -1246,18 +1246,18 @@ GPU上运行结果：
 
 **案例**：某近5k卡大集群模型Loss不对齐，Grad Norm存在大量尖刺。
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/8562b38b-a85e-4b44-99de-89e70595c56b/image.png 'image.png')
+![近5k卡大集群训练的Loss曲线截图，显示Grad Norm存在大量尖刺](https://raw.gitcode.com/user-images/assets/7898473/8562b38b-a85e-4b44-99de-89e70595c56b/image.png 'image.png')
 
 由于集群较大，优先进行硬件压测，排查坏节点。
 
 4800卡分成100组*（3*16卡）任务，跑同一个训练任务，固定随机性+开启确定性计算，看最终Loss曲线，有没有哪组异常，缩小到异常的机组再做dmi压测。
 使用ascend-dmi -dg -i aicore -s -sc 60 -q命令进行机器压测，查看故障检测结果。
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/c86efd04-6b4d-414c-99b3-f8c4bffdbc31/image.png 'image.png')
+![ascend-dmi机器压测的故障检测结果截图，显示存在坏节点](https://raw.gitcode.com/user-images/assets/7898473/c86efd04-6b4d-414c-99b3-f8c4bffdbc31/image.png 'image.png')
 
 检测结果显示存在坏节点，将其排除后精度正常，表现为Loss后期不再有尖刺、Grad Norm尖刺频率明显改善。
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/91e3f75b-3c9b-4b25-86e4-789a76790ae0/image.png 'image.png')
+![排除坏节点后的Loss与Grad Norm曲线截图，尖刺明显改善、Loss恢复正常](https://raw.gitcode.com/user-images/assets/7898473/91e3f75b-3c9b-4b25-86e4-789a76790ae0/image.png 'image.png')
 
 ## 4. msprobe工具定位
 
@@ -1340,7 +1340,7 @@ msprobe工具包内的工具分为数据采集和数据比对两大类，整体�
 
     此外，在这两种配置基础上常见的几种修改为：
     - 采集级别：修改level采集"mix"（API+模块级）、"L0"（模块级）、"L1"（API）。
-    - 统计量+md5：修改统计量中的"summary_mode"为 "md5"。
+    - 统计量+md5：修改统计量中的"summary_mode"为"md5"。
     - 指定采集步数（或卡号）：修改"step"（或"rank"），[]代表采集所有，内有数值代表采集该步，多步用英文逗号分隔。
     - 筛选目标API，具体有如下两种方式：
         - 修改"list"属性，添加时会采集名称包含该字符串的所有API或模块，多个采集对象用英文逗号分隔，若字符串为模块类型则展开内部API进行同步采集。
@@ -1371,7 +1371,7 @@ msprobe工具包内的工具分为数据采集和数据比对两大类，整体�
 3. 保存格式
     结果保存在config.json中配置的dump_path下，整体格式如下：
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/239c76c4-241e-442f-ab09-0f00c61285a5/image.png 'image.png')
+    ![dump结果保存在dump_path下的目录结构截图，含dump.json与stack.json等文件](https://raw.gitcode.com/user-images/assets/7898473/239c76c4-241e-442f-ab09-0f00c61285a5/image.png 'image.png')
 
     对于保存的结果，需注意如下几点：
     - dump.json为统计量，一般包含Max、Min、Mean、Norm等。
@@ -1384,7 +1384,7 @@ msprobe工具包内的工具分为数据采集和数据比对两大类，整体�
 4. dump.json统计量结果详解
     如下为dump.json采集结果样例：
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/201776cc-0ca5-4f30-88e3-464e35df6ddf/image.png 'image.png')
+    ![dump.json采集结果样例截图，含linear层input_args的input、weight与bias统计量](https://raw.gitcode.com/user-images/assets/7898473/201776cc-0ca5-4f30-88e3-464e35df6ddf/image.png 'image.png')
 
     可以看到，此时采集了linear层统计量，主要包含内容：
     - 输入input_args：含3个值，从上到下对应input、weight和bias，其中bias为空所以值为null。
@@ -1394,7 +1394,7 @@ msprobe工具包内的工具分为数据采集和数据比对两大类，整体�
 
 下图是一个典型的“前几个Step的Loss与标杆差异大”的问题场景，第0个Step Loss完全一致，第一个Step Loss差异增大数倍。因而我们可以推断问题大概发生于Step0的backward或Step1的forward。
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/a6f1d7c5-8861-4178-8b72-c3f545158ed4/image.png 'image.png')
+![前几个Step的Loss曲线截图，第0个Step一致、第1个Step差异增大数倍](https://raw.gitcode.com/user-images/assets/7898473/a6f1d7c5-8861-4178-8b72-c3f545158ed4/image.png 'image.png')
 
 1. 优先统计量采集：
 
@@ -1446,7 +1446,7 @@ msprobe工具包内的工具分为数据采集和数据比对两大类，整体�
 
     启动后会打印地址和端口号。
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/6d5e914f-4841-4486-83a2-40a3f20e6bff/image.png 'image.png')
+    ![tensorboard启动后打印的访问地址与端口号截图](https://raw.gitcode.com/user-images/assets/7898473/6d5e914f-4841-4486-83a2-40a3f20e6bff/image.png 'image.png')
 
 3. 浏览器查看并分析：
     浏览器输入地址+端口号，打开可视化界面。
@@ -1460,28 +1460,28 @@ msprobe工具包内的工具分为数据采集和数据比对两大类，整体�
 - 比对模型结构：
   在左边侧栏勾选灰色的无匹配节点，选取后会出现所有节点匹配不上的列表，点击节点查看网络中具体信息。
 
-  ![image.png](../figures/visualization/vis_unmatch_info.png 'image.png')
+  ![分级可视化界面左侧无匹配节点列表截图，显示模型结构中未匹配的节点信息](../figures/visualization/vis_unmatch_info.png 'image.png')
 
   点击缺失节点可展开堆栈和输入输出信息，可根据堆栈找到对应代码：
   - 若迁移后确实存在部分模型步骤缺失，则进行补齐。
   - 若仅为模块名称命名差异等导致，可点击左侧点点匹配按钮进行手动匹配
 
-  ![image.png](https://raw.gitcode.com/user-images/assets/7898473/49b8538e-3047-424d-a7d8-395cc75dc66d/image.png 'image.png')
+  ![点点匹配按钮与手动匹配未匹配节点的界面截图](https://raw.gitcode.com/user-images/assets/7898473/49b8538e-3047-424d-a7d8-395cc75dc66d/image.png 'image.png')
 
 - 比对节点精度
     左边侧栏除了选择无匹配节点外，还可以根据精度风险级别勾选高风险提示节点，可视化后颜色越深，精度比对差异越大，越可疑。
     除按照颜色深浅判断分析节点的优先级外，也可以优先查看首个精度出现差异的节点。
 
-    ![image.png](../figures/visualization/vis_precision_info.png 'image.png')
+    ![按精度风险等级筛选高风险节点的可视化界面截图，颜色越深差异越大](../figures/visualization/vis_precision_info.png 'image.png')
 
 - 对于通信算子问题，可右键点击节点，在弹出菜单中选择数据发送或接收查看其他卡数据：
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/958e5083-6920-4d89-83cd-bc09c73c3c39/image.png 'image.png')
+    ![节点右键菜单中选择数据发送或接收以查看其他卡数据的界面截图](https://raw.gitcode.com/user-images/assets/7898473/958e5083-6920-4d89-83cd-bc09c73c3c39/image.png 'image.png')
 
 - 溢出分析
     可在左边侧边栏进行溢出等级筛选，将特定等级的溢出检测节点按照顺序筛选出来，从颜色深的开始排查，用户可点击对应筛选项跳转到对应节点。
 
-    ![image.png](../figures/visualization/vis_overflow_check.png 'image.png')
+    ![溢出分析中按溢出等级筛选节点的界面截图，含medium、high与critical三档](../figures/visualization/vis_overflow_check.png 'image.png')
 
     溢出等级说明如下：
     - medium：输入异常，输出正常，这类问题优先级低，用户需最后关注。
@@ -1490,7 +1490,7 @@ msprobe工具包内的工具分为数据采集和数据比对两大类，整体�
 
 除此之外，更详细的页面示意图使用可参考下图：
 
- ![image.png](../figures/visualization/vis_show_info.png 'image.png')
+ ![分级可视化页面各功能区域示意图，展示侧边栏筛选项与节点详情](../figures/visualization/vis_show_info.png 'image.png')
 
 ### 4.5 精度比对工具
 
@@ -1506,25 +1506,25 @@ msprobe工具包内的工具分为数据采集和数据比对两大类，整体�
 
 2. 保存格式：
     比对后保存两类文件：
-    - advisor_{timestamp}.txt 文件，给出可能存在精度问题的 API 的专家建议。
-    - compare_result_{timestamp}.xlsx 文件，列出所有执行精度比对的 API 详细信息和比对结果，具体结果分析参照下文使用思路。
+    - advisor_{timestamp}.txt文件，给出可能存在精度问题的 API的专家建议。
+    - compare_result_{timestamp}.xlsx文件，列出所有执行精度比对的 API详细信息和比对结果，具体结果分析参照下文使用思路。
 
 **使用思路**
 
 对于使用精度采集工具分别在NPU和标杆上采集的dump数据，使用比对工具进行比对，将生成csv比对结果文件。
 对于非md5的统计量比对结果如下形式：
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/a893f5a1-879b-46ea-a3e2-64d44aa6ace8/image.png 'image.png')
+![非md5统计量的比对结果截图，含颜色标记与平均相对误差列](https://raw.gitcode.com/user-images/assets/7898473/a893f5a1-879b-46ea-a3e2-64d44aa6ace8/image.png 'image.png')
 
 比对结果通过颜色标记、比对结果以及具体的各比对指标下的精度数值，在分析结果时可以着重看**平均相对误差（MeanRelativeErr）列**，对于输入差异不大，输出差异大的算子需进行重点分析。
 对于md5的统计量比对结果如下形式：
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/90f090b5-6eed-4f5e-b8ba-57764fe467bd/image.png 'image.png')
+![md5统计量的比对结果截图，含Result列的Pass与Different取值](https://raw.gitcode.com/user-images/assets/7898473/90f090b5-6eed-4f5e-b8ba-57764fe467bd/image.png 'image.png')
 
 比对结果可以直接筛选**Result列**，表示md5比对Pass或Different，对于结果为Different的算子需进行重点分析。
 对于tensor的比对结果如下形式：
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/daf75315-e30b-43d6-adda-6910b89f8967/image.png 'image.png')
+![tensor比对的比对结果截图，含双千指标列](https://raw.gitcode.com/user-images/assets/7898473/daf75315-e30b-43d6-adda-6910b89f8967/image.png 'image.png')
 
 比对结果通过颜色标记、比对结果以及具体的各比对指标下的精度数值，在分析结果时可以着重看**双千指标（One Thousandth Err Ratio和Five Thousandth Err Ratio）列**，对于输入差异不大，输出差异大的算子需进行重点分析。
 
@@ -1555,7 +1555,7 @@ msprobe工具包内的工具分为数据采集和数据比对两大类，整体�
     - 打印模型结构：改"print_struct"为True，将在第1步打印结构后自动退出。
     - 筛选采集模块：在"targets"中配置指定模块，具体格式可结合"print_struct"结果进行填写。
     - 落盘格式：常用可选"csv"和"tensorboard"。
-    - 动态启停：除通过 "start_step"采集开始步数之外，对于一些大规模或问题现象不确定的精度问题还可以直接打开动态启停进行动态监测，设置环境变量`export DYNAMIC_MONITOR=True`，进入动态启停模式，进入后可随时通过修改config.json文件中的dynamic_on开关为True启动最新配置（支持中途修改）的监测。
+    - 动态启停：除通过"start_step"采集开始步数之外，对于一些大规模或问题现象不确定的精度问题还可以直接打开动态启停进行动态监测，设置环境变量`export DYNAMIC_MONITOR=True`，进入动态启停模式，进入后可随时通过修改config.json文件中的dynamic_on开关为True启动最新配置（支持中途修改）的监测。
 
 2. 代码中插入方式（以Megatron core_r0.6.0为例，在training.py的pretrain函数中）：
 
@@ -1588,7 +1588,7 @@ msprobe工具包内的工具分为数据采集和数据比对两大类，整体�
     - 权重对应param_xx-xx.csv。
     同时采集以上几种状态的结果样例如下：
 
-    ![image.png](https://raw.gitcode.com/user-images/assets/7898473/9ae12b93-113f-4ff9-a6a8-6ec05bbaae84/image.png 'image.png')
+    ![同时采集激活值、权重梯度与优化器状态的结果文件样例截图](https://raw.gitcode.com/user-images/assets/7898473/9ae12b93-113f-4ff9-a6a8-6ec05bbaae84/image.png 'image.png')
 
 **使用思路**
 
@@ -1714,7 +1714,7 @@ for name, module in model.named_modules():
 
 #### 5.1.4 训练框架
 
-对于迁移场景，很多都会涉及到训练框架的切换，如从纯GPU的Megatron切换为Mindspeed+Megatron或Modellink+Megatron，在此过程中引入了训练框架，因此若该框架本身存在bug，也会导致训练出现精度问题。
+对于迁移场景，很多都会涉及到训练框架的切换，如从纯GPU的Megatron切换为MindSpeed+Megatron或ModelLink+Megatron，在此过程中引入了训练框架，因此若该框架本身存在bug，也会导致训练出现精度问题。
 
 #### 5.1.5 硬件
 
@@ -1725,11 +1725,11 @@ for name, module in model.named_modules():
 
 ### 5.2 模型超参数
 
-![image.png](https://raw.gitcode.com/user-images/assets/7898473/e4b647f4-0f5d-4864-9ed7-c15645579147/image.png 'image.png')
+![模型超参数配置界面截图，含学习率、batch_size、并行切分策略与融合算子配置等项](https://raw.gitcode.com/user-images/assets/7898473/e4b647f4-0f5d-4864-9ed7-c15645579147/image.png 'image.png')
 
 如上图所示，模型的超参通常可调整的主要有学习率、batch_size、并行切分策略、模型参数、融合算子配置等，用户在进行NPU精度和GPU精度比对前，需要保证两边的配置一致。
 
-1. 学习率和warm-up：不同的学习率调度器（决定什么阶段用多大的学习率）有不同的学习率调度相关超参，例如线性调度可以选择从一个初始学习率lr-warmup-init开始预热。可以选择多少比例的训练迭代步使用预热阶段的学习率。不同的训练框架有不同的参数命名，请结合代码实现设置对应的参数，如Modellink对应的学习率参数为：
+1. 学习率和warm-up：不同的学习率调度器（决定什么阶段用多大的学习率）有不同的学习率调度相关超参，例如线性调度可以选择从一个初始学习率lr-warmup-init开始预热。可以选择多少比例的训练迭代步使用预热阶段的学习率。不同的训练框架有不同的参数命名，请结合代码实现设置对应的参数，如ModelLink对应的学习率参数为：
     - lr
     - min-lr
     - lr-warmup-init 1e-8
@@ -1763,7 +1763,7 @@ Inf/NaN模式，又称为非饱和模式，开启时计算结果如果溢出了�
 export INF_NAN_MODE_ENABLE=1
 ```
 
-若不确定是否开启了这个模式，可以检查自己的shell脚本里是否存在该环境变量，或者在训练python脚本里打印该环境变量检查，如：
+若不确定是否开启了这个模式，可以检查自己的shell脚本里是否存在该环境变量，或者在训练Python脚本里打印该环境变量检查，如：
 
 ```python
 import os

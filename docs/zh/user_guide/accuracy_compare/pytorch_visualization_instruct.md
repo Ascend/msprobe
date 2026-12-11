@@ -190,7 +190,7 @@ msprobe graph_visualize -tp ./target_path -gp ./golden_path -o ./output_path
 msprobe graph_visualize -tp ./target_path -gp ./golden_path -o ./output_path -lm
 ```
 
-调试侧和标杆侧有节点名称不相同，则需要配置自定义映射文件，-lm参数传入自定义映射文件路径，映射文件如何配置详见参数说明。
+调试侧和标杆侧存在节点名称不相同，则需要配置自定义映射文件，-lm参数传入自定义映射文件路径，映射文件如何配置详见参数说明。
 
 ```bash
 msprobe graph_visualize -tp ./target_path -gp ./golden_path -o ./output_path -lm ./mapping.yaml
@@ -275,7 +275,7 @@ msprobe graph_visualize -tp <target_path> [-gp <golden_path>] -o <output_path> [
 | -gp或--golden_path           | 可选  | 指定标杆侧比对路径，str类型。如果不配置此项则进行单图构建。 |
 | -o或--output_path            | 必选  | 配置构图结果文件存盘目录，str类型。文件名称基于时间戳自动生成，格式为：`compare_{timestamp}.vis.db`。                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | -lm或--layer_mapping  | 可选     | 跨套件比对，例如同一个模型分别使用了DeepSpeed和Megatron套件的比对场景。配置该参数时表示开启跨套件Layer层的比对功能，指定模型代码中的Layer层后，可以识别对应dump数据中的模块或API。需要指定自定义映射文件*.yaml。自定义映射文件的格式请参见[自定义映射文件（Layer）](#自定义映射文件layer)，如何配置自定义映射文件请参考[模型分级可视化如何配置layer mapping映射文件](../../examples/layer_mapping_example.md)。配置该参数后，将仅按节点名称进行比对，忽略节点的type和shape。<br/><br/>模块节点命名格式：**{Module}.{module_name}.{class_name}.{forward/backward}.{调用次数}**。<br/>&#8226; 若module_name不同，则-lm参数需要指定自定义映射文件，例如`-lm mapping.yaml`。<br/>&#8226; 若module_name相同，class_name不同，则直接配置-lm参数即可，例如`-lm`。<br/>&#8226; 若module_name和class_name均相同，则无需配置-lm参数。<br/><br/>可参考的实际案例：[MindSpeed&LLamaFactory数据采集和自动比对](../../examples/mindspeed_llamafactory_mapping_example.md)。 |
-| -oc或--overflow_check        | 可选  | 是否开启溢出检测模式，开启后会在输出db文件中（`compare_{timestamp}.vis.db`）对每个溢出节点进行标记溢出等级。配置该参数表示开启，默认未配置表示关闭。                                                                                                                                                                                                                                                                                                                                                                     |
+| -oc或--overflow_check        | 可选  | 是否开启溢出检测模式，开启后会在输出db文件中（`compare_{timestamp}.vis.db`）对每个溢出节点标记溢出等级。配置该参数表示开启，默认未配置表示关闭。                                                                                                                                                                                                                                                                                                                                                                     |
 | -fm或--fuzzy_match           | 可选  | 是否开启模糊匹配。配置该参数表示开启，默认未配置表示关闭。模糊匹配与默认匹配的区别详见[匹配说明](#匹配说明)。                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | -tensor_log或--is_print_compare_log    | 可选                   | 配置是否开启单个模块或API的日志打印，仅支持msProbe工具dump的tensor数据。配置该参数表示开启，默认未配置表示关闭。 |
 | -progress_log或--is_print_progress_log | 可选 | 配置是否开启任务详细进度的日志打印。配置该参数表示开启，默认未配置表示关闭。 |
@@ -316,7 +316,7 @@ msprobe graph_visualize -tp ./target_path -gp ./golden_path -o ./output_path --r
 
 **示例4：不同pp和tp切分下的图合并比对**
 
-当前示例比对场景为：target_path侧8卡，pp=8，golden_path侧8卡，tp=8
+当前示例比对场景为：target_path侧8卡，pp=8，golden_path侧8卡，tp=8。
 
 ```bash
 msprobe graph_visualize -tp ./target_path -gp ./golden_path -o ./output_path --rank_size 8 8 --tp 1 8 --pp 8 1
@@ -326,7 +326,7 @@ msprobe graph_visualize -tp ./target_path -gp ./golden_path -o ./output_path --r
 
 **示例1：不同tp切分下的图合并构建（默认db格式）**
 
-当前示例比对场景为：target_path侧8卡，tp=8，不指定golden_path
+当前示例比对场景为：target_path侧8卡，tp=8，不指定golden_path。
 
 ```bash
 msprobe graph_visualize -tp ./target_path -o ./output_path --rank_size 8 --tp 8 --pp 1
@@ -334,7 +334,7 @@ msprobe graph_visualize -tp ./target_path -o ./output_path --rank_size 8 --tp 8 
 
 **示例2：不同tp切分下的图合并构建（输出json格式）**
 
-当前示例比对场景为：target_path侧8卡，tp=8
+当前示例比对场景为：target_path侧8卡，tp=8。
 
 指定`--file_type json`后，在`output_path`会得到与`target_path`格式相同的json文件，即dump.json、stack.json和construct.json，并且文件中的数据已经过合并，可用于精度比对或者分级可视化比对。
 
@@ -344,13 +344,13 @@ msprobe graph_visualize -tp ./target_path -o ./output_path --rank_size 8 --tp 8 
 
 **示例3：不同vpp切分下的图合并构建（默认db格式）**
 
-当前示例场景为：target_path侧8卡，pp=8，vpp=2，不指定golden_path
+当前示例场景为：target_path侧8卡，pp=8，vpp=2，不指定golden_path。
 
 ```bash
 msprobe graph_visualize -tp ./target_path -o ./output_path --rank_size 8 --tp 1 --pp 8 --vpp 2
 ```
 
-> 以上所有示例中，target_path和golden_path格式必须满足[分级可视化构图所需dump文件落盘格式](#分级可视化构图所需dump文件落盘格式)的多rank格式或多step格式
+> 以上所有示例中，target_path和golden_path格式必须满足[分级可视化构图所需dump文件落盘格式](#分级可视化构图所需dump文件落盘格式)的多rank格式或多step格式。
 
 ### 自定义比对算法
 
@@ -358,7 +358,7 @@ msprobe graph_visualize -tp ./target_path -o ./output_path --rank_size 8 --tp 1 
 
 > [!NOTE]
 >
-> 仅在**真实数据模式**下生效（即 dump 时 config.json 中 `task` 配置为 `"tensor"`）。统计数据模式和 MD5 模式下不生效，用户自定义比对算法Python文件只能用来进行精度比对，执行精度比对时会被运行，文件安全性和传入参数的安全性由用户保证。
+> 仅在**真实数据模式**下生效（即dump时config.json中 `task` 配置为 `"tensor"`）。统计数据模式和 MD5模式下不生效，用户自定义比对算法Python文件只能用来进行精度比对，执行精度比对时会被运行，文件安全性和传入参数的安全性由用户保证。
 
 请参见[PyTorch场景精度比对自定义比对算法场景](./pytorch_accuracy_compare_instruct.md#自定义比对算法场景)的配置方式完成比对算法自定义，之后再使用本节分级可视化命令对dump的数据进行可视化图比对。
 
@@ -382,9 +382,9 @@ tensorboard --logdir out_path --bind_all
 
 ### 不可直连的服务器
 
-**如果链接打不开（服务器无法直连需要挂vpn才能连接等场景），可以尝试以下方法，选择其一即可。**
+**如果链接打不开（服务器无法直连需要挂VPN才能连接等场景），可以尝试以下方法，选择其一即可。**
 
-1. 本地电脑网络手动设置代理，例如Windows10系统，在【手动设置代理】中添加服务器地址（例如10.123.12.12）。
+1. 本地电脑网络手动设置代理，例如Windows 10系统，在【手动设置代理】中添加服务器地址（例如10.123.12.12）。
 
    ![proxy](../../figures/visualization/proxy.png)
 
@@ -398,7 +398,7 @@ tensorboard --logdir out_path --bind_all
 
    **如果当前服务器开启了防火墙，则此方法无效，需要关闭防火墙，或者尝试后续方法。**
 
-2. 或者使用vscode连接服务器，在vscode终端输入：
+2. 或者使用VS Code连接服务器，在VS Code终端输入：
 
    ```bash
    tensorboard --logdir out_path
@@ -426,7 +426,7 @@ tensorboard --logdir out_path --bind_all
 
 ![vis_browser_1](../../figures/visualization/vis_browser_1.png)
 
-如果您切换了TensorBoard的其他功能，此时想回到模型分级可视化页面，可以单击左上方的**GRAPH_ASCEND**
+如果切换了TensorBoard的其他功能，此时想回到模型分级可视化页面，可以单击左上方的**GRAPH_ASCEND**
 
 ![vis_browser_2](../../figures/visualization/vis_browser_2.png)
 
@@ -454,7 +454,7 @@ tensorboard --logdir out_path --bind_all
 | 4    | “节点搜索”功能。详见[名称搜索](#名称搜索)。                  |
 | 5    | “Dump数据可视化转化”功能。详见[Dump数据可视化转化](#dump数据可视化转化)。 |
 | 6    | “主题切换”功能。可将当前浏览界面切换成“亮色”或“暗色”。       |
-| 7    | “语言切换”功能。可将当前浏览界面语言切换中文或英文。         |
+| 7    | “语言切换”功能。可将当前浏览界面语言切换为中文或英文。         |
 
 整体界面**右上侧图标**可以单击，使用不同的功能。界面如图所示，对应的基础操作如表所示。
 
@@ -533,7 +533,7 @@ tensorboard --logdir out_path --bind_all
 | 3  | 鼠标左键单击选择标杆侧未匹配节点。                                 |
 | 4  | 单击“建立匹配”，自动计算得到精度数据，并进行颜色填充。                      |
 | 5  | 单击“取消匹配”，可选择取消已匹配节点的匹配，取消后节点颜色标灰。                 |
-| 6  | 匹配完成后可单击“生成匹配配置文件”，生成匹配配置文件，可将鼠标指针放置于问号图标处查看具体说明。 |
+| 6  | 匹配完成后可单击“生成匹配配置文件”，可将鼠标指针放置于问号图标处查看具体说明。 |
 
 ### Dump数据可视化转化
 
@@ -733,7 +733,7 @@ yaml文件中只需配置待调试侧与标杆侧模型代码中功能一致但�
 
 2. 模糊匹配
 
-   Module节点dump名称一致，两个匹配上的Module节点，忽略各自节点下所有api的dump调用次数，按照**名称一致且保持Module节点内的调用顺序一致**进行匹配。
+   Module节点dump名称一致，两个匹配上的Module节点，忽略各自节点下所有API的dump调用次数，按照**名称一致且保持Module节点内的调用顺序一致**进行匹配。
 
    ![fuzzy_match_pt.png](../../figures/visualization/fuzzy_match_pt.png)
 
@@ -747,7 +747,7 @@ A：节点呈现灰色，代表左边待调试侧节点与右边标杆侧节点�
 
 - **标杆侧确实没有能够与待调试侧匹配上的节点**，属于代码实现上的差异，请确认此差异是否正常，是否会影响到整网精度。
 - **节点名称一致但调用次数不一致（例如Tensor.permute.1.forward和Tensor.permute.3.forward），或者节点的所在层级的父层级不一致**，导致节点无法匹配。
-  - 具体匹配规则见[匹配说明](#匹配说明)，可尝试使用模糊匹配功能，如何使用此功能请参考[双图比对-参数说明](#双图比对)。
+  - 具体匹配规则见[匹配说明](#匹配说明)，可尝试使用模糊匹配功能，如何使用此功能请参考[双图比对](#双图比对)。
 - **节点名称不一致（例如Tensor.permute.1.forward和Tensor.my_permute.1.forward）**，导致节点无法匹配，目前提供两种方法，任选其一即可。
   - 可使用layer mapping功能，如何使用此功能请参考[双图比对-参数说明](#双图比对)，如何自定义映射文件请参考[模型分级可视化如何配置layer mapping映射文件](../../examples/layer_mapping_example.md)。
   - 可通过浏览器页面手动选择未匹配节点进行匹配，请参考[手动选择节点匹配](#手动选择节点匹配)。

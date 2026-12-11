@@ -284,7 +284,7 @@ trainer.train(1, train_dataset)
 
 #### 推理模型采集指定token_range
 
-需要配合mindtorch套件改造原推理代码，套件包装后使用方式与torch一致，唯一区别为import的是msprobe.mindspore下的PrecisionDebugger。
+需要配合MindTorch套件改造原推理代码，套件包装后使用方式与PyTorch一致，唯一区别为import的是msprobe.mindspore下的PrecisionDebugger。
 
 ```Python
 from vllm import LLM, SamplingParams
@@ -371,7 +371,7 @@ dump结果目录结构示例如下：
   * ②在大模型训练过程中，可能既存在`rank`目录又存在`proc`目录，原因是一些进程可能仅在CPU上完成一些数据预处理操作，没有`rank`信息，此时目录名称为`proc{pid}`，这部分数据一般不存在精度问题，比对和分级可视化等功能将不会支持该目录下的数据解析。
 * `dump_tensor_data`：保存采集到的张量数据。
 * `dump.json`：保存API或Cell前反向数据的统计量信息，包含dump数据的API名称或Cell名称，各数据的dtype、shape、max、min、mean、L2norm（L2范数，平方根）统计信息以及当配置summary_mode="md5"时的CRC-32数据。具体介绍可参考[dump.json文件说明](#dumpjson文件说明)。
-* `dump_error_info.log`：仅在dump工具报错时拥有此记录日志，用于记录dump错误日志。
+* `dump_error_info.log`：仅在dump工具报错时生成该日志，用于记录dump错误日志。
 * `stack.json`：API/Cell的调用栈信息。
 * `construct.json`：根据model层级展示分层分级结构，level为L1时，construct.json内容为空。
 
@@ -768,7 +768,7 @@ start(model=None, token_range=None, rank_id=None)
 
 - **rank_id**：可选参数，指定自定义的rank ID，支持传入大于等于0的整数。默认未配置，则工具基于mindspore.communication.get_rank接口获取rank ID；配置此参数后，dump的结果中，rank文件夹名称中的{ID}将使用该参数所配置的值。
 
-  注意：通常情况下，用户无需手动配置rank_id参数，工具默认通过mindspore.communication.get_rank接口（下面简称get_rank接口）可自动获取多卡多进程的唯一rank ID；
+  注意：通常情况下，用户无需手动配置rank_id参数，工具默认通过mindspore.communication.get_rank接口（下面简称get_rank接口）可自动获取多卡多进程的唯一rank ID。
   然而，在某些特殊场景下，get_rank接口可能无法正确获取唯一的rank ID。例如，在推理框架SGLang的DP推理场景中，各DP worker之间是独立的分布式集群，导致get_rank接口返回重复的rank ID，进而引发dump结果中rank文件夹同名覆盖的问题，造成dump数据丢失。
 
   针对此类特殊场景，可通过配置rank_id参数为rank文件夹命名，但需要保证rank_id在各个进程中唯一。该值通常可在模型脚本或训练推理框架中获取，例如推理框架SGLang中的self.gpu_id，其在每个进程中均保持唯一性。
@@ -789,7 +789,7 @@ start(model=None, token_range=None, rank_id=None)
 
 停止精度数据采集。在**start**函数之后的任意位置添加。若**stop**函数添加在反向计算代码之后，则会采集**start**和该函数之间的前反向数据。
 
-若**stop**函数添加在反向计算代码之前，则需要将[**step**](#step)函数添加到反向计算代码之后，才能采集**start**和该函数之间的前反向数据，参考[采集指定代码块的前反向数据](#采集指定代码块的前反向数据)。
+若**stop**函数添加在反向计算代码之前，则需要将[step](#step)函数添加到反向计算代码之后，才能采集**start**和该函数之间的前反向数据，参考[采集指定代码块的前反向数据](#采集指定代码块的前反向数据)。
 
 仅未使用Model高阶API的动态图场景支持。
 
@@ -903,7 +903,7 @@ debugger.register_custom_api(module, api, api_prefix)
 
 - **module** (class)：必选参数，API所属的包，即传入mindspore。
 - **api** (str)：必选参数，API名称，即传入"matmul"。
-- **api_prefix** (str)：必选参数，[dump.json](#dumpjson文件说明)中API名称的前缀。
+- **api_prefix** (str)：必选参数，[dump.json文件说明](#dumpjson文件说明)中API名称的前缀。
 
 **返回值说明**
 
@@ -972,7 +972,7 @@ MindSpore Callback类，自动获取并设置初始step值。仅适用于静态�
 
 **函数原型**
 
-```Python
+```python
 MsprobeInitStep()
 ```
 

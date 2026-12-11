@@ -1,5 +1,7 @@
 # 昇腾 vLLM-Ascend PD 分离精度异常：根因定位与修复方案
 
+本文档介绍昇腾vLLM-Ascend PD分离异构部署场景下的推理精度异常根因定位与修复，涵盖问题现象与环境、数据分级比对、QuaRot旋转量化根因分析及最终修复方案，适用于需要排查同类异构PD分离精度异常的用户。
+
 ## 1. 背景概述
 
 在基于 vLLM-Ascend 进行 Prefill-Decode（PD）分离的异构部署场景中，通常采用不同算力特性的节点分别承担 Prefill 和 Decode 任务，以优化资源利用率。近期在部署 M2.5 大模型时，遇到了一种特殊的精度异常现象：PD 分离架构下，单请求（Single Curl）推理输出出现乱码，而在单节点混部或单节点独立运行场景下，输出均正常且一致。
@@ -42,15 +44,15 @@
 
 为了定位差异产生的具体层级，采集了 PD 混部场景下昇腾 NPU 和异构处理器的 Module 输入、输出、权重等统计值数据（包括 Tensor 的最大值、最小值、均值和 L2 范数）。
 
-#### 疑点 1：Embedding 层权重差异巨大
+#### 疑点1：Embedding 层权重差异巨大
 
 在比对中发现，Embedding 层的权重存在显著差异。
 
-![image](../figures/cases/ascend_vllm_pd_disaggregation_precision_anomaly/embedding_weight_diff.png)
+![Embedding层权重比对图：昇腾NPU与异构处理器权重数值差异显著，dtype均为bfloat16](../figures/cases/ascend_vllm_pd_disaggregation_precision_anomaly/embedding_weight_diff.png)
 
 * **现象**：Embedding 层权重不一致，导致 `hidden_states` 输入后续 Layer 时即产生偏差。
 
-![image](../figures/cases/ascend_vllm_pd_disaggregation_precision_anomaly/hidden_states_diff.png)
+![hidden_states输入比对图：Embedding权重不一致使输入后续Layer时即产生偏差](../figures/cases/ascend_vllm_pd_disaggregation_precision_anomaly/hidden_states_diff.png)
 
 * **疑问**：Embedding 权重 dtype 均为 `bfloat16`，理论上未经过量化，为何会出现差异？
 * **堆栈信息**：
@@ -64,13 +66,13 @@ File /.../site-packages/vllm/model_executor/models/m2_model.py, line 371, in for
 
 * **推导**：最终 Logits 层的差异却较小，这与混部场景下首 Token 一致的现象相符，后续层可能存在某种“收敛”或“抵消”机制。
 
-![image](../figures/cases/ascend_vllm_pd_disaggregation_precision_anomaly/final_logits_diff.png)
+![最终Logits层比对图：昇腾NPU与异构处理器输出差异较小，后续层存在收敛抵消](../figures/cases/ascend_vllm_pd_disaggregation_precision_anomaly/final_logits_diff.png)
 
-#### 疑点 2：Attention 层中 Q/K 一致，但 V 差异显著
+#### 疑点2：Attention 层中 Q/K 一致，但 V 差异显著
 
 进一步分析 Attention 层的输入 Q、K、V：
 
-![image](../figures/cases/ascend_vllm_pd_disaggregation_precision_anomaly/attention_qkv_diff.png)
+![Attention层Q、K、V比对图：Q和K数值基本一致而V差异巨大](../figures/cases/ascend_vllm_pd_disaggregation_precision_anomaly/attention_qkv_diff.png)
 
 * **现象**：Q 和 K 的值在昇腾 NPU 和异构处理器上基本一致，但 V 的值差异巨大。
 * **推导**：Q、K、V 均由权重线性变换得到。既然 Q/K 一致，说明对应的权重变换在两种硬件上表现一致；而 V 的差异暗示 V 对应的权重处理逻辑存在特殊之处。
@@ -103,7 +105,7 @@ QuaRot 的设计是完全可逆的。虽然中间层输入不同，但通过后�
 
 **图示逻辑**：
 
-![](../figures/cases/ascend_vllm_pd_disaggregation_precision_anomaly/quarot_rotation_diagram.png)
+![QuaRot旋转矩阵作用示意图：Q、K旋转相互抵消输出一致，V额外吸收H_head矩阵输出不一致](../figures/cases/ascend_vllm_pd_disaggregation_precision_anomaly/quarot_rotation_diagram.png)
 
 * $Q, K$：旋转抵消 → 输出一致。
 * $V$：额外吸收 $H_{head}$ → 输出不一致。
@@ -130,14 +132,14 @@ QuaRot 的设计是完全可逆的。虽然中间层输入不同，但通过后�
 
 ### 6.1 全局旋转矩阵 $H_{full}$（代码中常记为 $Q$）
 
-* **维度**：$hidden\_dim \times hidden\_dim$（如 4096×4096）。
+* **维度**：$hidden\_dim \times hidden\_dim$（如4096×4096）。
 * **性质**：归一化 Hadamard 矩阵，正交对称（$H_{full}^T = H_{full}$，$H_{full} @ H_{full} = I$）。
 * **作用**：将数值分布“打散”，消除 Outlier，提高量化精度。
 * **吸收机制**：通过 LayerNorm-Linear Fusion，$H_{full}$ 被吸收进 $W_Q$ 和 $W_K$（$W_{Q\_fused} = H_{full} @ diag(\gamma) @ W_Q$）。由于输入数据也经过 $H_{full}$ 旋转，两者在计算 Q/K 时相互抵消。
 
 ### 6.2 分块旋转矩阵 $H_{block\_shifted}$（代码中常记为 $H_{head}$ 或 `rot_uv`）
 
-* **维度**：分块对角矩阵，每个 Block 大小为 $head\_dim \times head\_dim$（如 128×128），共 $num\_heads$ 个 Block。
+* **维度**：分块对角矩阵，每个 Block 大小为 $head\_dim \times head\_dim$（如128×128），共 $num\_heads$ 个 Block。
 * **区别**：与 $H_{full}$ 的全局旋转不同，$H_{block}$ 是每个 Head 独立的局部旋转。
 * **Shifted 含义**：在标准 Hadamard 基础上进行了移位（排列）操作，用于适配 V 和 Output 之间的对齐。
 * **吸收机制**：直接吸收进 $W_V$ 和 $W_O$。

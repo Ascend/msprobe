@@ -4,7 +4,7 @@
 
 某个 **CANN 版本**在 **PD 分离大 EP 场景**的 **gsm8k 数据集**评测上出现精度掉点（PD 分离即 Prefill/Decode 分离，EP 即专家并行）：
 
-```
+```text
 评测精度明显低于上一版本基线
 ```
 
@@ -33,18 +33,18 @@
 1. 分别用精度正常和精度劣化的版本跑全量数据集，确认存在精度劣化问题，并收集结果文件；
 2. 对比分析精度正常和精度劣化的结果，发现 **badcase 的回答存在重复**，并且是在**正常输出一段回答之后**出现重复，**每个 badcase 出现重复的位置也不一样**；
    
-   ![](../figures/cases/ascend_deepseek_r1_mla_op_precision_localization/badcase_repeat_response.png)
+   ![精度正常与精度劣化版本的badcase回答对比，劣化版本在正常回答后出现重复且重复位置各不相同](../figures/cases/ascend_deepseek_r1_mla_op_precision_localization/badcase_repeat_response.png)
 3. 然后用**纯模型单独跑这条 bad case**，可以复现回答重复的情况，因此**使用纯模型来 dump tensor**；
 4. 挑选一条 badcase 及其 token id，与精度正常的回答进行对比，找到**第一个不一致的 token**；
    
-   ![image-viewer](../figures/cases/ascend_deepseek_r1_mla_op_precision_localization/first_mismatched_token.png)
+   ![badcase回答与精度正常回答的逐token对比，标出第一个不一致的token位置](../figures/cases/ascend_deepseek_r1_mla_op_precision_localization/first_mismatched_token.png)
 5. 在精度达标与精度劣化的版本，使用 **dump 工具**指定该 token 位置的 tensor 用于比对。
 
 #### 数据分析
 
 1. 首先对比该 token 位置的 **logits**，发现两个 logits 最大值之间的偏差超出 FP16 数值精度误差范围，说明该误差并非由 FP16 数值精度导致；
    
-   ![image](../figures/cases/ascend_deepseek_r1_mla_op_precision_localization/logits_max_value_diff.png)
+   ![同一token位置在两个版本上的logits最大值对比，两者偏差超出FP16数值精度误差范围](../figures/cases/ascend_deepseek_r1_mla_op_precision_localization/logits_max_value_diff.png)
 
 
 2. 排除数值精度误差原因后，继续二分对比 tensor，找到**第 7 层 MLA 算子的输出偏差较大**，余弦相似度不满足精度要求；

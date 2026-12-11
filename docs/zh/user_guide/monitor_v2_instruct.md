@@ -4,18 +4,18 @@
 
 ## 简介
 
-`Monitor V2` 是 msProbe 的训练状态轻量化监测工具。用户可以在训练过程中按需采集关键中间量（如模块输入/输出、权重梯度、优化器动量、通信算子统计等），并以 CSV 形式落盘，用于训练稳定性评估与异常定位。
+`Monitor V2` 是msProbe 的训练状态轻量化监测工具。用户可以在训练过程中按需采集关键中间量（如模块输入/输出、权重梯度、优化器动量、通信算子统计等），并以 CSV 形式落盘，用于训练稳定性评估与异常定位。
 
 **工具使用流程**
 
 1) 配置需要采集的监测项。
-2) 在训练代码中初始化并按 step 调用一次 `mon.step()`。
-3) 在输出目录查看对应 CSV 结果。
+2) 在训练代码中初始化并按step 调用一次 `mon.step()`。
+3) 在输出目录查看对应CSV 结果。
 
 **工具适用场景**
 
-- 当 loss 上扬或出现尖刺时，通过 `module` 观察模块前向输入/输出与反向梯度的数值分布，判断异常是否来自特定层/特定阶段。
-- 当 grad norm 异常时，通过 `weight_grad` 定位异常参数与异常阶段（`unreduced`：梯度累积期；`reduced`：梯度聚合前）。
+- 当loss 上扬或出现尖刺时，通过 `module` 观察模块前向输入/输出与反向梯度的数值分布，判断异常是否来自特定层/特定阶段。
+- 当grad norm 异常时，通过 `weight_grad` 定位异常参数与异常阶段（`unreduced`：梯度累积期；`reduced`：梯度聚合前）。
 - 当收敛变差或出现震荡时，通过 `optimizer` 观察动量（`exp_avg/exp_avg_sq`）分布是否发生突变。
 - 当分布式训练出现同步/通信异常时，通过 `cc` 聚合通信算子统计，并结合代码行过滤缩小排查范围。
 
@@ -27,12 +27,12 @@
 
 **安装**
 
-请先安装 msProbe 工具，参考：[`msprobe_install_guide.md`](../install_guide/msprobe_install_guide.md)。
+请先安装msProbe 工具，参考：[`msprobe_install_guide.md`](../install_guide/msprobe_install_guide.md)。
 
 **约束**
 
-- PyTorch 场景：`torch >= 2.1`
-- MindSpore 场景：`mindspore >= 2.4.10`（通常要求动态图环境；若项目中使用了 MSAdapter/MindTorch，请以工程实际为准）
+- PyTorch场景：`torch >= 2.1`
+- MindSpore场景：`mindspore >= 2.4.10`（通常要求动态图环境；若项目中使用了 MSAdapter/MindTorch，请以工程实际为准）
 - `monitor_v2` 当前仅支持 `format=csv`
 
 **版本范围与限制**
@@ -40,8 +40,8 @@
 为避免与 `monitor_instruct.md`（v1 Monitor）混淆，这里明确 `monitor_v2` 当前实现范围：
 
 - 输出：仅支持 `format=csv`（不支持 `tensorboard` / `api`）
-- 配置：以 `monitors.<name>` 组织功能，不使用 v1 的 `xy_distribution/wg_distribution/...` 等开关命名
-- 配套能力：当前版本暂不提供 v1 中的 `print_struct`、`stack_info`、异常告警（alert）、csv2tensorboard/csv2db 等工具链
+- 配置：以 `monitors.<name>` 组织功能，不使用v1 的 `xy_distribution/wg_distribution/...` 等开关命名
+- 配套能力：当前版本暂不提供v1 中的 `print_struct`、`stack_info`、异常告警（alert）、csv2tensorboard/csv2db 等工具链
 
 ## 快速入门<a id="quickstart-config"></a>
 
@@ -74,9 +74,9 @@
 
 ### PyTorch场景示例<a id="quickstart-pytorch"></a>
 
-首先在「模型与优化器准备完成后」初始化监测器；随后在「每个训练 step 的结束处」调用一次 `mon.step()`；最后在训练结束时调用 `mon.stop()` 释放资源。关键在于保证每个 step 调用一次（通常放在 `optimizer.step()` 之后、`optimizer.zero_grad()` 之前或之后）。
+首先在「模型与优化器准备完成后」初始化监测器；随后在「每个训练step 的结束处」调用一次 `mon.step()`；最后在训练结束时调用 `mon.stop()` 释放资源。关键在于保证每个 step 调用一次（通常放在 `optimizer.step()` 之后、`optimizer.zero_grad()` 之前或之后）。
 
-**说明**：若配置 `patch_optimizer_step=true`（或传入 optimizer 且未显式配置该项），会自动包装 `optimizer.step()` 触发采集，此时不要再手动调用 `mon.step()`；如需手动调用，请显式设置 `patch_optimizer_step=false`。
+**说明**：若配置 `patch_optimizer_step=true`（或传入optimizer 且未显式配置该项），会自动包装 `optimizer.step()` 触发采集，此时不要再手动调用 `mon.step()`；如需手动调用，请显式设置 `patch_optimizer_step=false`。
 
 ```python
 from msprobe.core.monitor_v2.trainer import TrainerMonitorV2
@@ -112,9 +112,9 @@ mon.stop()
 
 为提高定位效率，建议按以下顺序收敛问题空间：
 
-- 若 loss 异常但 grad norm 正常：优先启用 `module`，并通过 `targets` 聚焦可疑模块，观察前向与反向的输入输出分布。
-- 若 grad norm 异常：优先启用 `weight_grad`，以 `unreduced/reduced` 将异常划分到反向累积期或 step 前。
-- 若怀疑通信相关：尽量在训练早期实例化并 `start()` `TrainerMonitorV2`，以降低加速库缓存原始通信 API 导致拦截不生效的风险；同时配合 `cc_codeline` 进行过滤。
+- 若loss 异常但 grad norm 正常：优先启用 `module`，并通过 `targets` 聚焦可疑模块，观察前向与反向的输入输出分布。
+- 若grad norm 异常：优先启用 `weight_grad`，以 `unreduced/reduced` 将异常划分到反向累积期或 step 前。
+- 若怀疑通信相关：尽量在训练早期实例化并 `start()` `TrainerMonitorV2`，以降低加速库缓存原始通信API 导致拦截不生效的风险；同时配合 `cc_codeline` 进行过滤。
 
 ## 功能介绍
 
@@ -160,10 +160,10 @@ mon.stop()
 
 **功能说明**
 
-采集权重梯度统计指标，用于定位“哪个参数的梯度先异常、异常发生在反向累积期还是 step 前”。
+采集权重梯度统计指标，用于定位“哪个参数的梯度先异常、异常发生在反向累积期还是step 前”。
 
 - `unreduced`：反向传播阶段采集（更贴近梯度生成过程）。
-- `reduced`：在调用 `optimizer.step()` 前采集（更贴近 step 前最终梯度形态）。
+- `reduced`：在调用 `optimizer.step()` 前采集（更贴近step 前最终梯度形态）。
 
 **注意事项**
 
@@ -197,7 +197,7 @@ mon.stop()
 
 **功能说明**
 
-采集优化器状态的统计指标，当前以 Adam 类动量为主（`exp_avg` / `exp_avg_sq`），用于定位“优化器状态是否突变/是否出现异常分布”。
+采集优化器状态的统计指标，当前以Adam 类动量为主（`exp_avg` / `exp_avg_sq`），用于定位“优化器状态是否突变/是否出现异常分布”。
 
 **注意事项**
 
@@ -232,7 +232,7 @@ mon.stop()
 
 **功能说明**
 
-采集参数在优化器 step 前后的分布统计，用于定位参数异常或更新异常。
+采集参数在优化器step 前后的分布统计，用于定位参数异常或更新异常。
 
 **注意事项**
 
@@ -255,7 +255,7 @@ mon.stop()
 }
 ```
 
-配置字段说明：见[详细配置 > monitors.param](#config-param)。
+配置字段说明：见[详细配置 > param](#config-param)。
 
 代码使能示例：见[PyTorch场景示例](#quickstart-pytorch)或[MindSpore场景示例](#quickstart-mindspore)。
 
@@ -272,7 +272,7 @@ mon.stop()
 **注意事项**
 
 - 仅在分布式环境初始化后生效（例如 PyTorch `torch.distributed.is_initialized()` 为 true）。
-- 建议尽量在训练早期实例化并 `start()`，避免部分加速库缓存原始通信 API 后导致拦截不生效。
+- 建议尽量在训练早期实例化并 `start()`，避免部分加速库缓存原始通信API 后导致拦截不生效。
 - `cc_log_only=true` 适合用于“先打日志再收敛过滤规则”的场景，可能会中断训练，请谨慎使用。
 
 **使用示例**
@@ -320,11 +320,11 @@ mon.stop()
 
 输出目录由配置项 `output_dir` 指定。为便于多卡分析，每个 rank 独立输出到 `rank_<rank_id>/`。
 
-当前仅支持 `format=csv`。每个 rank 单独输出到 `rank_<rank_id>/`，每个监测模块一个 CSV 文件。
+当前仅支持 `format=csv`。每个rank 单独输出到 `rank_<rank_id>/`，每个监测模块一个 CSV 文件。
 
 目录结构如下：
 
-```Python
+```python
 <output_dir>/
   rank_<rank_id>/
     module_step0-0.csv
@@ -334,25 +334,25 @@ mon.stop()
     cc_step0-0.csv
 ```
 
-**说明**：只有在 `monitors` 中启用的模块才会生成对应的 CSV 文件。
+**说明**：只有在 `monitors` 中启用的模块才会生成对应的CSV 文件。
 
 ### CSV表头与字段说明
 
-为便于用户直接对比不同监测项的结果，CSV 输出采用统一规则：
+为便于用户直接对比不同监测项的结果，CSV输出采用统一规则：
 
 - 每行至少包含：`vpp_stage`、`step`
 - 监测模块写入的通用字段通常包含：`module_name`、`scope`（以及部分场景的 `micro_step`）
 - 统计指标按 `ops` 展开为列：`min/max/mean/norm/nans`（只会写入用户配置/启用的指标）
 
-因此一个常见的 CSV 表头形态为：
+因此一个常见的csv表头形态为：
 
 `vpp_stage | step | module_name | scope | micro_step(可选) | min | max | mean | norm | nans`
 
 字段含义：
 
-- `step`：训练 step（由 `TrainerMonitorV2.step()` 递增）
-- `vpp_stage`：多模型/多 stage 场景的 stage 标识（从 name 前缀 `<idx><NAME_SEP>` 推导；无前缀时默认为 0）
-- `module_name`：监测对象 tag（不同模块的 tag 规则不同，详细介绍请参见[各功能特有字段说明](#output-module-csv)）
+- `step`：训练step（由 `TrainerMonitorV2.step()` 递增）
+- `vpp_stage`：多模型/多stage 场景的 stage 标识（从 name 前缀 `<idx><NAME_SEP>` 推导；无前缀时默认为 0）
+- `module_name`：监测对象tag（不同模块的 tag 规则不同，详细介绍请参见[各功能特有字段说明](#output-module-csv)）
 - `scope`：监测范围/阶段（不同模块语义不同，详细介绍请参见[各功能特有字段说明](#output-module-csv)）
 - `micro_step`：仅在启用微步相关能力时出现（例如 `weight_grad.monitor_mbs_grad=true`）
 
@@ -362,14 +362,14 @@ mon.stop()
 
 - `scope`：`forward` / `backward`
 - `module_name`：形如 `<module_name>.<io_kind>.<idx>`，其中 `io_kind` 可能为 `input/output/grad_input/grad_output`
-- 使用解读：优先关注异常 step 的同一模块在 `forward` 与 `backward` 是否同时异常，以判断异常是“前向激活异常传导”还是“梯度链路异常”
+- 使用解读：优先关注异常step 的同一模块在 `forward` 与 `backward` 是否同时异常，以判断异常是“前向激活异常传导”还是“梯度链路异常”
 
 #### weight_grad.csv<a id="output-weight-grad-csv"></a>
 
 - `scope`：`unreduced` / `reduced`
-- `module_name`：参数名（不带 scope 后缀）；`micro_step` 字段用于区分微步
+- `module_name`：参数名（不带scope 后缀）；`micro_step` 字段用于区分微步
 - `micro_step`：开启微步监测时记录当前微步序号；未开启时记录梯度累积总微步数（来自 `micro_batch_number/grad_acc_steps`）
-- 使用解读：若 `unreduced` 正常而 `reduced` 异常，通常更偏向“梯度在 step 前形态发生变化/被修改”；若 `unreduced` 已异常则更偏向“反向链路内产生异常”
+- 使用解读：若 `unreduced` 正常而 `reduced` 异常，通常更偏向“梯度在step 前形态发生变化/被修改”；若 `unreduced` 已异常则更偏向“反向链路内产生异常”
 
 #### optimizer.csv<a id="output-optimizer-csv"></a>
 
@@ -381,22 +381,22 @@ mon.stop()
 
 - `scope`：`param_origin` / `param_updated`
 - `module_name`：参数名
-- 使用解读：对比 step 前后参数分布变化，定位更新异常或数值突变
+- 使用解读：对比step 前后参数分布变化，定位更新异常或数值突变
 
 #### cc.csv<a id="output-cc-csv"></a>
 
 - `scope`：`comm`
-- `module_name`：由通信监测生成的通信 tag（通常包含通信算子/序号/代码位置信息）
+- `module_name`：由通信监测生成的通信tag（通常包含通信算子/序号/代码位置信息）
 - 使用解读：先用 `cc_log_only=true` 获取通信日志，再设置 `cc_codeline` 过滤掉与训练无关的通信，最后开启统计采集定位异常通信的输入输出分布
 
 ## 公开接口
 
 本节列出 `monitor_v2` 面向用户的主要可调用接口。
-说明：以下“函数原型”为文档表达，其中 `Any/Optional/Dict/Type` 为 Python `typing` 类型名。
+说明：以下“函数原型”为文档表达，其中 `Any/Optional/Dict/Type` 为Python `typing` 类型名。
 
 ### TrainerMonitorV2
 
-- 功能说明：训练监测编排器；负责加载配置、初始化监测模块，并在每个 step 收集与写出监测结果。
+- 功能说明：训练监测编排器；负责加载配置、初始化监测模块，并在每个step 收集与写出监测结果。
 - 函数原型：
 
   ```Python
@@ -429,7 +429,7 @@ mon.stop()
 
 ### TrainerMonitorV2.step
 
-- 功能说明：推进一步训练 step，并触发本 step 的采集与写出（受 `start_step/stop_step/step_interval/collect_times` 控制）。
+- 功能说明：推进一步训练step，并触发本 step 的采集与写出（受 `start_step/stop_step/step_interval/collect_times` 控制）。
 - 函数原型：
 
   ```Python
@@ -442,7 +442,7 @@ mon.stop()
 
 ### TrainerMonitorV2.stop
 
-- 功能说明：停止监测并释放资源（移除监测模块内部注册/拦截，关闭 writer）。
+- 功能说明：停止监测并释放资源（移除监测模块内部注册/拦截，关闭writer）。
 - 函数原型：
 
   ```Python
@@ -491,7 +491,7 @@ mon.stop()
 | ops | 可选 | list[string] | 统计指标，支持：`min/max/mean/norm/nans`；若无有效项则使用默认值。 |
 | eps | 可选 | number | 数值稳定项，默认 `1e-8`。 |
 
-### module（模块输入/输出/反向梯度）<a id="config-module"></a>
+### module（模块输入/输出与反向梯度）<a id="config-module"></a>
 
 | 字段 | 可选/必选 | 类型 | 说明 |
 | --- | --- | --- | --- |
@@ -527,7 +527,7 @@ mon.stop()
 
 ### cc（通信算子）<a id="config-cc"></a>
 
-仅当分布式环境已初始化时生效（例如 PyTorch `torch.distributed.is_initialized()` 为 true）。
+仅当分布式环境已初始化时生效（例如PyTorch `torch.distributed.is_initialized()` 为 true）。
 
 | 字段 | 可选/必选 | 类型 | 说明 |
 | --- | --- | --- | --- |

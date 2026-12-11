@@ -339,7 +339,7 @@ msprobe merge_result -i ./input_dir -o ./output_dir -config ./config.yaml
 2. rank*列为多卡数据。
 3. 不同比对指标的数据通过不同sheet页呈现。
 4. 如果一个API或module在某张卡上找不到数据，汇总结果中将空白呈现。
-5. 如果比对指标值为N/A、unsupported、Nan，表示无法计算该比对指标值，汇总结果将以`NPU:‘NPU max值’  Bench:‘Bench max值’`呈现。
+5. 如果比对指标值为N/A、unsupported、NaN，表示无法计算该比对指标值，汇总结果将以`NPU:‘NPU max值’  Bench:‘Bench max值’`呈现。
 6. 针对图示案例，此处NPU:N/A Bench:N/A表示output为None。
 
 <br>

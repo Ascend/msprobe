@@ -16,7 +16,7 @@
 
 分析结果显示，部分参数权重在初始化阶段即存在异常值，导致后续反向传播时梯度被放大。具体异常节点分布如下图所示：
 
-![](../figures/cases/ascend_pretrain_gradnorm_torch_empty_init_fix/dump_abnormal_weight_nodes.png)
+![首个 Step 数据 Dump 的对比分析结果，呈现初始化阶段异常权重节点的分布与梯度放大的参数差异](../figures/cases/ascend_pretrain_gradnorm_torch_empty_init_fix/dump_abnormal_weight_nodes.png)
 
 ### 3.2 代码审查与根因分析
 
@@ -45,7 +45,7 @@ torch.nn.init.kaiming_uniform_(weight, a=math.sqrt(5)) # 示例：使用 Kaiming
 
 完成代码修改后，重新拉起实验进行验证。观察训练日志发现，`grad_norm` 数值回归正常范围，模型训练过程稳定，Loss 下降趋势符合预期。最终实验结果如下图所示：
 
-![](../figures/cases/ascend_pretrain_gradnorm_torch_empty_init_fix/fixed_gradnorm_result.png)
+![修复权重初始化后重新训练的执行结果，grad_norm 回归正常区间、Loss 平稳下降的日志曲线](../figures/cases/ascend_pretrain_gradnorm_torch_empty_init_fix/fixed_gradnorm_result.png)
 
 ## 5. 总结与建议
 

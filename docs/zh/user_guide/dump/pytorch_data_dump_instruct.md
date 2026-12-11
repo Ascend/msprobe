@@ -731,7 +731,7 @@ msProbe 提供固定的 API 支持列表，具体可参见 [support_wrap_ops.yam
 
 **配置示例**
 
-以`torch.distributed.recv(tensor, src=None, group=None, tag=0)`为例，若需要忽略第 0 个输入参数`tensor`，配置如下：
+以`torch.distributed.recv(tensor, src=None, group=None, tag=0)`为例，若需要忽略第0个输入参数`tensor`，配置如下：
 
 ```yaml
 Distributed:
@@ -747,7 +747,7 @@ Distributed:
     output: all
 ```
 
-以`torch_npu.npu_fusion_attention`为例，若需要忽略第 4、5 个输出，配置如下：
+以`torch_npu.npu_fusion_attention`为例，若需要忽略第4、5个输出，配置如下：
 
 ```yaml
 NPU:
@@ -815,7 +815,7 @@ csv结果文件内容介绍如下：
 
 **注意事项**
 
-在msprobe工具安装目录下的`pytorch/dump/api_dump/`目录中修改`custom_wrap_ops.yaml`文件，请勿修改文件名。修改该文件后需重新启动训练或推理进程，使配置重新加载。
+在msProbe工具安装目录下的`pytorch/dump/api_dump/`目录中修改`custom_wrap_ops.yaml`文件，请勿修改文件名。修改该文件后需重新启动训练或推理进程，使配置重新加载。
 
 **配置格式**
 
@@ -981,7 +981,7 @@ __main__:
 
 **函数原型**
 
-```Python
+```python
 debugger = PrecisionDebugger(config_path=None, task=None, dump_path=None, level=None, step=None)
 ```
 
@@ -1028,10 +1028,10 @@ debugger.start(model=None, token_range=None, rank_id=None, scheduled_tokens=None
 - rank_id: 指定自定义的rank ID，支持传入大于等于0的整数。默认未配置，则工具基于torch.distributed.get_rank接口获取rank ID；
   配置此参数后，dump的结果中，rank文件夹名称中的{ID}将使用该参数所配置的值。
 
-  注意：通常情况下，用户无需手动配置rank_id参数，工具默认通过torch.distributed.get_rank接口（下面简称get_rank接口）可自动获取多卡多进程的唯一rank ID；
-  然而，在某些特殊场景下，get_rank接口可能无法正确获取唯一的rank ID。例如，在推理框架sglang的DP推理场景中，各DP worker之间是独立的分布式集群，导致get_rank接口返回重复的rank ID，进而引发dump结果中rank文件夹同名覆盖的问题，造成dump数据丢失。
+  注意：通常情况下，用户无需手动配置rank_id参数，工具默认通过torch.distributed.get_rank接口（下面简称get_rank接口）可自动获取多卡多进程的唯一rank ID。
+  然而，在某些特殊场景下，get_rank接口可能无法正确获取唯一的rank ID。例如，在推理框架SGLang的DP推理场景中，各DP worker之间是独立的分布式集群，导致get_rank接口返回重复的rank ID，进而引发dump结果中rank文件夹同名覆盖的问题，造成dump数据丢失。
 
-  针对此类特殊场景，可通过配置rank_id参数为rank文件夹命名，但需要保证rank_id在各个进程中唯一。该值通常可在模型脚本或训练推理框架中获取，例如推理框架sglang中的self.gpu_id，其在每个进程中均保持唯一性。
+  针对此类特殊场景，可通过配置rank_id参数为rank文件夹命名，但需要保证rank_id在各个进程中唯一。该值通常可在模型脚本或训练推理框架中获取，例如推理框架SGLang中的self.gpu_id，其在每个进程中均保持唯一性。
 
   配置示例：`debugger.start(rank_id=self.gpu_id)`
 
@@ -1190,7 +1190,7 @@ debugger.set_init_step(step)
 
 **参数说明**
 
-step：指定的起始step数。
+step：指定的起始step数，int类型，必选，取值范围为大于等于0的整数。参数示例：step=5。
 
 **返回值说明**
 
@@ -1214,11 +1214,11 @@ debugger.register_custom_api(module, api, api_prefix)
 
 **参数说明**
 
-以torch.matmul api为例
+以torch.matmul API为例
 
 - module：必选，API所属的包，即传入torch。
 - api：必选，API的名称，str类型，即传入"matmul"。
-- api_prefix：可选，[dump.json](#dumpjson文件说明)中api名的前缀，默认为包名的字符串格式，即"torch"。
+- api_prefix：可选，[dump.json](#dumpjson文件说明)中API名的前缀，默认为包名的字符串格式，即"torch"。
 
 **返回值说明**
 

@@ -1,5 +1,7 @@
 # 基于昇腾的 Qwen3-Embedding 输出不一致：Prefix Caching 特性定位与解决
 
+本文档介绍基于昇腾的Qwen3-Embedding输出不一致问题，记录从多case请求输出差异到定位Prefix Caching下Pooling Model调用不支持KV Cache的Attention API的过程与修复方案，适用于在vLLM-Ascend上部署Qwen3-Embedding模型的开发者。
+
 ## 背景概述
 
 在 vLLM-Ascend 推理框架中，Qwen3-Embedding 模型的向量输出一致性是检索与语义匹配场景的关键。部署该模型时发现，开启 Prefix Caching 后，同一条请求包含多个 case 的情况下，部分 case 的输出与基准输出存在明显差异。本文记录了该问题的定位与修复过程，为类似场景提供参考。
@@ -10,7 +12,7 @@
 
 （2）curl 请求中包含多个 case 的情况下，部分 case 的输出与基准输出差异明显；但单独发送问题 case 时，输出与基准输出一致。
 
-![](../figures/cases/ascend_qwen3_embedding_prefix_caching_inconsistency/embedding_output_diff.png)
+![多case请求中问题case的embedding输出与基准输出差异比对，数值明显不一致](../figures/cases/ascend_qwen3_embedding_prefix_caching_inconsistency/embedding_output_diff.png)
 
 服务启动命令如下：
 
@@ -116,7 +118,7 @@ exec vllm serve Qwen3-Embedding-8B --runner pooling --port 8000 --hf-overrides '
 
 使用当前 msProbe 工具得到的 dump 数据如下：
 
-![](../figures/cases/ascend_qwen3_embedding_prefix_caching_inconsistency/dump_shape_mismatch.png)
+![两次请求dump数据的shape对比，第一次调度137个token、第二次9个token导致shape不一致](../figures/cases/ascend_qwen3_embedding_prefix_caching_inconsistency/dump_shape_mismatch.png)
 
 根据 Prefix Caching 的基本实现原理可知，第二次请求之所以只需要调度 9 个 token，是因为 token 0 ~ token 127（blocksize 为 128）的 KV Cache 在处理第一次请求时已被缓存，处理第二次请求时只需计算 token 128 ~ token 136 的 KV 值。
 
@@ -124,7 +126,7 @@ exec vllm serve Qwen3-Embedding-8B --runner pooling --port 8000 --hf-overrides '
 
 重新采集到的第一、第二次请求 dump 数据的比对结果如下：
 
-![](../figures/cases/ascend_qwen3_embedding_prefix_caching_inconsistency/dump_compare_after_slice.png)
+![切分后两次请求dump精度比对结果，首个精度不对齐点为NPU._npu_reshape_and_cache.0](../figures/cases/ascend_qwen3_embedding_prefix_caching_inconsistency/dump_compare_after_slice.png)
 
 从比对结果中可以看到第一个精度不对齐点为 `NPU._npu_reshape_and_cache.0`。该 API 用于将 key、value 写入提前分配好的 KV Cache 中，其关键输入 key、value 相同、Cache 信息不同，而两次请求 Cache 信息不同属于正常表现，所以暂时跳过该 API。
 
@@ -154,15 +156,15 @@ exec vllm serve Qwen3-Embedding-8B --runner pooling --port 8000 --hf-overrides '
 
 可以看到 `NPU.npu_fusion_attention` 在方法 `_forward_encoder_attention` 中调用，该方法在 `AscendAttentionBackendImpl` 类的 forward 方法中调用。
 
-![](../figures/cases/ascend_qwen3_embedding_prefix_caching_inconsistency/attention_backend_forward_code.png)
+![attention_v1.py中AscendAttentionBackendImpl.forward方法代码，可见_forward_encoder_attention的调用位置](../figures/cases/ascend_qwen3_embedding_prefix_caching_inconsistency/attention_backend_forward_code.png)
 
-![](../figures/cases/ascend_qwen3_embedding_prefix_caching_inconsistency/pooling_model_special_handling_code.png)
+![forward方法中Pooling Model分支判断代码，model_runner_type为pooling时调用_forward_encoder_attention](../figures/cases/ascend_qwen3_embedding_prefix_caching_inconsistency/pooling_model_special_handling_code.png)
 
 发现 `AscendAttentionBackendImpl.forward` 方法中对 Pooling Model 做了特殊处理：只有 Pooling Model 通过 `self._forward_encoder_attention` 计算 Attention，其余模型都调用 `self.forward_impl` 方法。
 
 再看 `self.forward_impl` 方法代码，该方法调用 `torch_npu.npu_fused_infer_attention_score` API 计算 Attention，且入参中包含完整的 KV Cache 信息，即结合之前 token 计算当前 token 的 Attention，这才是预期的 Attention 计算方法。
 
-![](../figures/cases/ascend_qwen3_embedding_prefix_caching_inconsistency/forward_impl_code.png)
+![self.forward_impl方法代码，调用torch_npu.npu_fused_infer_attention_score并传入完整KV Cache](../figures/cases/ascend_qwen3_embedding_prefix_caching_inconsistency/forward_impl_code.png)
 
 于是猜测，统一 Attention 计算流程后可以解决上述精度问题。
 

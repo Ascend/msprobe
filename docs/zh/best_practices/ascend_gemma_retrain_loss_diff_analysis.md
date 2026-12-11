@@ -4,7 +4,7 @@
 
 ## 问题背景
 
-在昇腾平台上训练 Gemma 模型时，同样的权重与配置进行两遍训练，有时会出现 Loss/grad_norm 差异偏大的现象，给结果稳定性和问题定位带来困扰。
+在昇腾平台上训练Gemma模型时，同样的权重与配置进行两遍训练，有时会出现Loss/grad_norm差异偏大的现象，给结果稳定性和问题定位带来困扰。
 
 ## 问题现象
 
@@ -25,9 +25,9 @@
 
 ## 定位过程
 
-使用 msprobe 工具对不开启确定性、加载权重的训练 dump 一遍数据，通过可视化工具的溢出检测功能可以看到 RMSNorm 反向位于 high level；进一步查看对应的前向过程 dump 数据，发现权重的统计值很大。
+使用 msProbe 工具对不开启确定性、加载权重的训练 dump 一遍数据，通过可视化工具的溢出检测功能可以看到 RMSNorm 反向位于 high level；进一步查看对应的前向过程 dump 数据，发现权重的统计值很大。
 
-![msprobe可视化工具溢出检测结果界面，RMSNorm反向算子被标记为high level异常](../figures/cases/ascend_gemma_retrain_loss_diff_analysis/overflow_detect_high_level.png)
+![msProbe可视化工具溢出检测结果界面，RMSNorm反向算子被标记为high level异常](../figures/cases/ascend_gemma_retrain_loss_diff_analysis/overflow_detect_high_level.png)
 
 ![前向过程dump数据的权重统计值分布图，RMSNorm权重数值明显超出正常范围](../figures/cases/ascend_gemma_retrain_loss_diff_analysis/dump_weight_stats.png)
 
@@ -35,7 +35,7 @@
 
 从现象上看，数值每经过一层都在迅速增大。
 
-![各层RMSNorm输入数值量级变化趋势图，随层数加深逐层放大约百倍](../figures/cases/ascend_gemma_retrain_loss_diff_analysis/value_range_growth.png)
+![各层RMSNorm权重数值量级变化趋势图，前几层在正常范围，深层逐层放大约百倍](../figures/cases/ascend_gemma_retrain_loss_diff_analysis/value_range_growth.png)
 
 具体来看，前几层尚在正常范围，后面的层每经过一次 RMSNorm，数值量级约放大百倍。
 

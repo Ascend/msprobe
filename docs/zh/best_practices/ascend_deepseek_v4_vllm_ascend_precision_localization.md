@@ -91,9 +91,9 @@ Pro 模型的空响应问题排查过程如下：
 
 通过手动在 KV Cache 压缩算子（compressor）前后插入打点日志，发现执行完 compressor 算子后，`compressor_attn_cache` 中出现 NaN 值。
 
-![](../figures/cases/ascend_deepseek_v4_vllm_ascend_precision_localization/compressor_nan_debug_log.png)
+![compressor 算子前后打点日志截图，执行后 compressor_attn_cache 中出现 NaN 值](../figures/cases/ascend_deepseek_v4_vllm_ascend_precision_localization/compressor_nan_debug_log.png)
 
-![](../figures/cases/ascend_deepseek_v4_vllm_ascend_precision_localization/compressor_tensor_extreme_values.png)
+![compressor_kv_state 与 compressor_score_state 张量数据截图，每个 token 最后一列出现极大/极小值](../figures/cases/ascend_deepseek_v4_vllm_ascend_precision_localization/compressor_tensor_extreme_values.png)
 
 #### 根因定位
 

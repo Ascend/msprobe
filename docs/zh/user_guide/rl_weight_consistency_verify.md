@@ -26,7 +26,7 @@ UWC 将完整的权重同步链路解耦为三个相互独立、可单独开关�
    - 验证点：P0 vs P2。
    - 含义：对比原始权重 P0 和转换后的权重 P2 是否一致。
    - 目的：通过验证Bridge前后的模型权重是否一致来判断格式转换代码的正确性。
-2. transformer 加载初始 HF 格式的模型权重，对同一输入执行一次前向传播，输出的 logits 为 G0；veRL 加载由 load_weights 转换而来的 mcore 格式模型权重，对同一输入执行一次前向传播（或 Rollout 阶段的前向计算），输出的 logits 为 G1。
+2. transformers 加载初始 HF 格式的模型权重，对同一输入执行一次前向传播，输出的 logits 为 G0；veRL 加载由 load_weights 转换而来的 mcore 格式模型权重，对同一输入执行一次前向传播（或 Rollout 阶段的前向计算），输出的 logits 为 G1。
    - 验证点：G0 vs G1。
    - 含义：对比 G0 和 G1 是否一致。
    - 目的：验证 load_weights 阶段的正确性。如果 load_weights 转换正确，且 HF 模型与 mcore 模型架构完全一致，那么 G0 ≈ G1（允许微小的浮点数精度差异，如 10⁻⁵ 级别）；如果 G0 和 G1 差异巨大，说明 load_weights 转换出错，或者模型架构、配置不匹配。
@@ -35,14 +35,14 @@ UWC 将完整的权重同步链路解耦为三个相互独立、可单独开关�
 
 共享内存或 IPC 在某些极端并发或内存对齐情况下可能导致数据截断或错位，此阶段验证传输的完整性。
 
-- 动作：通过共享内存或 IPC（进程间通信）将权重从训练进程传输到推理进程。
+- 动作：通过共享内存或 IPC（Inter-Process Communication，进程间通信）将权重从训练进程传输到推理进程。
 - 验证点：P2_sender（同步时刻 sender 实际发送的 HF 权重）vs P5（Receiver 收到的 HF 权重）。
 - 含义：对比 P2_sender 和 P5 是否一致。
 - 目的：确保跨进程、跨节点传输后，权重数值完全一致。确保传输通道没有损坏数据。
 
 #### 阶段3：推理侧加载校验（Loading）
 
-训练侧（veRL）切换到推理侧（vLLM）时，模型权重加载正确性的最终验证环节。
+训练侧（veRL）切换到推理侧（vLLM）时，是模型权重加载正确性的最终验证环节。
 
 该阶段包含两层防御机制：
 
@@ -59,11 +59,11 @@ UWC 将完整的权重同步链路解耦为三个相互独立、可单独开关�
 >
 > 推理侧只做dummy vs safetensors 差分测试和data_ptr 指针偏移验证，不做分片反向还原。
 
-### 1.2 核心价值与解决的问题
+### 1.3 核心价值与解决的问题
 
-- **权重不一致来源难以定位**：训练侧权重经过 bridge 转换、跨进程传输、vLLM 加载三道工序才到达推理侧，任一环节出错都会导致 RL 推理乱码，且极难排查。UWC 把链路拆成三段，每段产出独立的比对报告，能**快速定位不一致发生在哪一段**（bridge 转换 / 传输通道 / vLLM 加载）。
-- **"dummy 权重"难以区分**：通过 sender 侧 `vs_P0_max_diff` 实时抽样诊断 + receiver 侧数值比对，能区分"传输了错误权重"与"漏同步了某些层"。
-- **漏同步定位到具体层**：推理侧 data_ptr 指针偏移验证，能精确到"哪一层的参数没有被 `load_weights` 覆盖"。
+- **权重不一致来源难以定位**：训练侧权重经过 Bridge 转换、跨进程传输、vLLM 加载三道工序才到达推理侧，任一环节出错都会导致 RL 推理乱码，且极难排查。UWC 把链路拆成三段，每段产出独立的比对报告，能**快速定位不一致发生在哪一段**（Bridge 转换 / 传输通道 / vLLM 加载）。
+- **“dummy 权重”难以区分**：通过 sender 侧 `vs_P0_max_diff` 实时抽样诊断 + receiver 侧数值比对，能区分“传输了错误权重”与“漏同步了某些层”。
+- **漏同步定位到具体层**：推理侧 data_ptr 指针偏移验证，能精确到“哪一层的参数没有被 `load_weights` 覆盖”。
 - **黑盒行为兜底**：dummy vs safetensors 差分测试不依赖内部实现，直接对比两次 RL 首步推理输出，作为行为级校验。
 
 ## 2. 适用模型与环境
@@ -526,7 +526,7 @@ python -m verl.utils.uwc.offline.uwc_compare --dump_dir $UWC_DUMP_DIR --stage 2
 
 > 推理侧只做**指针偏移（data_ptr）验证** + **dummy vs safetensors 差分测试**，不做分片反向还原。
 
-**① dummy vs safetensors 差分测试**（黑盒行为校验，"某些层漏同步"）：
+**① dummy vs safetensors 差分测试**（黑盒行为校验，“某些层漏同步”）：
 
 ```bash
 # 分别用 load_format=dummy / load_format=safetensors 各跑一次 RL 首步，
@@ -542,8 +542,8 @@ python -m verl.utils.uwc.offline.stage3_diff_test \
 | dummy 乱码 | safetensors 乱码 | 结论 |
 |-----------|----------------|------|
 | 是 | 否 | 某些层漏同步 → 查 vLLM load_weights 覆盖范围 |
-| 是 | 是 | 同步的是错误值 → 回查阶段 1/2 |
-| 否 | 否 | 阶段 3 通过 |
+| 是 | 是 | 同步的是错误值 → 回查阶段1/2 |
+| 否 | 否 | 阶段3通过 |
 | 否 | 是 | （罕见）safetensors 加载问题或同步覆盖坏了正确权重 |
 
 **② data_ptr 指针偏移验证**（精确定位具体哪层漏同步）：
@@ -595,24 +595,24 @@ $UWC_DUMP_DIR/
 
 | 阶段 | 比对 | 容差 |
 |------|------|------|
-| 阶段1 export | P0 vs P2 | `atol=1e-3`（bf16 量级） |
-| 阶段1 load | G0 vs G1 | avg_cos>0.99 且 max/min_cos>=0.95 |
+| 阶段1 export | P0 vs P2 | `atol=1e-3`（bf16量级） |
+| 阶段1 load | G0 vs G1 | avg_cos>0.99且max/min_cos>=0.95 |
 | 阶段2 传输 | P2_sender vs P5 | `exact=True`（`max_abs_diff==0`） |
-| 阶段3 推理侧 | dummy vs safetensors 差分 + data_ptr 指针偏移 | 行为判定（差分矩阵）+ ptr 是否变化 |
+| 阶段3 推理侧 | dummy vs safetensors差分 + data_ptr指针偏移 | 行为判定（差分矩阵）+ ptr是否变化 |
 
 > 阶段3 不做分片反向还原（P5 vs P7 数值比对不在范围内）。
 
 ### 7.2 使用约束
 
-- **阶段2 必须用同步时刻的 P2_sender**，不能用 init 时刻的 P2——训练后权重已变化，init 时刻 P2 会合法误报
-- **阶段1 前向校验约束**（`forward_verify.py`）：fp32 跑前向、固定 input_ids、TP=1 PP=1、关闭序列并行（SP）、两侧都 eval 模式关闭 dropout、attention 实现 / RoPE / norm eps / 激活函数两侧对齐（建议从同一份 config.json 派生）
-- **P0/P2/P2_sender/P5 每 rank 内容相同**，比对只用 rank 0，采集也只落盘 rank 0
-- **阶段3 推理侧只做指针偏移验证**：data_ptr 判定"该层参数是否被 load_weights 覆盖"（ptr_after==ptr_before → 漏同步），配合 dummy vs safetensors 差分做行为校验；**不做**分片反向还原的验证与实现
+- **阶段2 必须用同步时刻的P2_sender**，不能用init时刻的P2——训练后权重已变化，init时刻P2会合法误报
+- **阶段1 前向校验约束**（`forward_verify.py`）：FP32跑前向、固定input_ids、TP=1 PP=1、关闭序列并行（SP）、两侧都eval模式关闭 dropout、attention 实现 / RoPE / norm eps / 激活函数两侧对齐（建议从同一份config.json派生）
+- **P0/P2/P2_sender/P5 每 rank 内容相同**，比对只用rank 0，采集也只落盘rank 0
+- **阶段3 推理侧只做指针偏移验证**：data_ptr判定“该层参数是否被load_weights覆盖”（ptr_after==ptr_before → 漏同步），配合dummy vs safetensors差分做行为校验；**不做**分片反向还原的验证与实现
 
 ### 7.3 已知局限
 
-- 阶段3 差分测试抓不住"首步后才坏"的指针复用问题（`param.data` 别名传入 buffer 后被复用），需要配合 data_ptr 或多步跨 sync 测试
-- 阶段2 只比发送端与接收端，定位不到"拷贝操作错"还是"传输通道错"；需要时可加中间采集点 P2' 做三点比对
+- 阶段3 差分测试抓不住“首步后才坏”的指针复用问题（`param.data` 别名传入 buffer 后被复用），需要配合 data_ptr 或多步跨 sync 测试
+- 阶段2 只比发送端与接收端，定位不到“拷贝操作错”还是“传输通道错”；需要时可加中间采集点 P2' 做三点比对
 - 阶段1 的 P0 vs P2 命名归一化依赖模型结构（qkv/gate_up 合并规则），不同架构需核对 `name_normalizer.py`
 
 ---

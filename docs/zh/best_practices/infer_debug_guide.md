@@ -38,7 +38,7 @@
 
 ## 3. 模型推理常见精度问题总结
 
-大语言模型推理常见精度问题，可以分为精度误差和实践错误，其中在推理部署中当前精度问题主要以实践错误为主。实践错误原因主要包括：
+大语言模型推理常见精度问题，可以分为精度误差和实践错误，其中在推理部署中当前精度问题以实践错误为主。实践错误原因主要包括：
 
 1. **模型配置**
 
@@ -46,7 +46,7 @@
 
    1. 权重错误会影响WordEmbedding词表、Linear、LayerNorm、LmHead。
 
-   2. 参数配置包括padding方式，模型config设置，例如pad_token_id、eos_token_id、max sequence等，可以通过对齐config来规避错误。
+   2. 参数配置包括padding方式、模型config设置，例如pad_token_id、eos_token_id、max sequence等，可以通过对齐config来规避错误。
 
 2. **模型结构错误（代码实现错误等）**
 
@@ -89,9 +89,9 @@
 
 - **三方库版本比对**
 
-    通过git分支检查MindIE、vLLM、Transformers等三方库版本是否与标杆对齐。
+    通过git分支检查MindIE、vLLM、Transformers等第三方库版本是否与标杆对齐。
 
-    通过pip list检查PyTorch、torch_npu等第三方库版本是否与标杆对齐。
+    通过pip list检查PyTorch、TorchNPU等第三方库版本是否与标杆对齐。
 
 - **数据读取检查**
 
@@ -169,7 +169,7 @@ seed_all(seed=1234, mode=True, rm_dropout=True, is_enhanced=False)
 
 在大模型推理精度定位场景下，通常会出现两个模型在同一数据集下，表现不一致的情况。比如，问题场景下，经过数据集评测，发现有个问题出现回答错误的情况，但是同样的这个问题，其标杆场景下的结果却是正确的，这时我们就称这个问题为badcase。
 
-在选取到badcase之后，后续的问题就可以演变为单case问题进行定位。后续操作会在第四章节精度问题分场景定位中逐步体现。
+在选取到badcase之后，后续的问题就可以演变为单case问题进行定位。后续操作会在第五章节精度问题分场景定位中逐步体现。
 
 ## 5. 精度问题分场景定位
 
@@ -235,7 +235,7 @@ vLLM场景的精度问题定位，主要使用msProbe工具下的dump和比对�
 
 1. 添加初始化。
 
-    NPU -> 在model_runner_v1.py中添加：（位置 vllm_ascend/worker/model_runner_v1.py NPUModelRunner.init函数）。
+    NPU -> 在model_runner_v1.py中添加：（位置vllm_ascend/worker/model_runner_v1.py NPUModelRunner.init函数）。
 
     ![V1 eager场景在NPUModelRunner.init中添加debugger初始化代码的位置](https://raw.gitcode.com/user-images/assets/7898473/84fc8c8a-897e-4ac6-b791-aaf55654eda2/image.png)
 
@@ -276,7 +276,7 @@ GPU->vllm/v1/worker/gpu_model_runner.py GPUModelRunner.execute_model
 
 ##### 5.1.1.2 定位流程
 
-针对于单case可复现的精度问题的定位流程，可以总结为以下三个阶段：
+针对单case可复现的精度问题的定位流程，可以总结为以下三个阶段：
 
 ![单case可复现精度问题定位流程图，依次经过定位前置操作、定位过程操作与定位结果分析](https://raw.gitcode.com/user-images/assets/7898473/dd6bf3db-d722-43da-9df0-1daa297feffb/image.png)
 
@@ -284,7 +284,7 @@ GPU->vllm/v1/worker/gpu_model_runner.py GPUModelRunner.execute_model
 
 其中精度标杆在该场景下，可能来自于GPU，也可能来自于历史精度正常版本的NPU基线。
 
-模型配置检查和随机性固定，可以参考 [3.1 检查checklist](#41-检查checklist)和[3.2 问题复现前置操作](#42-问题复现前置操作)，针对于vLLM场景，需要同时设置固定采样随机性：temperature为0。
+模型配置检查和随机性固定，可以参考[4.1 检查checklist](#41-检查checklist)和[4.2 问题复现前置操作](#42-问题复现前置操作)，针对于vLLM场景，需要同时设置固定采样随机性：temperature为0。
 
 ![vLLM场景定位前置操作中设置固定采样随机性temperature为0的配置截图](https://raw.gitcode.com/user-images/assets/7898473/425c6827-f81f-4c7c-8a5b-5a4ffd8f4a80/image.png)
 
@@ -435,4 +435,4 @@ pip install ./mindstudio_probe*.whl
 
 从上图比对结果中可以看出，“0_AddBF16Kernel”算子可能存在精度问题。
 
-找到可疑算子后，可使用dump数据，进行单算子复现，进一步确认是因为算子问题，还是因为内存踩踏等其它问题导致的精度问题。
+找到可疑算子后，可使用dump数据，进行单算子复现，进一步确认是因为算子问题，还是因为内存踩踏等其他问题导致的精度问题。

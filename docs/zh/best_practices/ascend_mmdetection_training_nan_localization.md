@@ -81,7 +81,7 @@ export HCCL_EXEC_TIMEOUT=3600
 
 ![monitor工具采集的NaN预警日志截图，日志中标注出最先出现NaN的迭代位置](../figures/cases/ascend_mmdetection_training_nan_localization/monitor_nan_warning.png)
 
-根据预警找到对应的落盘数据（某步的 rank6中unreduce），首次出现 nan，后续 post grad 均为 nan。
+根据预警找到对应的落盘数据（某步的 rank6中unreduce），首次出现 NaN，后续 post grad 均为 nan。
 
 ![落盘dump数据中某步rank6的unreduce阶段张量数值明细，首次出现nan](../figures/cases/ascend_mmdetection_training_nan_localization/dump_rank6_unreduce_nan.png)
 

@@ -4,15 +4,15 @@
 
 **问题现象**
 
-在模型训练场景下，使用seed_all接口同时固定随机性和开启计算、通信确定性计算，能够保证模型执行两次得到的loss和gnorm结果完全一样。如果使能工具后loss或者gnorm出现偏差，可能是以下原因导致。
+在模型训练场景下，使用seed_all接口同时固定随机性和开启计算、通信确定性计算，能够保证模型执行两次得到的loss和gnorm结果完全一样。如果使能msProbe工具后loss或者gnorm出现偏差，可能是以下原因导致。
 
 **原因分析**
 
 工具引入同步导致计算结果变化：
 
-工具采集统计量数据时，会涉及到将device上的tensor计算后的统计量信息通过item传到CPU侧，再落盘到json文件中，item操作是一个同步的操作，可能会导致模型的计算结果出现变化。**一般的现象是模型计算出现NaN，且在使用工具时问题会复现，未使用工具时问题不再出现。**
+工具采集统计量数据时，会涉及将Device上的Tensor计算后的统计量信息通过item传到CPU侧，再落盘到json文件中，item操作是一个同步的操作，可能会导致模型的计算结果出现变化。**一般的现象是模型计算出现NaN，且在使用工具时问题会复现，未使用工具时问题不再出现。**
 
-ASCEND_LAUNCH_BLOCKING是一个环境变量，用于控制在PyTorch训练或在线推理场景中算子的执行模式。当设置为“1”时，算子将采用同步模式运行。因此如果出现加工具后计算结果变化，可以设置ASCEND_LAUNCH_BLOCKING为1，如果结果仍然发生变化，则说明是由于同步引起的结果改变。这个时候需要复现问题现象完成问题定位，推荐使用msProbe工具的异步dump功能，具体使用方式可查看[config配置](../user_guide/dump/config_json_introduct.md)中的async_dump字段。
+`ASCEND_LAUNCH_BLOCKING`是一个环境变量，用于控制在PyTorch训练或在线推理场景中算子的执行模式。当设置为“1”时，算子将采用同步模式运行。因此如果出现添加工具后计算结果变化，可以设置ASCEND_LAUNCH_BLOCKING为1，如果结果仍然发生变化，则说明是由于同步引起的结果改变。这个时候需要复现问题现象完成问题定位，推荐使用msProbe工具的异步dump功能，具体使用方式可查看[config配置](../user_guide/dump/config_json_introduct.md)中的async_dump字段。
 
 **解决方案**
 
@@ -92,7 +92,7 @@ if __name__ == "__main__":
 
    - 输入或者输出参数本身是一个None值。
    - 输入参数或输出参数类型当前工具不支持，会有日志打印提醒。
-   - 输入或者输出tensor的dtype为bool时，Mean和Norm等字段为null。
+   - 输入或者输出Tensor的dtype为bool时，Mean和Norm等字段为null。
 
 2. 如果存在namedtuple类型的数据作为nn.Module的输出，工具会将各字段数据dump下来，但是输出数据类型会被转成tuple，原因是什么？
    - 这是由于PyTorch框架自身，在注册module的backward hook时，会将namedtuple类型转成tuple类型。
@@ -119,7 +119,7 @@ if __name__ == "__main__":
 
 4. 在使用L0 dump时，发现有些module的数据没有采集下来，原因是什么？
    - 确认日志打印中是否存在`The {module_name} has registered deprecated register_backward_hook`信息，该信息说明module挂载了被PyTorch框架废弃的register_backward_hook，这与工具使用的register_full_backward_hook接口会产生冲突，故工具会跳过该module的反向数据采集。
-   - 如果您希望所有module数据都能采集下来，可以将模型中使用的register_backward_hook接口改为PyTorch框架推荐的register_full_backward_pre_hook或register_full_backward_hook接口。
+   - 如果希望所有module数据都能采集下来，可以将模型中使用的register_backward_hook接口改为PyTorch框架推荐的register_full_backward_pre_hook或register_full_backward_hook接口。
 
 5. 在vLLM场景下进行数据dump时，发现报错：`RuntimeError: Expected all tensors to be on the same device, but found at least two devices, cpu and npu:0!`
    - 这是因为工具的debugger实例化早于LLM实例化导致的，解决方法就需要将debugger的实例化移至LLM实例化之后进行，可参考下方示例：
@@ -160,13 +160,13 @@ if __name__ == "__main__":
 
    答：请使用最新版本的工具。
 
-4. Dropout算子，CPU和NPU的随机应该不一样，为什么结果比对是一致的？
+4. Dropout算子，CPU和NPU的随机性应该不一样，为什么结果比对是一致的？
 
    答：这个结果是正常的，工具对该算子有特殊处理，只判定置为0的位置比例大约和设定p值相当。
 
-5. 为什么浮点型数据bench和CPU的dtype不一致？
+5. 为什么浮点型数据标杆数据和CPU的dtype不一致？
 
-   答：对于fp16的数据，CPU会提升一个精度fp32去计算，这是和算子那边对齐的精度结论，CPU用更高精度去计算会更接近真实值。
+   答：对于FP16的数据，CPU会提升一个精度FP32去计算，这是和算子那边对齐的精度结论，CPU用更高精度去计算会更接近真实值。
 
 6. Tensor魔法函数具体对应什么操作？
 
@@ -235,7 +235,7 @@ npu_scaled_masked_softmax融合算子工具已支持dump，本例仅供参考。
 
 2. 如何dump算子级的数据？
 
-   答：需要配置level为L2模式。
+   答：需要在config.json中将level配置为L2。
 
 3. 工具比对发现NPU和标杆数据的API无法完全对齐？
 
@@ -283,7 +283,7 @@ npu_scaled_masked_softmax融合算子工具已支持dump，本例仅供参考。
 
 7. dump.json文件中的某些API的dtype类型为float16，但是读取此API的npy文件显示的dtype类型为float32。
 
-    答：msProbe工具在dump数据时需要将原始数据从NPU to CPU上再转换为numpy类型，NPU to CPU的逻辑和GPU to CPU是保持一致的，都存在dtype可能从float16变为float32类型的情况，如果出现dtype不一致的问题，最终采集数据的dtype以pkl文件为准。
+    答：msProbe工具在dump数据时需要将原始数据从NPU to CPU上再转换为NumPy类型，NPU to CPU的逻辑和GPU to CPU是保持一致的，都存在dtype可能从float16变为float32类型的情况，如果出现dtype不一致的问题，最终采集数据的dtype以pkl文件为准。
 
 8. 使用dataloader后raise异常Exception("msprobe: exit after iteration {}". format(max(self.config.step)))。
 

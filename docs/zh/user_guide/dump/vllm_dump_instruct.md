@@ -10,14 +10,14 @@ msProbe工具支持在vLLM推理场景中采集模型执行过程中的中间过
 
 | 实现 | 硬件 | PyTorch Eager 模式 | PyTorch 图模式 | 使用方式 |
 |------|------|:---:|:---:|---------|
-| `vllm-ascend` | NPU | ✅ | ✅ | 参考vLLM Ascend官方《[MSProbe 调试指南](https://docs.vllm.ai/projects/ascend/zh-cn/latest/developer_guide/performance_and_debug/msprobe_guide.html)》 |
+| `vllm-ascend` | NPU | ✅ | ✅ | 参考vLLM Ascend官方《[msProbe 调试指南](https://docs.vllm.ai/projects/ascend/zh-cn/latest/developer_guide/performance_and_debug/msprobe_guide.html)》 |
 | 社区原生vLLM | GPU | ✅ | ❌ | 在`GPUModelRunner`中接入`PrecisionDebugger`接口，详见本文后续章节 |
 
-dump `statistics`模式的性能膨胀大小与`tensor`模式采集的数据量大小，可以参考[dump基线](../../baseline/pytorch_data_dump_perf_baseline.md)。
+此外，关于dump `statistics`模式的性能膨胀大小与`tensor`模式采集的数据量大小，可以参考[dump基线](../../baseline/pytorch_data_dump_perf_baseline.md)。
 
 **注意**：
 
-* 社区原生vLLM（GPU）仅支持 Eager 模式采集数据，启动服务时需要指定`--enforce-eager`参数。vllm-ascend（NPU）场景同时支持 Eager 和图模式，具体配置请参考上述官方调试指南。
+* 社区原生vLLM（GPU）仅支持Eager模式采集数据，启动服务时需要指定`--enforce-eager`参数。vllm-ascend（NPU）场景同时支持Eager和图模式，具体配置请参考上述官方调试指南。
 * `vllm-ascend`场景推荐直接复用官方已集成能力，通过`--additional-config`传入`dump_config_path`。
 * `PrecisionDebugger`的初始化位置应尽量靠前，建议放在`GPUModelRunner.__init__`中模型执行逻辑开始前的位置，确保相关API能够被工具封装。
 * `execute_model`通常较长，建议采用最省事的方式，在`start`后使用`try...finally`统一包裹，并在`finally`中调用`stop`和`step`；如果不方便整体包裹，也可以在各个`return`前补充`stop`和`step`调用，否则可能导致`dump.json`等结果文件落盘不完整。
@@ -33,7 +33,7 @@ dump `statistics`模式的性能膨胀大小与`tensor`模式采集的数据量�
     - conv3d
   ```
 
-  删除API的场景：部分模型代码逻辑会存在API原生类型校验，工具执行dump操作时，对模型的API封装可能与模型的原生API类型不一致，此时可能引发校验失败，详见《FAQ》中“[异常情况](../../support/faq.md#异常情况)”的第10条。
+  删除API的场景：部分模型代码逻辑会存在API原生类型校验，工具执行dump操作时，对模型的API封装可能与模型的原生API类型不一致，此时可能引发校验失败，详见《FAQ》中“[异常情况](../../support/faq.md#异常情况)”的第9条。
 
 ## 使用前准备
 
@@ -45,7 +45,7 @@ dump `statistics`模式的性能膨胀大小与`tensor`模式采集的数据量�
 
 仅支持采集基于PyTorch框架实现的模型。
 
-当前在图模式下不支持低精度场景（`fp8`/`fp4`）的数据采集与结果分析；vLLM 图模式采集时建议使用 `fp16`/`bf16`/`fp32` 等常规精度配置。
+当前在图模式下不支持低精度场景（`fp8`/`fp4`）的数据采集与结果分析；vLLM图模式采集时建议使用 `fp16`/`bf16`/`fp32` 等常规精度配置。
 
 ## vllm-ascend场景
 
@@ -64,7 +64,7 @@ vllm serve Qwen/Qwen2.5-0.5B-Instruct \
   --additional-config '{"dump_config_path": "/data/msprobe_config.json"}'
 ```
 
->[!NOTE]
+> [!NOTE]
 >
 >该方式适用于已集成msProbe能力的`vllm-ascend`，无需再手工修改`GPUModelRunner`实现。
 
@@ -72,7 +72,7 @@ vllm serve Qwen/Qwen2.5-0.5B-Instruct \
 
 1. 修改vllm-ascend代码
 
-   找到vllm-ascend框架`NPUModelRunner`类所属文件：vllm_ascend/worker/model_runner_v1.py
+   找到vllm-ascend框架`NPUModelRunner`类所属文件：`vllm_ascend/worker/model_runner_v1.py`
 
    - 修改`NPUModelRunner`类的`execute_model`方法中的`self._start_dump_data`所有调用点。
 
@@ -161,11 +161,11 @@ vllm serve Qwen/Qwen2.5-0.5B-Instruct \
          }'
    ```
 
-### Aclgraph图模式
+### ACLGraph图模式
 
 #### 单点采集
 
-图模式下，通过 PrecisionDebugger 完成整网数据采集并定位到疑似异常算子后，可以使用 `acl_save` 接口对特定张量进行单点保存，做更精细的逐层分析。
+图模式下，通过PrecisionDebugger完成整网数据采集并定位到疑似异常算子后，可以使用 `acl_save` 接口对特定张量进行单点保存，做更精细的逐层分析。
 
 **使用方式**：在模型前向代码中，对需要保存的张量调用 `acl_save(tensor, path)` 即可。
 
@@ -183,7 +183,7 @@ def forward(self, x):
 
 `acl_save` 会在指定路径下生成 `.pt` 文件（文件名自动追加序号，如 `linear_out_0.pt`、`linear_out_1.pt`），可通过 `torch.load()` 直接读取分析。
 
-多卡场景下，需要按 rank 区分保存路径：
+多卡场景下，需要按rank区分保存路径：
 
 ```python
 acl_save(tensor, f'./dump/rank{torch.distributed.get_rank()}/tensor.pt')

@@ -1,5 +1,7 @@
 # SDXL模型迁移昇腾NPU训练Loss为NaN：Flash Attention Scale参数对齐实践
 
+本文档介绍SDXL模型迁移至昇腾NPU平台训练时Loss出现NaN问题的定位过程，通过数据Dump、跨设备比对与算子参数对齐确认根因为Flash Attention的Scale参数默认值不一致，适用于进行Attention类算子跨平台迁移的开发者。
+
 ## 背景概述
 
 在将基于 PyTorch 的 Stable Diffusion XL（SDXL）模型迁移至昇腾 NPU 平台进行微调训练时，遇到训练初期 Loss 发散为 NaN 的问题。该问题仅在启用 Flash Attention 算子时出现，具有典型的跨平台算子行为差异特征，且与算子默认 Scale 参数设置密切相关。本文记录了通过数据 Dump、跨设备比对与算子参数对齐分析定位根因的过程，为类似迁移场景提供参考。

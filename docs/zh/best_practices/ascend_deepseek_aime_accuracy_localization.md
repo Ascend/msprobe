@@ -60,7 +60,7 @@
 
 **Step 2：Dump策略调整与陪跑数据过滤**
 
-使用Dump工具执行1次Prefill +多次Decode。发现P节点Tensor正常Dump，但D节点所有Dump的Tensor完全相同。进一步打印日志发现，D节点大量输入Tensor与输出Logits一致，但实际生成Token不同。
+使用Dump工具执行1次Prefill+多次Decode。发现P节点Tensor正常Dump，但D节点所有Dump的Tensor完全相同。进一步打印日志发现，D节点大量输入Tensor与输出Logits一致，但实际生成Token不同。
 
 经确认，D节点启动初期存在"陪跑数据"阶段，需等待P节点计算完成并下发KVCache。直接使用`--execute-range`捕获的实为陪跑数据。
 

@@ -1,5 +1,7 @@
 # 昇腾 NPU 上 vLLM-Omni Qwen-Image-Edit 出图异常：定位与解决实践
 
+本文档介绍昇腾NPU上vLLM-Omni Qwen-Image-Edit出图异常的排查与解决过程，从现象复现、模块定界到根因确认，定位出BF16算子精度差异导致与训练权重不匹配，并给出更换模型权重与调整Prompt的解决方案，适用于需要排查跨平台推理一致性问题的开发者。
+
 ## 背景概述
 
 在基于 vLLM-Omni 框架部署多模态大模型（如 Qwen-Image-Edit）提供推理服务的过程中，同一 Prompt 在不同硬件平台上可能产生不一致的输出结果。本文以 Qwen-Image-Edit 在昇腾 NPU 上的换脸用例为切入点，记录从现象复现、模块定界到根因确认的完整排查过程，并给出可落地的解决方案，为类似跨平台推理一致性问题提供参考。
@@ -30,21 +32,21 @@ base64 -d > output.png
 
 **输入图片：**
 
-![](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/input_original_cat.png)
+![第一张输入图：猫照片，头部用绿框标注出待替换区域](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/input_original_cat.png)
 
 **图1 original_cat.png**
 
-![](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/input_dog.png)
+![第二张输入图：狗照片，其脸部特征将被转换为3D卡通形象](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/input_dog.png)
 
 **图2 dog.png**
 
 **推理输出对比：**
 
-![](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/output_baseline_dog_face.png)
+![业界同类平台推理输出对比图：3D卡通形象为狗脸，符合预期结果](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/output_baseline_dog_face.png)
 
 **业界同类平台输出（符合预期：狗脸）**
 
-![](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/output_npu_human_face.png)
+![NPU推理输出对比图：同一请求生成3D卡通人脸而非狗脸，结果异常](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/output_npu_human_face.png)
 
 **NPU 输出（不符合预期：人脸）**
 
@@ -63,7 +65,7 @@ base64 -d > output.png
 
 ## 定位过程
 
-Qwen-Image-Edit 模型主要由三部分组成：视觉/文本编码器（Qwen2.5-VL）、变分自编码器（VAE）以及扩散模型（MMDit）。由于修改 Prompt 可消除问题，初步怀疑问题出在文本编码器（Text Encoder）模块。
+Qwen-Image-Edit 模型主要由三部分组成：视觉/文本编码器（Qwen2.5-VL）、变分自编码器（VAE）以及扩散模型（MMDiT）。由于修改 Prompt 可消除问题，初步怀疑问题出在文本编码器（Text Encoder）模块。
 
 ### Eager 模式验证
 
@@ -75,23 +77,23 @@ Qwen-Image-Edit 模型主要由三部分组成：视觉/文本编码器（Qwen2.
 
 为进一步验证，在 NPU 环境中加载业界同类平台环境上保存的 `prompt_embeds` Tensor 作为输入，重新运行推理。结果显示，NPU 输出了与业界同类平台一致的"狗脸"图片。这证实了**问题根源位于 Text Encoder 模块**，即两端对同一 Prompt 生成的文本嵌入向量存在差异。
 
-![](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/prompt_embeds_diff.png)
+![NPU与业界同类平台prompt_embeds张量的数值差异对比曲线](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/prompt_embeds_diff.png)
 
-![](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/prompt_embeds_replace_result.png)
+![替换为业界同类平台prompt_embeds后NPU重跑推理，输出恢复为狗脸](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/prompt_embeds_replace_result.png)
 
 ### 模块级精度数据采集
 
 使用 msProbe 工具采集 Text Encoder 的模块级精度数据。比对结果显示，首个显著差异点出现在 `visual.blocks.3` 下的 `Linear` 模块。虽然该处的平均值相对误差绝对值较小，且表现为输入差异，但结合后续实验，此处误差被后续层放大，最终影响了输出结果。
 
-![](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/visual_blocks3_linear_diff_1.png)
+![msProbe模块级精度比对：visual.blocks.3下Linear模块出现首个显著差异](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/visual_blocks3_linear_diff_1.png)
 
-![](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/visual_blocks3_linear_diff_2.png)
+![msProbe精度比对结果续图：visual.blocks.3 Linear模块的误差统计明细](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/visual_blocks3_linear_diff_2.png)
 
 ### VisionBlock 模块验证
 
 结合 msProbe 堆栈信息与 `transformers` 源码，确认 `visual.blocks` 模块主要用于提取 `image_features`。在 NPU 环境中，强制使用业界同类平台环境保存的 `image_embeds` Tensor 替换 NPU 计算得到的 `image_features` 作为后续模块输入。实验结果显示，NPU 推理输出与业界同类平台完全一致。这进一步确认了**差异发生在 `image_features` 的计算过程中**。
 
-![](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/image_embeds_replace_result.png)
+![替换image_features后推理输出：NPU与业界同类平台结果完全一致](../figures/cases/ascend_vllm_omni_qwen_image_edit_output_anomaly/image_embeds_replace_result.png)
 
 ### Linear 算子精度排查
 

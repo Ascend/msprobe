@@ -15,7 +15,7 @@ Monitor训练状态轻量化监测工具，能够在较低性能损耗下收集�
 **约束**
 
 - PyTorch场景：torch不低于**2.1**
-- MindSpore场景：mindspore不低于**2.4.10**，仅支持**MindSpore动态图**，支持**MSAdapter**套件
+- MindSpore场景：MindSpore不低于**2.4.10**，仅支持**MindSpore动态图**，支持**MSAdapter**套件
 
 ## 快速入门
 
@@ -218,7 +218,7 @@ model, optimizer, opt_param_scheduler = setup_model_and_optimizer(model_provider
 }
 ```
 
-开启 `stack_info` 后会采集监测的第一个step的所有module的堆栈信息，输出格式仅支持 csv。
+开启 `stack_info` 后会采集监测的第一个step的所有module的堆栈信息，输出格式仅支持csv。
 
 ### 指定监测对象
 
@@ -425,7 +425,7 @@ param_name可以通过nn.Module的接口`named_parameters()`获取。
 
 **异常事件排序**
 
-当模型训练过程中出现较多异常数据，需要对异常事件排序。工具提供topk的异常排序能力，按照api的执行顺序进行排序，便于定位首次异常点。异常分析命令示例：
+当模型训练过程中出现较多异常数据，需要对异常事件排序。工具提供topk的异常排序能力，按照API的执行顺序进行排序，便于定位首次异常点。异常分析命令示例：
 
 ```shell
 python3 -m msprobe.core.monitor.anomaly_processor -d $MONITOR_OUTPUT_DIR/anomaly_detected
@@ -442,7 +442,7 @@ python3 -m msprobe.core.monitor.anomaly_processor -d $MONITOR_OUTPUT_DIR/anomaly
 
 ### csv格式数据转tensorboard可视化显示
 
-**将csv数据转换为tensorboard格式数据。**
+**将csv数据转换为TensorBoard格式数据。**
 
 ```python
 from msprobe.pytorch.monitor.csv2tb import csv2tensorboard_by_step
@@ -529,7 +529,7 @@ export MONITOR_OUTPUT_DIR=/xxx/output_dir
 
 - **csv**
   监测结果写入csv文件中，可以通过`ndigits`字段设置小数位数。
-  表头为 vpp_stage | name | step | micro_step(optional) | *ops |。
+  表头为vpp_stage | name | step | micro_step(optional) | *ops |。
   仅在激活值监测的输出文件中包含micro_step。
   激活值监测的name为`<module_name>.<input or output>`，其他任务的name为`<param_name>`。
 

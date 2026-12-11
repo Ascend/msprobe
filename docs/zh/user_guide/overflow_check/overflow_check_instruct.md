@@ -82,7 +82,7 @@ Cannot find any anomaly node, no need to generate analyze file.
 
 **异常通信节点判定**
 
-通信节点按照功能分为有向节点，如`send`, `recv`, `scatter`, `gather`, `broadcast`, `reduce`等，以及无向节点，如`all_gather`, `all_reduce`, `reduce_scatter`, `all_to_all`等。
+通信节点按照功能分为有向节点，如`send`、`recv`、`scatter`、`gather`、`broadcast`、`reduce`等，以及无向节点，如`all_gather`、`all_reduce`、`reduce_scatter`、`all_to_all`等。
 
 对于有向节点，当src节点的input存在异常时，通常认为传入的数据中本身就存在异常，因此考虑异常节点发生在src节点所在rank的上一个或多个计算节点中；当src节点的input正常而output存在异常值，或dst节点的output存在异常值时，考虑是通信节点本身的操作产生了异常数据。
 

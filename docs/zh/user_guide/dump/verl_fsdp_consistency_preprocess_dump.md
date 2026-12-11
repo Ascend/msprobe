@@ -13,7 +13,7 @@
 * 推理运行分为 prefill 和 k 个 decode 两个步骤：
 
   1. 在 prefill 步骤时，推理输入为 prompt。
-  2. 在 k 个 decode 步骤时，kv cache 加上上一个 decode 得到的输出 token，最终输出推理的 response。
+  2. 在 k 个 decode 步骤时，KV cache 加上上一个 decode 得到的输出 token，最终输出推理的 response。
 
 * 训练运行时，输入为 prompt 加上推理输出的 response，最终输出 logits。
 
@@ -39,7 +39,7 @@
       - train_ppo_mini_batch_size: 每个 mini batch 的样本数量。
       - n_resp_per_prompt: 每个提示（prompt）下的响应数。
       - train_ppo_micro_batch_size_per_gpu: 每个GPU上处理的 micro batch 大小。
-      - DP: 数据并行度。
+      - DP: 数据并行。
 
    上述参数在脚本中具体修改为：
 

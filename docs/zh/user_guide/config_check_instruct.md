@@ -109,7 +109,7 @@ msprobe config_check -d [<*.sh> <*.yaml>] [-o <output_file_path>]
 1.
    在训练流程执行到的第一个Python脚本开始处添加如下代码：
 
-   ```Python
+   ```python
    from msprobe.core.config_check import ConfigChecker
    ConfigChecker.apply_patches(fmk)
    ```

@@ -1,5 +1,7 @@
 # vLLM KV Cache统计值采集
 
+本文档介绍vLLM KV Cache统计值采集功能，按步采集每个token的KV Cache统计值、序列位置与物理槽位并按rank、请求和步号写入文件，适用于需要比对P/D两侧或不同步KV Cache数据、定位精度问题的用户。
+
 ## 简介
 
 KV Cache用于保存模型生成过程中各token的Key/Value数据。vLLM按缓存块（block）管理这些数据，一个缓存块包含多个token的存储槽位（slot）。调度器为每个请求安排使用的缓存块，模型执行时通过`block_table`指定读取的缓存块，通过`slot_mapping`指定各token的写入槽位。

@@ -1,6 +1,6 @@
 # 数据转换功能
 
-本文档介绍数据转换功能，提供将ATB场景的dump数据或adump数据转换为numpy（.npy）或PyTorch tensor（.pt）格式文件的能力，适用于需要进行dump数据分析和处理的用户。
+本文档介绍数据转换功能，提供将ATB场景的dump数据或adump数据转换为numpy（.npy）或PyTorch Tensor（.pt）格式文件的能力，适用于需要进行dump数据分析和处理的用户。
 
 ## 简介
 
@@ -11,7 +11,7 @@
 **环境准备**
 
 - 安装msProbe工具，详情请参考《[msProbe安装指南](../../install_guide/msprobe_install_guide.md)》。
-- 当指定转换格式为PyTorch tensor（.pt）时，需安装PyTorch。
+- 当指定转换格式为PyTorch Tensor（.pt）时，需安装PyTorch。
 - 转换adump数据时需要确保安装配套版本的CANN Toolkit开发套件包并配置CANN环境变量，具体请参见[CANN快速安装](https://www.hiascend.com/zh/cann/download)。
 
 **约束**
@@ -23,7 +23,7 @@
 
 **功能说明**
 
-将dump数据转换为numpy（.npy）或PyTorch tensor（.pt）格式文件。
+将dump数据转换为numpy（.npy）或PyTorch Tensor（.pt）格式文件。
 
 **命令格式**
 
@@ -53,4 +53,4 @@ msprobe parse -d /path/to/dump_file_directory -o /path/to/output
 
 **输出说明**
 
-上述示例执行完成后，在--output_path参数指定路径下生成--type参数指定的格式文件。--dump_path参数指定为单个文件时只转换单个文件；参数指定为目录时，转换该目录下的所有文件。
+上述示例执行完成后，在--output_path参数指定路径下生成--type参数指定的格式文件。--dump_path参数指定为单个文件时只转换单个文件；--dump_path参数指定为目录时，转换该目录下的所有文件。

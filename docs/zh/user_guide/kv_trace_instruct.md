@@ -50,7 +50,7 @@ vllm serve <model_path> --enforce-eager --additional-config '<additional_config>
 | `action` | 可选 | `log`（默认）：记录校验异常并继续推理；`raise`：记录校验异常并抛出 `KVGuardError`，推理引擎结束运行 |
 | `slot` | 可选 | 布尔值，默认 `false`。`true` 开启 slot 地址计划检查，配合 `enabled=true` 使用。适用场景见 [slot 参数说明](#slot_parameter) |
 
-**slot 参数说明**<a name="slot_parameter"></a>
+**slot参数说明**<a name="slot_parameter"></a>
 
 开启 `slot` 后，KV Trace 核对调度器给每个 token 分配的缓存槽位与模型输入指定的写入位置。slot 检查适用于仅解码器模型的常规解码。服务的实际运行配置启用双批次重叠（Dual Batch Overlap，DBO）或投机解码时，使用 `slot=false` 保留基础 KV Trace 记录。
 

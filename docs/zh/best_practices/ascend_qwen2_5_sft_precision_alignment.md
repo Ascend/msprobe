@@ -1,5 +1,7 @@
 # 昇腾 NPU 上 Qwen2.5 全参微调精度对齐：从数据预处理到 Pack 模式优化
 
+本文档介绍昇腾NPU上Qwen2.5系列模型全参微调的精度对齐方法，涵盖数据预处理对齐、Linear层精度差异处理、多轮对话Mask逻辑修正与Pack模式序列打包优化，适用于在MindSpeed-LLM与LLaMA-Factory之间排查跨平台精度差异的开发者。
+
 ## 1. 背景概述
 
 在基于 MindSpeed-LLM（昇腾 NPU）与 LLaMA-Factory（业界参考框架）进行 Qwen2.5 系列模型全参微调（SFT）的过程中，开发者常面临跨平台精度对齐的挑战。特别是在 BF16 精度下，由于底层算子实现、数据处理逻辑及分布式训练策略的差异，往往会出现 Loss 曲线不一致、多轮对话填充异常以及 Pack 模式下训练震荡等问题。
@@ -14,7 +16,7 @@
 2. **多轮对话异常**：在单轮对话场景下精度基本对齐，但在多轮对话场景中，昇腾 NPU 侧出现异常的填充值（-100），导致输入数据逻辑错误。
 3. **Pack 模式震荡**：开启 Pack 模式后，Loss 曲线出现周期性尖刺，且整体相对误差较大，难以收敛。
 
-![](../figures/cases/ascend_qwen2_5_sft_precision_alignment/loss_curve_diff.png)
+![LLaMA-Factory与MindSpeed-LLM全参微调Loss曲线对比，昇腾NPU侧Loss偏高，误差随训练步数扩大](../figures/cases/ascend_qwen2_5_sft_precision_alignment/loss_curve_diff.png)
 
 ## 3. 排查与解决过程
 
@@ -24,8 +26,8 @@
 
 缩小场景至单卡单层，关闭 Shuffle 后对比 Loss，发现即使只有一条数据，初始 Loss 也存在差异。通过打印 Attention Mask 和 Labels，发现昇腾 NPU 侧的 Labels 序列与参考框架侧存在一位差异。
 
-![](../figures/cases/ascend_qwen2_5_sft_precision_alignment/labels_mask_diff_1.png)
-![](../figures/cases/ascend_qwen2_5_sft_precision_alignment/labels_mask_diff_2.png)
+![昇腾NPU侧与参考框架侧单条数据的Attention Mask与Labels打印对比第一组，逐位置比对发现Labels错位一位](../figures/cases/ascend_qwen2_5_sft_precision_alignment/labels_mask_diff_1.png)
+![昇腾NPU侧与参考框架侧同一数据打印对比第二组，用于确认Labels序列与参考框架错位一位的具体位置](../figures/cases/ascend_qwen2_5_sft_precision_alignment/labels_mask_diff_2.png)
 
 **定位与解决**
 
@@ -62,11 +64,11 @@
 
 开启 Pack 模式后，8 卡单层与单卡 4 层 Loss 曲线对不齐。
 
-![](../figures/cases/ascend_qwen2_5_sft_precision_alignment/pack_mode_loss_misalign.png)
+![开启Pack模式后8卡单层与单卡4层训练的Loss曲线对比，两侧曲线走势不一致，难以对齐](../figures/cases/ascend_qwen2_5_sft_precision_alignment/pack_mode_loss_misalign.png)
 
 且每隔一个 Epoch 出现 Loss 尖刺。
 
-![](../figures/cases/ascend_qwen2_5_sft_precision_alignment/epoch_loss_spike.png)
+![Pack模式训练Loss曲线中每隔一个Epoch出现的周期性尖刺，尖刺位置对应Epoch结束边界](../figures/cases/ascend_qwen2_5_sft_precision_alignment/epoch_loss_spike.png)
 
 #### 3.3.1 注意力机制与输入对齐
 
@@ -96,7 +98,7 @@
 
 经过上述优化，Loss 曲线明显下降并趋于稳定。对比参考框架与昇腾 NPU 的 Loss 曲线，两者高度重合，精度对齐达标。
 
-![](../figures/cases/ascend_qwen2_5_sft_precision_alignment/final_aligned_loss_curves.png)
+![优化后参考框架与昇腾NPU的Loss曲线对比，两条曲线高度重合且Loss明显下降并趋于稳定](../figures/cases/ascend_qwen2_5_sft_precision_alignment/final_aligned_loss_curves.png)
 
 ## 4. 总结与建议
 

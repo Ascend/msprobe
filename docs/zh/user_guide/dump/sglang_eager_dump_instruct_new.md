@@ -1,6 +1,6 @@
 # SGLang精度数据采集（SGLang版本>=0.5.11）
 
-本文档介绍SGLang精度数据采集，指导在SGLang框架的ModelRunner核心类中添加PrecisionDebugger接口并启动推理，采集模型运行过程中的精度数据，适用于使用SGLang框架进行模型推理的用户。
+本文档介绍SGLang精度数据采集方法，指导通过启动参数`--msprobe-dump-config`使能SGLang框架原生内置的msProbe工具并启动推理，采集模型运行过程中的精度数据，适用于使用SGLang框架进行模型推理的用户。
 
 ## 简介
 
@@ -65,7 +65,7 @@ dump "statistics"模式的性能膨胀大小与"tensor"模式采集的数据量�
 
 2. SGLang框架中使能msProbe工具
 
-   `SGLang`已原生内置msProbe工具，启动服务时可直接通过`--msprobe-dump-config`传入dump配置文件路径。官方文档当前给出的示例如下：
+   SGLang已原生内置msProbe工具，启动服务时可直接通过`--msprobe-dump-config`传入dump配置文件路径。官方文档当前给出的示例如下：
    
    ```shell
    python3 -m sglang.launch_server \

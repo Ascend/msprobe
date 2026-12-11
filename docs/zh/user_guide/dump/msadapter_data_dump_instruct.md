@@ -182,7 +182,7 @@ dump接口详细介绍请参见[接口介绍](#接口介绍)章节。
 
     dump参数详细介绍请参见《[config.json配置文件介绍](./config_json_introduct.md)》。
 
-2. 编写模型训练脚本`net.py`，并在脚本中插入msprobe工具dump接口。脚本内容如下：
+2. 编写模型训练脚本`net.py`，并在脚本中插入msProbe工具dump接口。脚本内容如下：
 
     ```python
     import mindspore as ms
@@ -299,7 +299,7 @@ MSAdapter场景下，dump输出文件的目录结构示例如下：
 
 * `dump.json`：保存API或Module输入输出数据的统计量信息，包含dump数据的API名称或Module名称，各数据的dtype、shape、max、min、mean、L2norm（L2范数，平方根）统计信息以及当配置summary_mode="md5"时的CRC-32数据。
 
-* `dump_error_info.log`：仅在dump工具报错时拥有此记录日志，用于记录dump错误日志。
+* `dump_error_info.log`：仅在dump工具报错时生成此记录日志，用于记录dump错误日志。
 
 * `stack.json`：API/Module的调用栈信息。
 
@@ -317,7 +317,7 @@ npy文件名的前缀含义如下：
 | NPU         | NPU亲和API数据。                |
 | Distributed | torch.distributed API数据。     |
 | Module      | torch.nn.Module类（模块）数据。 |
-| Jit         | 被 "jit" 装饰的模块或函数数据。   |
+| Jit         | 被"jit"装饰的模块或函数数据。   |
 | Primitive   | mindspore.ops.Primitive API数据。|
 
 ### dump.json文件说明
@@ -618,7 +618,7 @@ msprobe.mindspore.seed_all(seed=1234, mode=False, rm_dropout=False)
 
   注意：确定性计算会导致API执行性能降低，建议在发现模型多次执行结果不同的情况下开启。
 
-* **rm_dropout** (bool)：可选参数，控制dropout失效的开关。可配置True或False，默认值：False。参数示例：rm_dropout=True。该参数设置为True后，将会使mindspore.ops.Dropout，mindspore.ops.Dropout2D，mindspore.ops.Dropout3D，mindspore.mint.nn.Dropout和mindspore.mint.nn.functional.dropout失效，以避免因随机dropout造成的网络随机性。建议在采集mindspore数据前开启。
+* **rm_dropout** (bool)：可选参数，控制dropout失效的开关。可配置True或False，默认值：False。参数示例：rm_dropout=True。该参数设置为True后，将会使mindspore.ops.Dropout、mindspore.ops.Dropout2D、mindspore.ops.Dropout3D、mindspore.mint.nn.Dropout和mindspore.mint.nn.functional.dropout失效，以避免因随机dropout造成的网络随机性。建议在采集MindSpore数据前开启。
 
   注意：通过rm_dropout控制dropout失效或生效需要在初始化Dropout实例前调用才能生效。
 
@@ -638,13 +638,13 @@ msprobe.mindspore.seed_all(seed=1234, mode=False, rm_dropout=False)
 
 **函数原型**
 
-```Python
+```python
 class msprobe.mindspore.PrecisionDebugger(config_path=None, task=None, dump_path=None, level=None, step=None)
 ```
 
 **参数说明**
 
-* **config_path** (str)：可选参数，指定dump配置文件路径。参数示例："./config.json"。未配置该路径时，默认使用[config.json](../../../../python/msprobe/config.json)文件的默认配置，配置选项含义可见[config.json介绍](./config_json_introduct.md)。
+* **config_path** (str)：可选参数，指定dump配置文件路径。参数示例："./config.json"。未配置该路径时，默认使用[config.json](../../../../python/msprobe/config.json)文件的默认配置，配置选项含义可见[config.json配置文件介绍](./config_json_introduct.md)。
 
 * 其他参数均在[config.json](../../../../python/msprobe/config.json)文件中可配，非必选。详细配置可见[config.json介绍](./config_json_introduct.md)。当参数值非None时，优先级高于[config.json](../../../../python/msprobe/config.json)文件中的同名配置。
 
@@ -670,7 +670,7 @@ PrecisionDebugger.start(model=None, token_range=None)
 
 **参数说明**
 
-* **model**：可选参数，指定需要采集数据的实例化模型，支持传入torch.nn.Module、list[torch.nn.Module]或Tuple[torch.nn.Module]类型，默认未配置。模块级别（"L0" level）dump与"mix" level dump时，必须传入model才可以采集model内的所有Module对象数据，且若存在会进行图编译的Module对象（例如被`mindspore.jit`装饰的Module），则必须在第一个step训练开始前调用`start`接口。API级别（"L1" level）dump时，传入model可以采集model内包含primitive op对象在内的所有API数据，若不传入model参数，则只采集非primitive op的API数据。token_range不为None时，必须传入model参数。
+- **model**：可选参数，指定需要采集数据的实例化模型，支持传入torch.nn.Module、list[torch.nn.Module]或Tuple[torch.nn.Module]类型，默认未配置。模块级别（"L0" level）dump与"mix" level dump时，必须传入model才可以采集model内的所有Module对象数据，且若存在会进行图编译的Module对象（例如被`mindspore.jit`装饰的Module），则必须在第一个step训练开始前调用`start`接口。API级别（"L1" level）dump时，传入model可以采集model内包含primitive op对象在内的所有API数据，若不传入model参数，则只采集非primitive op的API数据。token_range不为None时，必须传入model参数。
 
   对于复杂模型，如果仅需要监测一部分（如model.A，model.A extends torch.nn.Module），传入需要监测的部分（如model.A）即可。
 

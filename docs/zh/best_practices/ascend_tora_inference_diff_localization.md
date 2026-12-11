@@ -4,7 +4,7 @@
 
 ## 问题背景
 
-**模型结构：** tora模型+vllm（vllm-ascend）推理框架
+**模型结构：** tora模型+VLLM（vllm-ascend）推理框架
 
 **问题表现：** 同一数据集推理，下游评分NPU（54.4分）明显差于GPU（80.6分）
 ![同一数据集下NPU与GPU下游评分的对比结果，NPU得分明显低于GPU](../figures/cases/ascend_tora_inference_diff_localization/npugpu_score_comparison.png)
@@ -24,7 +24,7 @@ NPU推理结果为1260（错误答案）：
 排查版本发现GPU与NPU存在较大差异：
 
 * GPU vLLM版本为0.1.4（较老）且使用图模式，mode为V0。
-* NPU vllm及vllm-ascend版本为0.9.1且使用enforce_eager=True，mode为V0。
+* NPU VLLM及vllm-ascend版本为0.9.1且使用enforce_eager=True，mode为V0。
 
 由于GPU版本较老，优先升级0.8.1版本且使用enforce_eager=True开启单算子模式，即与NPU对齐。
 

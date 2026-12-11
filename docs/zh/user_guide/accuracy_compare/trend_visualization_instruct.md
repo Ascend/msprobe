@@ -154,7 +154,7 @@ tensorboard --logdir out_path --bind_all
 
 如果链接打不开（服务器无法直连需要挂vpn才能连接等场景），可以尝试以下方法，选择其一即可。
 
-1. 本地电脑网络手动设置代理，例如Windows10系统，在【手动设置代理】中添加服务器地址（例如10.123.12.12）。
+1. 本地电脑网络手动设置代理，例如Windows 10系统，在【手动设置代理】中添加服务器地址（例如10.123.12.12）。
 
    ![proxy](../../figures/visualization/proxy.png)
 
@@ -203,7 +203,7 @@ tensorboard --logdir out_path --bind_all
 
 ##### 功能特性
 
-- **自动扫描**: 插件启动时会自动扫描 logdir 目录下所有的 `.trend.db` 文件。
+- **自动扫描**: 插件启动时会自动扫描logdir目录下所有的 `.trend.db` 文件。
 - **动态切换**: 通过前端下拉框可以实时切换到不同的数据库文件。
 - **自动刷新**: 切换数据库后页面会自动刷新，展示新数据库的数据。
 
@@ -211,7 +211,7 @@ tensorboard --logdir out_path --bind_all
 
 1. **准备多个数据库文件**
 
-   在 TensorBoard 的 logdir 目录下放置多个 `.trend.db` 文件，例如：
+   在TensorBoard的logdir目录下放置多个 `.trend.db` 文件，例如：
 
    ```bash
    logdir/

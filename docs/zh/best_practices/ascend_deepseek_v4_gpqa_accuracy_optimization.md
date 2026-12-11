@@ -18,7 +18,7 @@ DeepSeek-V4 Pro 在 Atlas 800I A3 环境下的 GPQA 数据集评分明显偏低�
 
 badcase 表现为回答重复及语义异常。
 
-![badcase复现场景下模型回答反复重复的对话截图，呈现明显复读与语义异常](../figures/cases/ascend_deepseek_v4_gpqa_accuracy_optimization/badcase_repeated_answer_1.png)
+![badcase复现场景下模型回答重复的对话截图，呈现明显复读与语义异常](../figures/cases/ascend_deepseek_v4_gpqa_accuracy_optimization/badcase_repeated_answer_1.png)
 
 ![同一badcase中复读回答的另一段输出截图，重复内容与错误语义持续出现](../figures/cases/ascend_deepseek_v4_gpqa_accuracy_optimization/badcase_repeated_answer_2.png)
 
@@ -60,13 +60,13 @@ RoPE 转化为 float32 计算：
 
 目前 DeepSeek-V4 Pro 的精度问题已经解决，评分恢复至正常水平。定位到的根因有以下三点：
 
-1. 模型侧 + 算子侧：rope 转化为 float32 计算。
+1. 模型侧 + 算子侧：RoPE 转化为 float32 计算。
 2. 算子侧：`Dequantswigluquant` 与 `GMMswigluquant` 的 clamp 功能存在问题。
 3. 模型侧：`torch.ops._C_ascend.moe_gating_top_k_hash` 算子内部做了一次 renorm，而后续又额外做了一次 renorm，去掉后精度得到解决。
 
 ## 解决方案
 
-其中 clamp 问题影响较为严重，是评分偏低的主要来源；修正后的数据换算与 rope 的 float32 调整进一步提升了精度。
+其中 clamp 问题影响较为严重，是评分偏低的主要来源；修正后的数据换算与 RoPE 的 float32 调整进一步提升了精度。
 
 ## 经验总结
 

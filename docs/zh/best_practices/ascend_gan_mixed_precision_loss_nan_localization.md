@@ -2,7 +2,7 @@
 
 ## 背景概述
 
-在基于 CANN 8.0.0版本的Atlas 800T A2单机八卡昇腾 NPU 训练环境中，生成对抗网络（GAN）模型采用混合精度策略（FP16 + FP32）训练时，出现 Loss 为 NaN、VGG Loss 收敛停滞、Padv3 报错等异常。本文记录了该问题的排查与定位过程，并给出优化建议，为类似场景提供参考。
+在基于CANN 8.0.0版本的Atlas 800T A2单机八卡昇腾NPU训练环境中，生成对抗网络（GAN）模型采用混合精度策略（FP16 + FP32）训练时，出现 Loss 为 NaN、VGG Loss 收敛停滞、Padv3 报错等异常。本文记录了该问题的排查与定位过程，并给出优化建议，为类似场景提供参考。
 
 ## 问题现象描述
 
@@ -18,11 +18,11 @@
 
 在单机复现初期状态时，出现 Padv3 报错。单机运行 12 步后报错，尝试通过双卡增加 `--standalone` 参数依然存在问题，表明该问题与并行通信或特定算子实现有关。
 
-![](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/loss_nan_phenomenon.png)
+![GAN混合精度训练中G Loss与D Loss曲线同时突变为NaN后中断的Loss走势截图](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/loss_nan_phenomenon.png)
 
-![](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/convergence_stall.png)
+![G Loss迅速降至0而D Loss持续上扬、整体Loss最终变为NaN的收敛停滞曲线](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/convergence_stall.png)
 
-![](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/padv3_error.png)
+![单机复现训练时出现Padv3报错的终端输出截图，可见报错堆栈与关键错误信息](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/padv3_error.png)
 
 ## 故障排查与定位过程
 
@@ -56,15 +56,15 @@
 
 - **原始 Loss 表现**：
 
-![](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/loss_before_optimizer_change_1.png)
+![替换NPUFusedAdam前的原始Loss曲线之一，G Loss与D Loss同时增大且波动明显](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/loss_before_optimizer_change_1.png)
 
-![](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/loss_before_optimizer_change_2.png)
+![替换优化器前的原始Loss曲线之二，整体Loss呈持续上扬的发散趋势](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/loss_before_optimizer_change_2.png)
 
 - **修改后 Loss 表现**：
 
-![](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/loss_after_optimizer_change_1.png)
+![改用NPUFusedAdam并调整混合精度后的Loss曲线之一，Loss下降平稳且无NaN](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/loss_after_optimizer_change_1.png)
 
-![](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/loss_after_optimizer_change_2.png)
+![改用NPUFusedAdam后的Loss曲线之二，G Loss与D Loss趋于收敛、波动减小](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/loss_after_optimizer_change_2.png)
 
 **实验 3：Shape 敏感性与优化器对比**
 
@@ -72,11 +72,11 @@
 
 - **结果**：
 
-![](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/shape_cast_optimizer_compare_1.png)
+![Shape(29,29)的conv2d做Cast后不同优化器Loss对比曲线之一，波动差异明显](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/shape_cast_optimizer_compare_1.png)
 
-![](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/shape_cast_optimizer_compare_2.png)
+![Shape(29,29)的conv2d做Cast后不同优化器Loss对比曲线之二，收敛速度差异明显](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/shape_cast_optimizer_compare_2.png)
 
-![](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/shape_cast_optimizer_compare_3.png)
+![Shape(29,29)的conv2d做Cast后不同优化器Loss对比曲线之三，收敛稳定性差异明显](../figures/cases/ascend_gan_mixed_precision_loss_nan_localization/shape_cast_optimizer_compare_3.png)
 
 通过上述实验发现，使用 `NPUFusedAdam` 优化器并正确配置混合精度参数后，模型的收敛效果显著改善，Loss 曲线更加稳定。
 

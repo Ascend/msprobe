@@ -1,6 +1,6 @@
 # 基于昇腾的Qwen-Image-Edit模型TP8花图问题定位
 
-本文记录了该问题的完整定位过程：通过 msprobe 分级可视化比对单卡与多卡的算子精度差异，最终定位到根因是并行组内随机种子不一致，并给出同步广播的修复方案，为同类多卡推理精度差异问题提供排查思路。
+本文记录了该问题的完整定位过程：通过 msprobe 分级可视化比对单卡与多卡的算子精度差异，最终定位到根因是TP组内随机种子不一致，并给出同步广播的修复方案，为同类多卡推理精度差异问题提供排查思路。
 
 ## 背景概述
 
@@ -33,7 +33,7 @@ msprobe 工具主要通过在训练推理脚本内添加 dump 接口，具体使
 msprobe graph_visualize -tp tp8_data -gp tp1_data -o output_path
 ```
 
-执行过程视模型大小而不同，较大规模模型构图约需数分钟，结束后会在 output 文件夹下生成 XXX.vis.db 的文件，之后使用 tensorboard 进行可视化对比：
+执行过程视模型大小而不同，较大规模模型构图约需数分钟，结束后会在 output_path 文件夹下生成 XXX.vis.db 的文件，之后使用 TensorBoard 进行可视化对比：
 
 ```bash
 tensorboard --logdir out_path --bind_all --port [可选，端口号]
@@ -49,7 +49,7 @@ tensorboard --logdir out_path --bind_all --port [可选，端口号]
 
 ![卡 0 节点信息界面，红框标出卡 0 统计值与其余 TP 卡明显不同](../figures/cases/ascend_qwen_image_edit_tp8_distorted_image_localization/card0_anomaly_node_info.png)
 
-因为多卡配置是 TP=8，没有使用数据并行（DP）进行数据切分，且该层为非行切、列切层，从 shape 处可以看到为未进行 TP 切分的原始结构，多卡间的统计值应该完全相同。如图中红色框可以发现，这里卡 0 的数据明显与其他卡不同。
+因为多卡配置是 TP=8，没有使用数据并行（DP）进行数据切分，且该层为非行切、非列切层，从 shape 处可以看到为未进行 TP 切分的原始结构，多卡间的统计值应该完全相同。如图中红色框可以发现，这里卡 0 的数据明显与其他卡不同。
 
 ### 步骤3：代码回溯
 

@@ -7,7 +7,7 @@ msProbe工具通过在ATB模型运行前，执行ATB dump模块加载脚本的�
 
 **注意**：
 
-* 因精度数据的采集需要经过从NPU内存拷贝数据到主机内存、从主机内存写数据到磁盘等IO操作，所以将减慢ATB模型的运行速度。对模型性能的影响程度取决于采集数据大小以及环境IO性能。
+* 因精度数据的采集需要经过从NPU内存拷贝数据到主机内存、从主机内存写数据到磁盘等I/O操作，所以将减慢ATB模型的运行速度。对模型性能的影响程度取决于采集数据大小以及环境I/O性能。
 
 * 以真实数据模式采集精度数据时，工具将会直接保存op的输入/输出Tensor，输出结果文件将会占用较大磁盘空间。
 
@@ -139,8 +139,8 @@ dump配置文件为JSON格式的文本文件，各配置参数介绍如下：
 | exec_range   | 可选 | 指定需dump数据的op执行轮次范围，str类型，默认为"0,0"。可选值：<br/> "all"：dump op所有执行轮次的精度数据；<br/> "none"：op所有执行轮次的精度数据都不dump；<br/> "\<起始轮次\>,\<终止轮次\>"：dump op从起始轮次到终止轮次间的精度数据，包括起始轮次与终止轮次。<br/> **配置示例**："exec_range": "0,2"，表示dump op第1、2、3次执行时的精度数据（第N次执行的exec_range值为N-1）。|
 | ids          | 可选 | 指定需dump数据的op的ID，str类型，默认为""，表示dump所有layer级Operation的精度数据。需满足"\<ID1\>,\<ID2\>"格式，指定一个或多个ID。<br/> **配置示例**：<br/> "ids": "0"，表示dump ID为0的op的精度数据；<br/> "ids": "2_1"，表示dump ID为2的op下的ID为1的op的精度数据；<br/> "ids": "0,2_1"，表示dump ID为0的op以及ID为2的op下的ID为1的op的精度数据。 |
 | op_name      | 可选 | 指定需dump数据的op的名称，str类型，默认为""，表示dump所有layer级Operation的精度数据。需满足"\<opName1\>,\<opName2\>"格式，指定一个或多个op名称。<br/> **配置示例**：<br/> "op_name": "word"，表示dump名称以"word"开头的op的精度数据（不区分大小写）。 |
-| save_child   | 可选 | 指定是否dump op下的子op的精度数据，bool类型，默认为false。可选值：<br/> true：dump 指定op及内部子op的精度数据；<br/> false：仅dump 指定op的精度数据。 |
-| device       | 可选 | 指定需dump数据的device ID，str类型，默认为""，表示dump 所有device上的精度数据。需满足"\<deviceID1\>,\<deviceID2\>"格式，指定一个或多个device ID。<br/> **配置示例**：<br/> "device": "0"，表示dump device0上的精度数据。 |
+| save_child   | 可选 | 指定是否dump op下的子op的精度数据，bool类型，默认为false。可选值：<br/> true：dump指定op及内部子op的精度数据；<br/> false：仅dump指定op的精度数据。 |
+| device       | 可选 | 指定需dump数据的device ID，str类型，默认为""，表示dump所有device上的精度数据。需满足"\<deviceID1\>,\<deviceID2\>"格式，指定一个或多个device ID。<br/> **配置示例**：<br/> "device": "0"，表示dump device0上的精度数据。 |
 | filter_level | 可选 | 指定dump op的输入/输出Tensor的真实数据时的过滤等级，int类型，默认为1。该参数仅在指定layer级Operation，且"save_child"为true时生效。可选值：<br/> 0：采集op的输入/输出Tensor的真实数据时，不进行数据过滤；<br/> 1：采集op的输入/输出Tensor的真实数据时，相同Tensor仅保存一次；<br/> 2：在1的基础上，过滤Kernel的输入/输出Tensor。<br/> **注意**：若Tensor文件名中包含参数名称，无论是否存在相同Tensor，均会保存完整数据。 |
 
 dump配置文件示例如下：
@@ -160,7 +160,7 @@ dump配置文件示例如下：
 
 ### 使用示例
 
-以使用MindIE镜像进行服务化推理为例。请确保当前环境能成功拉起推理服务，且正确安装了msProbe工具。
+以使用MindIE镜像进行服务化推理为例。请确保当前环境能成功启动推理服务，且正确安装了msProbe工具。
 
 1. 确定msProbe工具安装路径。查询命令如下：
 
@@ -180,13 +180,13 @@ dump配置文件示例如下：
     source $MSPROBE_HOME_PATH/msprobe/scripts/atb/load_atb_probe.sh --output=$PWD --config=$PWD/config.json
     ```
 
-3. 拉起推理服务。拉起命令如下：
+3. 启动推理服务。启动命令如下：
 
     ```bash
     /usr/local/Ascend/mindie/latest/mindie-service/bin/mindieservice_daemon
     ```
 
-    出现"Daemon start success!"回显信息后，说明服务拉起成功。
+    出现"Daemon start success!"回显信息后，说明服务启动成功。
 
 4. 唤醒ATB dump模块。
 
@@ -205,7 +205,7 @@ dump配置文件示例如下：
     }
     ```
 
-    配置文件中，"dump_enable"参数必须为true，"exec_range"参数需设为"none"，避免在唤醒过程中dump不必要精度数据。
+    配置文件中，"dump_enable"参数必须为true，"exec_range"参数需设为"none"，避免在唤醒过程中dump不必要的精度数据。
 
     然后，在请求终端发送推理请求，请求示例如下：
 

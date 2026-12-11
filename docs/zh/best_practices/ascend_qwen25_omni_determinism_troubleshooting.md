@@ -46,7 +46,7 @@
 
 ### 步骤 4：怀疑存在其他干扰，排查 plog
 
-plog 中底层 aclnn 算子 deterministic 为 0，中途操作部分为1，部分为0，确认为中途 1 改 0。
+plog中底层aclnn算子deterministic为0，中途操作部分为1，部分为0，确认为中途1改0。
 
 ![plog中aclnn算子deterministic字段日志截图，显示该标识初始为0](../figures/cases/ascend_qwen25_omni_determinism_troubleshooting/plog_aclnn_deterministic_1.png)
 

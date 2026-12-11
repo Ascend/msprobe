@@ -1,4 +1,4 @@
-# 基于昇腾的GLM5适配与训推一致性优化
+# 基于昇腾的GLM-5适配与训推一致性优化
 
 本文档介绍在昇腾平台上使用VeRL框架适配GLM-5模型并开展训推一致性对齐的完整实践，涵盖整网打通、精度差异点定位与修复、长跑稳定性优化，适用于进行大模型强化学习适配的开发者。
 
@@ -302,7 +302,7 @@ prompt:{
 
 对比之前在本地验证的版本下的 request 的 prompt_input 结构发现差异：
 
-![VeRL训练启动脚本中新增rollout.max_model_len参数的配置代码片段](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/prompt_input_structure_compare.png)
+![两种VeRL版本下request的prompt_input结构对比截图：prompt_token_ids与attention_mask的嵌套层级不同](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/prompt_input_structure_compare.png)
 
 - vLLM 0.17.0 + VeRL 0.7.1：结构是符合的，不会报错。
 - vLLM 0.17.0 + VeRL commit 0c06358：结构变化了，不兼容。
@@ -381,7 +381,7 @@ actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=1 \
 
 推理侧：
 
-![image.png](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/infer_mlp_act_fn_1.png)
+![推理侧MLP激活函数输出比对截图：npu_swiglu融合算子实现下的张量数值](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/infer_mlp_act_fn_1.png)
 
 ![image.png](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/infer_mlp_act_fn_2.png)
 
@@ -422,7 +422,7 @@ actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=1 \
 
 ![image.png](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/indexer_k_norm_diff_drop.png)
 
-#### 差异点三：rope模式（half/interleave）
+#### 差异点三：RoPE模式（half/interleave）
 
 Lightning Index 推理侧 RoPE 采用 Half 精度融合实现，训练侧基于 Interleave 小算子原生实现，二者模式不一致。因 GLM5 适配开发阶段暂无法获取公网 Triton-Ascend 实现，适配时手动配置 HAS_TRITON=False；且 GLM5 与 DeepSeekV32 复用 sfa_v1.py 文件，导致 Indexer 的 RoPE 逻辑默认走 half 精度分支，与技术报告指定的 Interleave 实现规范不符。多方确认后，将推理侧 q、k 替换为 torch_npu.npu_interleave_rope(x, cos, sin) 实现，经过验算输出与 Megatron 小算子结果完全一致。修改后重新跑训练实验，观察指标 training/rollout_probs_diff_mean 进一步下降。
 

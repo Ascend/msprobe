@@ -104,7 +104,7 @@ cd ~/msprobe
 
 ##### 2.3.2.1 编译命令功能介绍
 
-通过 build.py 脚本编译 msProbe 工具的 whl 软件包。
+通过 build.py 脚本编译 msProbe工具的 whl 软件包。
 
 **命令格式**
 

@@ -1,5 +1,7 @@
 # 基于昇腾的SparseTrack模型梯度溢出定位与显式精度提升方案
 
+本文档介绍昇腾平台上SparseTrack模型混合精度训练时梯度溢出的完整定位与改善方案，通过Dump数据抓取、单算子独立复现与Profiling时序分析明确不同硬件平台对`prod`类算子精度提升策略的差异，并给出显式精度提升的规避方法，适用于进行混合精度训练适配与精度调优的开发者。
+
 ## 背景概述
 
 在深度学习混合精度训练场景中，算子的计算精度与数据转换顺序直接影响训练稳定性。若中间计算结果超出当前精度表示范围，极易引发梯度溢出，导致训练过程中 Loss 出现 NaN 或 Inf。本文记录了在基于开源 SparseTrack 模型进行混合精度训练适配时，遭遇梯度溢出问题的完整定位过程。通过 Dump 数据抓取、单算子独立复现与 Profiling 时序分析，明确了不同硬件平台在 `prod` 类算子精度提升（upcast）策略上的差异，并给出了工程侧可落地的规避方案，为类似跨平台精度适配问题提供参考。
@@ -30,7 +32,7 @@
 
 结合 Profiling 工具生成的执行时序图进一步验证，确认该算子确实遵循了“先计算、后转换”的执行路径，与单算子复现结论一致。
 
-![profiling执行时序图](../figures/cases/ascend_sparsetrack_gradient_overflow_localization/profiling_prod_timeline_1.png)
+![Profiling采集的训练初期算子执行时序总览，可看到各算子阶段的起止时间与先后顺序](../figures/cases/ascend_sparsetrack_gradient_overflow_localization/profiling_prod_timeline_1.png)
 ![profiling时序图中prod算子先计算后转换的执行路径](../figures/cases/ascend_sparsetrack_gradient_overflow_localization/profiling_prod_timeline_2.png)
 
 ## 问题根因

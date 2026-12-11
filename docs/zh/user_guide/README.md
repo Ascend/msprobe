@@ -21,7 +21,7 @@ MindStudio Probe（msProbe）针对昇腾 AI 处理器提供全场景精度调�
 | 精度预检 | 在昇腾 NPU 上扫描训练模型中的所有 API，给出精度情况的诊断和分析 | [精度预检](accuracy_checker/pytorch_accuracy_checker_instruct.md) |
 | 编译精度比对 | 对启用 `torch.compile` 的模型进行 eager 与 compile 逐模块精度对比，定位编译引入的前向、反向或 loss 差异 | [编译精度比对](accuracy_compare/pytorch_compile_accuracy_compare_instruct.md) |
 | checkpoint 比对 | 训练过程中或结束后，比较两个不同的 checkpoint，评估模型相似度 | [checkpoint 比对](checkpoint_compare_instruct.md) |
-| 整网首个溢出节点分析 | 多 rank 场景下通过 dump 数据找到首个出现 Nan 或 Inf 的节点 | [整网首个溢出节点分析](overflow_check/overflow_check_instruct.md) |
+| 整网首个溢出节点分析 | 多 rank 场景下通过 dump 数据找到首个出现 NaN 或 Inf 的节点 | [整网首个溢出节点分析](overflow_check/overflow_check_instruct.md) |
 | 趋势可视化 | 将 msProbe 工具数据采集或训练状态监测的统计量数据从迭代步数、节点 rank 和张量目标三个维度进行趋势可视化 | [趋势可视化](accuracy_compare/trend_visualization_instruct.md) |
 
 </details><br>
@@ -65,7 +65,7 @@ MindStudio Probe（msProbe）针对昇腾 AI 处理器提供全场景精度调�
 |---|---|---|
 | 数据采集 | 训推阶段完成 msProbe 精度数据采集操作 | [数据采集](dump/slime_train_rollout_dump_instruct.md) |
 | Slime 超参比对 | Slime 训练过程中或结束后，比对两台不同服务器上训练日志中采集到的真实超参配置是否取值相同，辅助用户高效比对真实超参值配置，加速定位因配置差异所引发的训练精度问题 | [Slime 超参比对与关键超参校验](slime_param_compare_instruct.md) |
-| 训推一致性比对数据采集 | Megatron 训练后端，SGLang 推理引擎，保证训推一致性比对时的输入 shape 一致的比对数据采集操作 | [Slime 框架训推一致性预处理与数据采集](dump/slime_consistency_preprocess_dump.md) |
+| 训推一致性比对数据采集 | Megatron 训练后端、SGLang 推理引擎，保证训推一致性比对时的输入 shape 一致的比对数据采集操作 | [Slime 框架训推一致性预处理与数据采集](dump/slime_consistency_preprocess_dump.md) |
 
 ## ATB 推理场景
 
