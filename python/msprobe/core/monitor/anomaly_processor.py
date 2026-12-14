@@ -20,6 +20,8 @@ import sys
 import math
 import ast
 import heapq
+import json
+import time
 from abc import ABC
 from dataclasses import dataclass, field
 from typing import List
@@ -230,14 +232,56 @@ class AnomalyDataWriter:
         return anomalies_json
 
     def init_detected_json(self):
-        """初始化落盘文件"""
+        """初始化落盘文件（幂等）。
+
+        仅当文件不存在或内容损坏时创建空 {}；文件已存在且内容为合法 JSON 字典时
+        保留历史异常记录。set_config() 在配置热更新与进程重启时都会再次调用本方法，
+        若沿用"先删再建"会把已落盘的 anomaly.json 清空（issue #753）。
+        write_detected_json() 本身是"读取已有数据后 update 追加"，因此保留旧文件
+        即可保证异常记录不丢失；但若上一轮进程在写盘中途被杀（kill/OOM/容器停止）
+        留下 0 字节或截断的 JSON，直接保留会导致 write_detected_json() 里的
+        load_json() 抛 RuntimeError。因此这里先校验内容，损坏则重建为 {} 自愈。
+        """
         create_directory(self.dump_rank_dir)
 
         if os.path.exists(self.json_path):
             check_file_or_directory_path(self.json_path, isdir=False)
-            logger.warning(f"The existing file will be deleted: {self.json_path}.")
-            remove_path(self.json_path)
+            try:
+                existing = load_json(self.json_path)
+            except RuntimeError as e:
+                # 仅 JSONDecodeError 视为"内容损坏"；PermissionError/NFS/EIO/文件被占用等
+                # 瞬时 IO 失败不触发重建，避免一次瞬时读失败把完整历史覆盖成 {}（检视意见）。
+                if not isinstance(e.__cause__, json.JSONDecodeError):
+                    logger.error(
+                        f"Failed to read anomaly record file {self.json_path}: {e}. The existing records will be kept."
+                    )
+                    raise
+                existing = None
+                corrupt_path = f"{self.json_path}.corrupt-{time.strftime('%Y%m%d%H%M%S')}"
+                try:
+                    os.replace(self.json_path, corrupt_path)
+                except OSError as oe:
+                    logger.error(
+                        f"Failed to back up corrupted anomaly record file {self.json_path} to {corrupt_path}: {oe}"
+                    )
+                    raise
+                logger.warning(
+                    f"The anomaly record file {self.json_path} is corrupted and backed up "
+                    f"to {corrupt_path}; a new empty record will be created."
+                )
+            if isinstance(existing, dict):
+                logger.info(f"The existing anomaly record file will be kept: {self.json_path}.")
+                return
         save_json(self.json_path, {}, indent=1)
+
+    @staticmethod
+    def _atomic_save_json(json_path, data):
+        """同目录写临时文件后 os.replace 原子替换：写盘中途被杀不会留下截断文件，
+        上一份完整记录原样保留（检视意见：非原子写盘）。
+        """
+        tmp_path = json_path + ".tmp"
+        save_json(tmp_path, data, indent=1)
+        os.replace(tmp_path, json_path)
 
     def write_detected_json(self, anomalies):
         """
@@ -250,8 +294,22 @@ class AnomalyDataWriter:
             logger.info(f"{MonitorConst.ANOMALY_JSON} is at {self.dump_rank_dir}.")
 
             data_to_write = load_json(self.json_path) if os.path.exists(self.json_path) else {}
-            data_to_write.update(anomalies_json)
-            save_json(self.json_path, data_to_write, indent=1)
+            # get_key() 只由 tag_name/step/call_id 组成，不含 run/进程标识；任务从头重启后
+            # 同 step 同 tag 会再次生成相同 key，若直接 update 会覆盖旧记录（P2 检视意见）。
+            # 这里对已存在的 key 保留旧值，仅写入新 key，保证历史异常不被重启覆盖。
+            for key, value in anomalies_json.items():
+                if key in data_to_write:
+                    # 同 key 冲突（如热更新修改 alert.rules/阈值后，同一 step 复检出新类型异常）：
+                    # 保留旧记录并提示用户，避免新异常被静默掩盖（检视意见）。
+                    logger.warning(
+                        f"Anomaly key {key} already exists in {self.json_path}; "
+                        f"the existing record is kept and the new one is skipped. "
+                        f"If alert rules/thresholds were changed during hot update, "
+                        f"a newly detected anomaly of this step/tag may be masked."
+                    )
+                else:
+                    data_to_write[key] = value
+            self._atomic_save_json(self.json_path, data_to_write)
 
 
 class AnomalyDataLoader:

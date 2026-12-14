@@ -15,6 +15,7 @@
 # -------------------------------------------------------------------------
 
 import os
+import json
 import unittest
 from unittest import TestCase
 from unittest.mock import patch, MagicMock
@@ -331,34 +332,138 @@ class TestAnomalyDataWriter(TestCase):
         # 检查是否初始化了 JSON 文件
         mock_save_json.assert_called_once_with(writer.json_path, {}, indent=1)
 
+    @patch('msprobe.core.monitor.anomaly_processor.load_json')
     @patch('msprobe.core.monitor.anomaly_processor.check_file_or_directory_path')
-    @patch('msprobe.core.monitor.anomaly_processor.remove_path')
     @patch('msprobe.core.monitor.anomaly_processor.save_json')
     @patch('msprobe.core.monitor.anomaly_processor.logger')
-    def test_init_detected_json_existing_file(self, mock_logger, mock_save_json, mock_remove_path, mock_check_path):
+    def test_init_detected_json_existing_file(self, mock_logger, mock_save_json, mock_check_path, mock_load_json):
         # 设置测试参数
         dump_path = 'test/dump_path'
         rank = 0
         writer = AnomalyDataWriter(dump_path, rank)
 
-        # 模拟文件存在情况
-        mock_check_path.side_effect = None  # 阻止实际调用
-        mock_remove_path.return_value = None  # 阻止实际调用
-
-        # 模拟 json_path 存在
+        # 模拟 json_path 存在且内容为合法字典（配置热更新/进程重启场景，历史异常文件应被保留）
         writer.json_path = 'existing_file.json'
+        mock_load_json.return_value = {'fc1.weight': {'step': 1}}
         with patch('os.path.exists', return_value=True):
             writer.init_detected_json()
 
-        # 验证文件删除和新文件保存
-        mock_remove_path.assert_called_once_with(writer.json_path)
-        mock_logger.warning.assert_called_once_with(f"The existing file will be deleted: {writer.json_path}.")
-        mock_save_json.assert_called_once_with(writer.json_path, {}, indent=1)
+        # 验证不再删除旧文件、不再覆盖为空，仅提示保留
+        mock_check_path.assert_called_once_with(writer.json_path, isdir=False)
+        mock_save_json.assert_not_called()
+        mock_logger.info.assert_called_once_with(
+            f"The existing anomaly record file will be kept: {writer.json_path}.")
 
+    @patch('msprobe.core.monitor.anomaly_processor.os.replace')
+    @patch('msprobe.core.monitor.anomaly_processor.load_json')
+    @patch('msprobe.core.monitor.anomaly_processor.check_file_or_directory_path')
+    @patch('msprobe.core.monitor.anomaly_processor.save_json')
+    @patch('msprobe.core.monitor.anomaly_processor.logger')
+    def test_init_detected_json_corrupted_file_rebuilds(self, mock_logger, mock_save_json, mock_check_path,
+                                                        mock_load_json, mock_replace):
+        # 上一轮进程写盘中途被杀（kill/OOM/容器停止）留下 0 字节/截断 JSON：
+        # 仅当损坏根因是 json.JSONDecodeError 时视为内容损坏（检视意见），
+        # 先备份为 anomaly.json.corrupt-<ts> 再重建为 {} 自愈
+        dump_path = 'test/dump_path'
+        rank = 0
+        writer = AnomalyDataWriter(dump_path, rank)
+        writer.json_path = 'corrupted_file.json'
+        decode_err = json.JSONDecodeError("Expecting value", "corrupted_file.json", 0)
+        load_err = RuntimeError("corrupted json")
+        load_err.__cause__ = decode_err
+        mock_load_json.side_effect = load_err
+        with patch('os.path.exists', return_value=True):
+            writer.init_detected_json()
+
+        # 验证损坏文件先被备份为 .corrupt-* 再重建为空记录
+        mock_check_path.assert_called_once_with(writer.json_path, isdir=False)
+        mock_replace.assert_called_once()
+        self.assertTrue(mock_replace.call_args[0][0].startswith('corrupted_file.json'))
+        self.assertTrue(mock_replace.call_args[0][1].startswith('corrupted_file.json.corrupt-'))
+        mock_save_json.assert_called_once_with(writer.json_path, {}, indent=1)
+        mock_logger.warning.assert_called_once()
+
+    @patch('msprobe.core.monitor.anomaly_processor.load_json')
+    @patch('msprobe.core.monitor.anomaly_processor.check_file_or_directory_path')
+    @patch('msprobe.core.monitor.anomaly_processor.save_json')
+    @patch('msprobe.core.monitor.anomaly_processor.logger')
+    def test_init_detected_json_io_error_keeps_records(self, mock_logger, mock_save_json, mock_check_path,
+                                                       mock_load_json):
+        # 瞬时 IO 失败（PermissionError/NFS/EIO/文件被占用）不是内容损坏（检视意见）：
+        # 不得把完整历史覆盖成 {}，应保留原文件并把异常上抛
+        dump_path = 'test/dump_path'
+        rank = 0
+        writer = AnomalyDataWriter(dump_path, rank)
+        writer.json_path = 'existing_file.json'
+        io_err = PermissionError(13, "Permission denied")
+        load_err = RuntimeError("io failure")
+        load_err.__cause__ = io_err
+        mock_load_json.side_effect = load_err
+        with patch('os.path.exists', return_value=True):
+            with self.assertRaises(RuntimeError):
+                writer.init_detected_json()
+
+        mock_save_json.assert_not_called()
+        mock_logger.error.assert_called_once()
+
+    def test_init_detected_json_corrupt_backup_preserves_original(self):
+        # 真实损坏文件：备份 .corrupt-<ts> 保留原始损坏内容，新文件重建为 {}
+        import tempfile
+        from msprobe.core.common.file_utils import load_json
+        tmp = tempfile.mkdtemp()
+        writer = AnomalyDataWriter(tmp, 0)
+        os.makedirs(os.path.dirname(writer.json_path), exist_ok=True)
+        corrupt_content = '{"fc1.weight": {"step": 1'
+        with open(writer.json_path, 'w', encoding='utf-8') as f:
+            f.write(corrupt_content)
+
+        writer.init_detected_json()
+
+        backup_dir = os.path.dirname(writer.json_path)
+        backups = [p for p in os.listdir(backup_dir) if p.startswith('anomaly.json.corrupt-')]
+        self.assertEqual(len(backups), 1)
+        with open(os.path.join(backup_dir, backups[0]), 'r', encoding='utf-8') as f:
+            self.assertEqual(f.read(), corrupt_content)
+        self.assertEqual(load_json(writer.json_path), {})
+
+    @patch('msprobe.core.monitor.anomaly_processor.check_file_or_directory_path')
+    @patch('msprobe.core.monitor.anomaly_processor.save_json')
+    def test_init_detected_json_keeps_records_after_hot_update(self, mock_save_json, mock_check_path):
+        # 配置热更新场景：set_config 再次执行 init_detected_json 不应清空已记录异常（issue #753）
+        import tempfile
+        from msprobe.core.common.file_utils import save_json, load_json
+        tmp = tempfile.mkdtemp()
+        writer = AnomalyDataWriter(tmp, 0)
+        writer.init_detected_json()
+        record = {"fc1.weight/rank0/post_grad_step_2_call_0": {"step": 2, "message": "anomaly"}}
+        save_json(writer.json_path, record, indent=1)
+
+        # 热更新：重新初始化
+        writer.init_detected_json()
+        self.assertEqual(load_json(writer.json_path), record)
+
+    @patch('msprobe.core.monitor.anomaly_processor.check_file_or_directory_path')
+    @patch('msprobe.core.monitor.anomaly_processor.save_json')
+    def test_init_detected_json_keeps_records_after_restart(self, mock_save_json, mock_check_path):
+        # 进程重启场景：同一 MONITOR_OUTPUT_DIR 下新进程构造不应删除上一轮异常（issue #753）
+        import tempfile
+        from msprobe.core.common.file_utils import save_json, load_json
+        tmp = tempfile.mkdtemp()
+        writer = AnomalyDataWriter(tmp, 0)
+        writer.init_detected_json()
+        record = {"fc1.weight/rank0/post_grad_step_2_call_0": {"step": 2, "message": "anomaly"}}
+        save_json(writer.json_path, record, indent=1)
+
+        # 新进程在相同目录重新构造
+        writer2 = AnomalyDataWriter(tmp, 0)
+        writer2.init_detected_json()
+        self.assertEqual(load_json(writer2.json_path), record)
+
+    @patch.object(os, 'replace')
     @patch('msprobe.core.monitor.anomaly_processor.os.path.exists')
     @patch('msprobe.core.monitor.anomaly_processor.load_json')
     @patch('msprobe.core.monitor.anomaly_processor.save_json')
-    def test_write_detected_json(self, mock_save_json, mock_load_json, mock_exists):
+    def test_write_detected_json(self, mock_save_json, mock_load_json, mock_exists, mock_replace):
         mock_exists.side_effect = [True, True]  # json_path 存在
 
         # 创建模拟的异常数据
@@ -379,9 +484,57 @@ class TestAnomalyDataWriter(TestCase):
             'anomaly2': {'value': 2}
         }
 
-        # 检查 JSON 是否被加载和保存
+        # 检查 JSON 是否被加载，且通过临时文件 + os.replace 原子落盘
         mock_load_json.assert_called_once_with(writer.json_path)
-        mock_save_json.assert_called_once_with(writer.json_path, expected_data, indent=1)
+        mock_save_json.assert_called_once_with(writer.json_path + ".tmp", expected_data, indent=1)
+        mock_replace.assert_called_once_with(writer.json_path + ".tmp", writer.json_path)
+
+    @patch('msprobe.core.monitor.anomaly_processor.logger')
+    @patch.object(os, 'replace')
+    @patch('msprobe.core.monitor.anomaly_processor.os.path.exists')
+    @patch('msprobe.core.monitor.anomaly_processor.load_json')
+    @patch('msprobe.core.monitor.anomaly_processor.save_json')
+    def test_write_detected_json_keeps_existing_same_key_after_restart(self, mock_save_json, mock_load_json,
+                                                                      mock_exists, mock_replace, mock_logger):
+        # 进程重启场景（P2 检视意见）：get_key() 只由 tag_name/step/call_id 组成，不含 run/进程标识，
+        # 从头重启后同 step 同 tag 会生成相同 key；旧记录必须保留，不能被新写入覆盖。
+        mock_exists.side_effect = [True, True]  # json_path 存在
+
+        # 模拟磁盘上已有上一轮进程写入的同 key 旧记录
+        old_record = {'fc1.weight/rank0/post_grad_step_2_call_0': {'step': 2, 'message': 'old anomaly'}}
+        mock_load_json.return_value = old_record
+
+        # 本轮进程再次检测到同 step 同 tag 的异常（相同 key）
+        anomalies = [MagicMock()]
+        anomalies[0].get_key.return_value = 'fc1.weight/rank0/post_grad_step_2_call_0'
+        anomalies[0].to_dict.return_value = {'step': 2, 'message': 'new anomaly'}
+
+        writer = AnomalyDataWriter('/tmp/dump', 0)
+        writer.write_detected_json(anomalies)
+
+        # 旧值保留，未被同 key 新值覆盖；经临时文件 + os.replace 原子落盘
+        expected_data = {'fc1.weight/rank0/post_grad_step_2_call_0': {'step': 2, 'message': 'old anomaly'}}
+        mock_save_json.assert_called_once_with(writer.json_path + ".tmp", expected_data, indent=1)
+        mock_replace.assert_called_once_with(writer.json_path + ".tmp", writer.json_path)
+        # 同 key 冲突时必须提示用户（新异常不会被静默掩盖）
+        mock_logger.warning.assert_called_once()
+
+    def test_write_detected_json_atomic_no_tmp_residue(self):
+        # 原子写盘：最终文件内容正确且同目录无 .tmp 残留（写盘中途被杀场景的防御）
+        import tempfile
+        from msprobe.core.common.file_utils import load_json
+        tmp = tempfile.mkdtemp()
+        writer = AnomalyDataWriter(tmp, 0)
+        writer.init_detected_json()
+        anomalies = [MagicMock()]
+        anomalies[0].get_key.return_value = 'fc1.weight/rank0/post_grad_step_2_call_0'
+        anomalies[0].to_dict.return_value = {'step': 2, 'message': 'anomaly'}
+
+        writer.write_detected_json(anomalies)
+
+        expected = {'fc1.weight/rank0/post_grad_step_2_call_0': {'step': 2, 'message': 'anomaly'}}
+        self.assertEqual(load_json(writer.json_path), expected)
+        self.assertFalse(os.path.exists(writer.json_path + ".tmp"))
 
 
 class TestAnomalyDataLoader(TestCase):
@@ -512,7 +665,7 @@ class TestAnomalyAnalyse(TestCase):
 
         # 验证日志警告
         mock_logger.warning.assert_called_once_with(
-            f"The existing file will be deleted: output_path/anomaly_analyse.json.")
+            "The existing file will be deleted: output_path/anomaly_analyse.json.")
 
 
 class TestGetStepAndStop(TestCase):

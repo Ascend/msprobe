@@ -421,6 +421,13 @@ During training, if an exception is detected, a message is displayed on the scre
 
 *xxx* in **call_{*xxx*}** indicates the API execution sequence, which is used for subsequent exception sorting.
 
+> **Note: lifecycle of the anomaly.json file**
+>
+> After the exception information is flushed to `anomaly.json` in the `monitor_output/anomaly_detected` directory, the file is **not automatically cleared** on monitor configuration hot update (set_config) or process restart. Historical anomaly records keep accumulating and are appended/updated by key on each flush (for the same key, the first written value is kept).
+>
+> - To clear the historical anomaly records, **manually delete** the `anomaly.json` file (or the whole directory) under `monitor_output/anomaly_detected`; an empty file is recreated on the next flush.
+> - The file is written atomically (write a temporary file first, then replace), so no truncated file is left on abnormal exits. If the file content is corrupted (for example, manually modified to invalid JSON), the monitor backs up the corrupted file to `anomaly.json.corrupt-<timestamp>` and recreates an empty file on startup; the original corrupted content is kept in the backup file.
+
 **Exception Sorting**
 
 If a large amount of abnormal data is generated during model training, you need to sort the abnormal events. The tool provides the topk exception sorting capability to sort exceptions based on the API execution sequence, facilitating the location of the first exception point. Example of the exception analysis command:
