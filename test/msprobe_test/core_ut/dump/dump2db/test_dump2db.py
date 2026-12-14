@@ -231,6 +231,28 @@ class TestTensorDataProcessing(unittest.TestCase):
         # 4个tensor加入batch (input_args and output, params)
         self.assertEqual(len(batch_data), 4)
 
+    def test_process_forward_data_with_ms_dtensor(self):
+        """ms DTensor(固定常量类型)应写入趋势库而非被 SUPPORT_TYPE 过滤跳过"""
+        ms_dtensor = {
+            "type": Const.MINDSPORE_DTENSOR_TYPE,
+            "dtype": "Float32",
+            "Max": 4.0,
+            "Min": 1.0
+        }
+        tensor_data = {
+            Const.INPUT_ARGS: [ms_dtensor],
+            Const.OUTPUT: [ms_dtensor]
+        }
+
+        tensor_params = self._create_tensor_params(
+            tensor_data, Data2DBConst.FORWARD)
+        batch_data = []
+
+        self.builder._process_forward_data(tensor_params, batch_data)
+
+        # DTensor 的 input/output 均写入（回归：加入 SUPPORT_TYPE 前会被静默跳过）
+        self.assertEqual(len(batch_data), 2)
+
     def test_process_forward_data_params_dict_format(self):
         """Test processing forward data with dict format parameters"""
         tensor_data = {

@@ -416,6 +416,7 @@ class Const:  # pylint: disable=too-many-lines
     NESTED_TENSOR_TYPE = "torch.nested._internal.nested_tensor.NestedTensor"
     BATCHED_TENSOR_TYPE = "BatchedTensor"
     GRADTRACKING_TENSOR_TYPE = "GradTrackingTensor"
+    MINDSPORE_DTENSOR_TYPE = "mindspore.distributed.tensor.DTensor"
 
     SUPPORT_API_FILE_NAME = "support_wrap_ops.yaml"
     BUILTIN_IGNORE_API_FILE_NAME = "builtin_ignore_ops.yaml"
@@ -590,7 +591,7 @@ class Data2DBConst:
     TAG_LAYER = "layer"
     TAG_MODULE = "module"
     TAG_FUNCTION = "function"
-    SUPPORT_TYPE = ["torch.Tensor", "mindspore.Tensor", "mindtorch.Tensor"]
+    SUPPORT_TYPE = ["torch.Tensor", "mindspore.Tensor", "mindtorch.Tensor", Const.MINDSPORE_DTENSOR_TYPE]
     SUPPORT_DTYPE = [
         Const.FLOAT16,
         Const.FLOAT32,

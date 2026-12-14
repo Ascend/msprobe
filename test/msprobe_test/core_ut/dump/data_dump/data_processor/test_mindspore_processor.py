@@ -255,6 +255,65 @@ class TestMindsporeDataProcessor(unittest.TestCase):
         self.assertEqual(result[Const.MD5_INDEX].result(), FP32_BYTES_CRC)
 
 
+class FakeDTensor(ms.Tensor):
+    """模拟接管算子分发的 ms.Tensor 子类，如 hyper-parallel DTensor。
+
+    MindSpore 会优先将函数式算子（如 mint.max）经由实例的 __fallback__
+    协议处理；未注册算子抛出的报错与 issue #757 场景一致。
+    """
+
+    def __fallback__(self, *args, **kwargs):
+        raise RuntimeError("Operator does not contain parallel layout infer func.")
+
+
+class TestOpDispatchTensor(unittest.TestCase):
+    def setUp(self):
+        self.config = MagicMock()
+        self.config.async_dump = False
+        self.config.summary_mode = Const.STATISTICS
+        self.data_writer = MagicMock()
+        self.processor = MindsporeDataProcessor(self.config, self.data_writer)
+        self.dispatch_tensor = FakeDTensor(np.array([[1.0, 2.0], [3.0, 4.0]]).astype(np.float32))
+        self.plain_tensor = ms.Tensor(np.array([[1.0, 2.0], [3.0, 4.0]]).astype(np.float32))
+
+    def test_is_op_dispatch_tensor(self):
+        self.assertTrue(MindsporeDataProcessor.is_op_dispatch_tensor(self.dispatch_tensor))
+        self.assertFalse(MindsporeDataProcessor.is_op_dispatch_tensor(self.plain_tensor))
+        self.assertFalse(MindsporeDataProcessor.is_op_dispatch_tensor(ms.Parameter(self.plain_tensor)))
+
+    def test_convert_common_tensor(self):
+        converted = MindsporeDataProcessor.convert_common_tensor(self.dispatch_tensor)
+        self.assertIs(MindsporeDataProcessor.convert_common_tensor(self.plain_tensor), self.plain_tensor)
+        self.assertIsNot(converted, self.dispatch_tensor)
+        self.assertIs(type(converted), ms.Tensor)
+        np.testing.assert_array_equal(converted.asnumpy(), self.dispatch_tensor.asnumpy())
+
+    def test_get_tensor_type(self):
+        self.assertEqual(MindsporeDataProcessor.get_tensor_type(self.plain_tensor), 'mindspore.Tensor')
+        dispatch_type = MindsporeDataProcessor.get_tensor_type(self.dispatch_tensor)
+        self.assertEqual(dispatch_type, Const.MINDSPORE_DTENSOR_TYPE)
+        self.assertNotEqual(dispatch_type, 'mindspore.Tensor')
+
+    # get_stat_info 会经 mint.*/ops.* 走真实 C 算子（含 patch_norm 的 ops.norm），
+    # 在 mindspore 按 numpy 1.x 编译、环境 numpy>=2.0 时触发 ABI 不兼容
+    # （numpy.core.multiarray failed to import），与本文件其余统计量用例一致地跳过。
+    @unittest.skipIf(version_parse(np.__version__) >= version_parse("2.0.0"),
+                     "mindspore is not compatible with numpy >= 2.0")
+    def test_analyze_tensor_with_op_dispatch_tensor(self):
+        result = self.processor._analyze_tensor(self.dispatch_tensor, 'suffix')
+        self.assertEqual(result['type'], Const.MINDSPORE_DTENSOR_TYPE)
+        self.assertEqual(result['shape'], (2, 2))
+        stat_values = self.data_writer.append_stat_to_buffer.call_args[0][0]
+        self.assertEqual(stat_values[0].item(), 4.0)
+        self.assertEqual(stat_values[1].item(), 1.0)
+
+    @unittest.skipIf(version_parse(np.__version__) >= version_parse("2.0.0"),
+                     "mindspore is not compatible with numpy >= 2.0")
+    def test_analyze_tensor_with_plain_tensor_keeps_type(self):
+        result = self.processor._analyze_tensor(self.plain_tensor, 'suffix')
+        self.assertEqual(result['type'], 'mindspore.Tensor')
+
+
 class TestTensorDataProcessor(unittest.TestCase):
 
     def setUp(self):

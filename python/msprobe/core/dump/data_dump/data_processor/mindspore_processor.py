@@ -162,6 +162,44 @@ class MindsporeDataProcessor(BaseDataProcessor):
                 return analyze_fn(element)
         return {}
 
+    @staticmethod
+    def is_op_dispatch_tensor(tensor):
+        """判断 tensor 是否为接管算子分发的 ms.Tensor 子类。
+
+        MindSpore 会优先将函数式算子（如 mint.max）经由实例所属类的
+        __fallback__/__ms_dispatch__ 协议处理。定义了该协议的子类（如
+        hyper-parallel DTensor）会拦截每次算子调用，并要求算子在其自身
+        的分发器中注册，否则抛出 RuntimeError。在类上探测，以避免触发
+        实例属性查找。
+        """
+        tensor_type = type(tensor)
+        return (
+            getattr(tensor_type, "__fallback__", None) is not None
+            or getattr(tensor_type, "__ms_dispatch__", None) is not None
+        )
+
+    @staticmethod
+    def convert_common_tensor(tensor):
+        """将接管算子分发的 tensor 子类转换为普通 ms.Tensor。
+
+        ms.Tensor 构造是 C 层调用，不经过分发协议，因此在转换后的
+        tensor 上进行的内部统计/保存不会被第三方分发器拦截。与
+        PyTorch 侧做法对齐：分析前将 torch DTensor 转换为其本地分片，
+        统计量与 dump 数据均取自本地分片。
+        """
+        if MindsporeDataProcessor.is_op_dispatch_tensor(tensor):
+            return ms.Tensor(tensor)
+        return tensor
+
+    @staticmethod
+    def get_tensor_type(tensor):
+        if MindsporeDataProcessor.is_op_dispatch_tensor(tensor):
+            # 固定语义标签，对齐 PyTorch 侧 Const.DTENSOR_TYPE 的做法：
+            # 命中分发协议的子类（如 hyper-parallel DTensor）统一记为该
+            # 常量，不随子类定义位置/版本变化；分布式元信息另见 layout 字段。
+            return Const.MINDSPORE_DTENSOR_TYPE
+        return "mindspore.Tensor"
+
     def _analyze_p2pop(self, arg, suffix):
         p2pop_info = {"class_type": "mindspore.mint.distributed.P2POp"}
         try:
@@ -178,9 +216,9 @@ class MindsporeDataProcessor(BaseDataProcessor):
 
     def _analyze_tensor(self, tensor, suffix):
         dtype = str(tensor.dtype)
-        tensor = cast_to_float_if_fp8(tensor)
-        tensor_stat = self.get_stat_info(tensor)
-        tensor_json = {'type': 'mindspore.Tensor', 'dtype': dtype, 'shape': tensor.shape}
+        common_tensor = cast_to_float_if_fp8(self.convert_common_tensor(tensor))
+        tensor_stat = self.get_stat_info(common_tensor)
+        tensor_json = {'type': self.get_tensor_type(tensor), 'dtype': dtype, 'shape': common_tensor.shape}
         if hasattr(tensor, "layout") and tensor.layout is not None:
             layout_dic = {}
             if hasattr(tensor.layout, "device_matrix") and tensor.layout.device_matrix is not None:
@@ -208,9 +246,9 @@ class MindsporeDataProcessor(BaseDataProcessor):
 
         if self.config.summary_mode == Const.MD5 and not self.config.async_dump:
             is_bf16 = tensor.dtype == ms.bfloat16  # 转换前判定原始dtype，供CRC按原始bf16位计算
-            tensor = convert_bf16_to_fp32(tensor)
+            common_tensor = convert_bf16_to_fp32(common_tensor)
             # 拷贝并搬到 CPU
-            tensor_array = tensor.asnumpy()
+            tensor_array = common_tensor.asnumpy()
 
             future = self._crc_executor.submit(
                 MindsporeDataProcessor.compute_crc32_bytes, tensor_array, use_raw_bf16_bits=is_bf16
@@ -225,11 +263,11 @@ class MindsporeDataProcessor(BaseDataProcessor):
         dump_data_name, file_path = self.get_save_file_path(suffix)
         single_arg = MindsporeDataProcessor._analyze_tensor(self, tensor, suffix)
         single_arg.update({"data_name": dump_data_name})
-        tensor = cast_to_float_if_fp8(tensor)
+        common_tensor = cast_to_float_if_fp8(self.convert_common_tensor(tensor))
         if self.config.async_dump:
-            self._async_dump_cache[file_path] = tensor.copy()
+            self._async_dump_cache[file_path] = common_tensor.copy()
         else:
-            save_tensor_as_npy(tensor, file_path)
+            save_tensor_as_npy(common_tensor, file_path)
         return single_arg
 
 
