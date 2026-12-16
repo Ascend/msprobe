@@ -277,19 +277,32 @@ npu_scaled_masked_softmax融合算子工具已支持dump，本例仅供参考。
 
    答：请检查你设置的dump绝对路径是否包含特殊字符，确保路径名只包含大小写字母、数字、下划线、斜杠、点和短横线；注意，如果执行脚本的路径为/home/abc++/，设置的dump_path="./dump"，工具实际校验的路径为绝对路径/home/abc++/dump，++为特殊字符，会引发本条报错。
 
-6. 无法dump matmul权重的反向梯度数据。
+6. linear API输入权重的梯度shape是将原始权重转置后的shape。
 
-   答：matmul期望的输入是二维，当输入不是二维时，会将输入通过view操作展成二维，再进行matmul运算，因此在反向求导时，backward_hook能拿到的是UnsafeViewBackward这步操作里面数据的梯度信息，取不到MmBackward这步操作里面数据的梯度信息，即权重的反向梯度数据。典型的例子有，当linear的输入不是二维，且无bias时，会调用output = input.matmul(weight.t())，因此拿不到linear层的weight的反向梯度数据。
+   答：linear API实际调用matmul或addmm算子，类似于`output = input.matmul(weight.t())`。因此在可采集权重梯度的情况下，工具采集到的是转置后权重的梯度数据。
 
-7. dump.json文件中的某些API的dtype类型为float16，但是读取此API的npy文件显示的dtype类型为float32。
+7. 无法dump matmul/linear API输入权重的反向梯度数据。
+
+   答：在CPU/GPU平台上，matmul/addmm 算子期望的输入是二维Tensor，当输入大于二维时，会先将输入通过view操作展成二维，然后进行运算，最后通过view操作将运算结果还原为原始输入维度，因此在反向求导时，backward_hook拿到的是参与最后view操作的Tensor的梯度信息，取不到实际矩阵乘计算的输入Tensor的梯度信息，即缺少权重的反向梯度数据。而在NPU平台上，addmm算子行为与CPU/GPU平台一致，matmul算子却原生支持二维以上Tensor的输入，工具可以采集matmul输入权重的反向梯度数据。对于linear API而言，在不存在bias时，调用matmul算子；在存在bias时，调用addmm算子。所以若输入Tensor维度大于二维，CPU/GPU平台的matmul、linear API的权重梯度均无法采集，NPU平台上仅无法采集传入bias时的linear API的权重梯度。例如：
+
+   | 平台类型 | API | input shape | weight shape | 是否存在bias | 采集到的backward output Tensor个数 | 采集到的backward output Tensor shape | 是否缺失权重梯度数据 |
+   | ------ |------ | ------ | ------ | ------ | ------ | ------ | ------ |
+   | CPU/GPU | matmul | (2, 2, 3) | (3, 4) | 不存在 | 1 | (4, 4) | 缺失 |
+   | NPU | matmul | (2, 2, 3) | (3, 4) | 不存在 | 2 | (2, 2, 3)、(3, 4) | 不缺失 |
+   | CPU/GPU | linear | (2, 2, 3) | (4, 3) | 不存在 | 1 | (4, 4) | 缺失 |
+   | NPU | linear | (2, 2, 3) | (4, 3) | 不存在 | 2 | (2, 2, 3)、(3, 4) | 不缺失 |
+   | CPU/GPU | linear | (2, 2, 3) | (4, 3) | 存在 | 1 | (4, 4) | 缺失 |
+   | NPU | linear | (2, 2, 3) | (4, 3) | 存在 | 1 | (4, 4) | 缺失 |
+
+8. dump.json文件中的某些API的dtype类型为float16，但是读取此API的npy文件显示的dtype类型为float32。
 
     答：msProbe工具在dump数据时需要将原始数据从NPU to CPU上再转换为NumPy类型，NPU to CPU的逻辑和GPU to CPU是保持一致的，都存在dtype可能从float16变为float32类型的情况，如果出现dtype不一致的问题，最终采集数据的dtype以pkl文件为准。
 
-8. 使用dataloader后raise异常Exception("msprobe: exit after iteration {}". format(max(self.config.step)))。
+9. 使用dataloader后raise异常Exception("msprobe: exit after iteration {}". format(max(self.config.step)))。
 
    答：正常现象，dataloader通过raise结束程序，堆栈信息可忽略。
 
-9. 使用msProbe工具数据采集功能后，模型出现报错，报错信息为：`activation_func must be F.gelu`或`ValueError(Only support fusion of gelu and swiglu)`。
+10. 使用msProbe工具数据采集功能后，模型出现报错，报错信息为：`activation_func must be F.gelu`或`ValueError(Only support fusion of gelu and swiglu)`。
 
     答：这一类报错常见于Megatron/MindSpeed/ModelLink等加速库或模型仓中，原因是工具本身会封装torch的API（API类型和地址会发生改变），而有些API在工具使能前类型和地址就已经确定，此时工具无法对这类API再进行封装，而加速库中会对某些API进行类型检查，即会把工具无法封装的原始的API和工具封装之后的API进行判断，所以会报错。
     规避方式包含如下三种：
@@ -300,6 +313,10 @@ npu_scaled_masked_softmax融合算子工具已支持dump，本例仅供参考。
 
     - 可以考虑根据报错堆栈信息注释引发报错的类型检查。
 
-10. 添加msProbe工具后触发与AsStrided算子相关、或者编译相关的报错，如：`Failed to compile Op [AsStrided]`。
+11. 添加msProbe工具后触发与AsStrided算子相关、或者编译相关的报错，如：`Failed to compile Op [AsStrided]`。
 
      答：注释工具目录`MindStudio-Probe/python/msprobe/pytorch/dump/api_dump/support_wrap_ops.yaml`文件中`Tensor:`下的`- t`和`- transpose`。
+
+12. 如何理解dump.json中通信API的输出数据？
+
+     答：通常情况下，通信API返回通信句柄，而非Tensor，通信结果保存在输入的某个Tensor中。因此，为了采集通信结果，工具在通信完成后，将会按API调用时的参数传入顺序，重新采集通信API的所有输入Tensor，作为通信API的输出数据保存到dump.json中。
