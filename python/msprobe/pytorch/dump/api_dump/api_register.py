@@ -157,9 +157,6 @@ def redirect_wait():
         from torch.distributed import Work
     else:
         from torch._C._distributed_c10d import Work
-    if is_msprobe_patched(Work.wait):
-        return
-    origin_wait, origin_get_future = Work.wait, Work.get_future
 
     def collect(work, future=None):
         result = future.value() if future is not None else None
@@ -170,19 +167,69 @@ def redirect_wait():
                     store_func()
         return result
 
-    def wrapped_wait(work, *args, **kwargs):
-        result = origin_wait(work, *args, **kwargs)
-        if result is not False and work in dist_data_collect_func:
+    def collect_pending(pending_works):
+        # Only collect the works that were already pending before synchronize started;
+        # works registered concurrently afterwards may not be covered by this sync.
+        for work in pending_works:
             collect(work)
-        return result
 
-    def wrapped_get_future(work):
-        future = origin_get_future(work)
-        return future.then(functools.partial(collect, work)) if work in dist_data_collect_func else future
+    if not is_msprobe_patched(Work.wait):
+        origin_wait, origin_get_future = Work.wait, Work.get_future
 
-    wrapped_wait.__msprobe_patched__ = True
-    wrapped_get_future.__msprobe_patched__ = True
-    Work.wait, Work.get_future = wrapped_wait, wrapped_get_future
+        def wrapped_wait(work, *args, **kwargs):
+            result = origin_wait(work, *args, **kwargs)
+            if result is not False and work in dist_data_collect_func:
+                collect(work)
+            return result
+
+        def wrapped_get_future(work):
+            future = origin_get_future(work)
+            return future.then(functools.partial(collect, work)) if work in dist_data_collect_func else future
+
+        wrapped_wait.__msprobe_patched__ = True
+        wrapped_get_future.__msprobe_patched__ = True
+        Work.wait, Work.get_future = wrapped_wait, wrapped_get_future
+
+    redirect_synchronize(collect_pending)
+
+
+def redirect_synchronize(collect_pending):
+    def wrap_synchronize(module, attr_name):
+        origin_synchronize = getattr(module, attr_name, None)
+        if origin_synchronize is None or is_msprobe_patched(origin_synchronize):
+            return
+
+        def wrapped_synchronize(*args, **kwargs):
+            # torch.npu.synchronize()/torch.cuda.synchronize() wait for every task on the
+            # device, so outputs pending before this call are ready afterwards. Snapshot
+            # first: works registered concurrently after the sync starts are not covered
+            # by this sync and must stay pending.
+            pending_works = ()
+            if dist_data_collect_func:
+                tid = threading.get_ident()
+                # Skip synchronize calls made inside msprobe's own hooks (e.g. md5
+                # calculation); the user-level synchronize will collect the output.
+                if not BaseHookManager.inner_switch.get(tid):
+                    with ThreadSafe():
+                        pending_works = list(dist_data_collect_func)
+            result = origin_synchronize(*args, **kwargs)
+            if pending_works:
+                collect_pending(pending_works)
+            return result
+
+        wrapped_synchronize.__msprobe_patched__ = True
+        setattr(module, attr_name, wrapped_synchronize)
+
+    if is_gpu:
+        wrap_synchronize(torch.cuda, "synchronize")
+        return
+
+    npu_module = getattr(torch, "npu", None)
+    if npu_module is not None:
+        wrap_synchronize(npu_module, "synchronize")
+    torch_npu_module = getattr(torch_npu, "npu", None)
+    if torch_npu_module is not None and torch_npu_module is not npu_module:
+        wrap_synchronize(torch_npu_module, "synchronize")
 
 
 def npu_module_forward(module, *args, **kwargs):

@@ -37,6 +37,11 @@ from msprobe.pytorch.dump.api_dump.api_register import (
 class TestAPIRegister(unittest.TestCase):
     def setUp(self):
         api_register.api_register = None
+        # redirect_wait() globally patches the real synchronize; restore it after each
+        # test so later tests (and other modules) still see the original function.
+        sync_target = torch.cuda if api_register.is_gpu else torch.npu
+        original_synchronize = sync_target.synchronize
+        self.addCleanup(setattr, sync_target, "synchronize", original_synchronize)
 
     def test_tensor_module_forward(self):
         mock_module = MagicMock()
@@ -214,6 +219,133 @@ class TestAPIRegister(unittest.TestCase):
             "Distributed.collective.1.forward",
             "Distributed.collective.2.forward",
         ])
+
+    def test_synchronize_collects_pending_async_output(self):
+        class Work:
+            def wait(self):
+                return True
+
+            def get_future(self):
+                return torch.futures.Future()
+
+        handle = Work()
+        collect = MagicMock()
+        module = SimpleNamespace(api_func=lambda tensor: handle, distributed_forward_hook=collect)
+        tid = threading.get_ident()
+        name = "Distributed.all_reduce.0.forward"
+        sync_target = torch.cuda if api_register.is_gpu else torch.npu
+        original_synchronize = sync_target.synchronize
+        self.addCleanup(setattr, sync_target, "synchronize", original_synchronize)
+        sync_target.synchronize = MagicMock(return_value=None)
+        with patch.object(api_register.Runtime, "is_running", True), \
+                patch.object(api_register.dist.distributed_c10d, "Work", Work), \
+                patch.object(api_register.dist, "Work", Work), \
+                patch.object(api_register, "dist_data_collect_func", {}), \
+                patch.dict(BaseHookManager.inner_switch, {}, clear=True), \
+                patch.dict(BaseHookManager.inner_api_count, {tid: 1}), \
+                patch.dict(BaseHookManager.api_calls, {tid: (module, name, "backward", False)}):
+            api_register.redirect_wait()
+            self.assertIs(api_register.dist_module_forward(module, torch.ones(1)), handle)
+            self.assertIn(handle, api_register.dist_data_collect_func)
+            collect.assert_not_called()
+
+            sync_target.synchronize()
+
+            collect.assert_called_once()
+            self.assertNotIn(handle, api_register.dist_data_collect_func)
+            # An explicit wait after synchronize must not collect the output twice.
+            self.assertTrue(handle.wait())
+            self.assertEqual(collect.call_count, 1)
+
+    def test_synchronize_does_not_collect_work_registered_during_sync(self):
+        class Work:
+            def wait(self):
+                return True
+
+            def get_future(self):
+                return torch.futures.Future()
+
+        handle, late_handle = Work(), Work()
+        collect, late_collect = MagicMock(), MagicMock()
+        module = SimpleNamespace(api_func=lambda tensor: handle, distributed_forward_hook=collect)
+        tid = threading.get_ident()
+        name = "Distributed.all_reduce.0.forward"
+        sync_target = torch.cuda if api_register.is_gpu else torch.npu
+        original_synchronize = sync_target.synchronize
+        self.addCleanup(setattr, sync_target, "synchronize", original_synchronize)
+
+        def register_during_sync(*args, **kwargs):
+            # Simulate another thread registering an async collective while this
+            # synchronize is in flight; that work is not covered by this sync.
+            api_register.dist_data_collect_func.setdefault(late_handle, []).append(
+                ({late_handle}, late_collect)
+            )
+
+        sync_target.synchronize = MagicMock(side_effect=register_during_sync)
+        with patch.object(api_register.Runtime, "is_running", True), \
+                patch.object(api_register.dist.distributed_c10d, "Work", Work), \
+                patch.object(api_register.dist, "Work", Work), \
+                patch.object(api_register, "dist_data_collect_func", {}), \
+                patch.dict(BaseHookManager.inner_switch, {}, clear=True), \
+                patch.dict(BaseHookManager.inner_api_count, {tid: 1}), \
+                patch.dict(BaseHookManager.api_calls, {tid: (module, name, "backward", False)}):
+            api_register.redirect_wait()
+            api_register.dist_module_forward(module, torch.ones(1))
+            sync_target.synchronize()
+
+            collect.assert_called_once()
+            late_collect.assert_not_called()
+            self.assertIn(late_handle, api_register.dist_data_collect_func)
+
+            # The work registered during the sync is still collected by its own wait.
+            self.assertTrue(late_handle.wait())
+            late_collect.assert_called_once()
+
+    def test_synchronize_inside_msprobe_hook_keeps_output_pending(self):
+        class Work:
+            def wait(self):
+                return True
+
+            def get_future(self):
+                return torch.futures.Future()
+
+        handle = Work()
+        collect = MagicMock()
+        module = SimpleNamespace(api_func=lambda tensor: handle, distributed_forward_hook=collect)
+        tid = threading.get_ident()
+        name = "Distributed.all_reduce.0.forward"
+        sync_target = torch.cuda if api_register.is_gpu else torch.npu
+        original_synchronize = sync_target.synchronize
+        self.addCleanup(setattr, sync_target, "synchronize", original_synchronize)
+        sync_target.synchronize = MagicMock(return_value=None)
+        with patch.object(api_register.Runtime, "is_running", True), \
+                patch.object(api_register.dist.distributed_c10d, "Work", Work), \
+                patch.object(api_register.dist, "Work", Work), \
+                patch.object(api_register, "dist_data_collect_func", {}), \
+                patch.dict(BaseHookManager.inner_switch, {tid: True}), \
+                patch.dict(BaseHookManager.inner_api_count, {tid: 1}), \
+                patch.dict(BaseHookManager.api_calls, {tid: (module, name, "backward", False)}):
+            api_register.redirect_wait()
+            self.assertIs(api_register.dist_module_forward(module, torch.ones(1)), handle)
+            sync_target.synchronize()
+            collect.assert_not_called()
+            self.assertIn(handle, api_register.dist_data_collect_func)
+
+    def test_redirect_synchronize_without_torch_npu_npu_attr(self):
+        npu_module = SimpleNamespace(synchronize=MagicMock(return_value=None))
+        with patch.object(api_register, "is_gpu", False), \
+                patch.object(api_register, "torch", SimpleNamespace(npu=npu_module)), \
+                patch.object(api_register, "torch_npu", SimpleNamespace(), create=True):
+            api_register.redirect_synchronize(MagicMock())
+        self.assertTrue(getattr(npu_module.synchronize, "__msprobe_patched__", False))
+
+    def test_redirect_synchronize_without_torch_npu_attr(self):
+        npu_module = SimpleNamespace(synchronize=MagicMock(return_value=None))
+        with patch.object(api_register, "is_gpu", False), \
+                patch.object(api_register, "torch", SimpleNamespace()), \
+                patch.object(api_register, "torch_npu", SimpleNamespace(npu=npu_module), create=True):
+            api_register.redirect_synchronize(MagicMock())
+        self.assertTrue(getattr(npu_module.synchronize, "__msprobe_patched__", False))
 
     @patch('msprobe.pytorch.dump.api_dump.api_register.ApiRegistry')
     def test_get_api_register_with_new_obj(self, mock_api_registry):

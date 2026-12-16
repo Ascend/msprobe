@@ -18,6 +18,9 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
+import torch
+
+from msprobe.pytorch.dump.api_dump import api_register
 from msprobe.pytorch.dump.pytorch_service import PytorchService
 from msprobe.core.common.utils import Const
 from msprobe.core.common.runtime import Runtime
@@ -28,6 +31,13 @@ from msprobe.pytorch.dump.api_dump.hook_module import HOOKModule
 
 class TestPytorchService(unittest.TestCase):
     def setUp(self):
+        # Capture before constructing the service: Service.__init__ registers API hooks,
+        # which globally patches the real synchronize. Restore it after each test so
+        # later tests (and other modules) still see the original function.
+        sync_target = torch.cuda if api_register.is_gpu else torch.npu
+        original_synchronize = sync_target.synchronize
+        self.addCleanup(setattr, sync_target, "synchronize", original_synchronize)
+
         self.config = MagicMock()
         self.config.step = []
         self.config.rank = []
@@ -193,6 +203,12 @@ class TestSyncTensorLoader(unittest.TestCase):
     load override stay mounted there — see _sync_tensor_loader)."""
 
     def setUp(self):
+        # Capture before constructing the service: Service.__init__ registers API hooks,
+        # which globally patches the real synchronize.
+        sync_target = torch.cuda if api_register.is_gpu else torch.npu
+        original_synchronize = sync_target.synchronize
+        self.addCleanup(setattr, sync_target, "synchronize", original_synchronize)
+
         self.tmpdir = tempfile.mkdtemp()
         self.config = MagicMock()
         self.config.step = []

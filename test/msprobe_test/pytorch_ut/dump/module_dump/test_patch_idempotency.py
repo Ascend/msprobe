@@ -184,13 +184,21 @@ class TestHookRedirectIdempotency(unittest.TestCase):
 
         original_wait = Work.wait
         self.addCleanup(setattr, Work, "wait", original_wait)
+        sync_target = torch.cuda if api_register.is_gpu else torch.npu
+        original_synchronize = sync_target.synchronize
+        self.addCleanup(setattr, sync_target, "synchronize", original_synchronize)
+        # Guard against another test leaking the global patch: otherwise the checks
+        # below would pass against an already-wrapped function.
+        self.assertFalse(getattr(original_synchronize, "__msprobe_patched__", False))
 
         api_register.redirect_wait()
-        first_wait = Work.wait
+        first_wait, first_synchronize = Work.wait, sync_target.synchronize
         api_register.redirect_wait()
 
         self.assertIs(Work.wait, first_wait)
+        self.assertIs(sync_target.synchronize, first_synchronize)
         self.assertTrue(getattr(first_wait, "__msprobe_patched__", False))
+        self.assertTrue(getattr(first_synchronize, "__msprobe_patched__", False))
 
     def test_wrap_jit_script_func_is_idempotent(self):
         from msprobe.pytorch.dump.api_dump.script_wrapper import wrap_jit_script_func

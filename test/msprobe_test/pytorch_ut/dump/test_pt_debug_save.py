@@ -20,12 +20,19 @@ from unittest.mock import patch
 import torch
 
 from msprobe.pytorch import PrecisionDebugger
+from msprobe.pytorch.dump.api_dump import api_register
 from msprobe.core.dump.common_config import CommonConfig, BaseConfig
 from msprobe.core.dump.debugger.precision_debugger import BasePrecisionDebugger
 
 
 class TestPytorchDebuggerSave(TestCase):
     def setUp(self):
+        # Constructing the debugger registers API hooks, which globally patches the
+        # real synchronize; restore it after each test.
+        sync_target = torch.cuda if api_register.is_gpu else torch.npu
+        original_synchronize = sync_target.synchronize
+        self.addCleanup(setattr, sync_target, "synchronize", original_synchronize)
+
         PrecisionDebugger._instance = None
         statistics_task_json = {
             "task": "statistics",

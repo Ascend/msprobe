@@ -21,8 +21,11 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
+import torch
+
 from msprobe.core.dump.common_config import CommonConfig
 from msprobe.core.dump.debugger.precision_debugger import BasePrecisionDebugger
+from msprobe.pytorch.dump.api_dump import api_register
 from msprobe.pytorch.dump.debugger.precision_debugger import PrecisionDebugger
 from msprobe.pytorch.dump.pt_config import StatisticsConfig
 
@@ -53,6 +56,13 @@ class TestPrecisionDebugger(unittest.TestCase):
 
     statistics_common_config = CommonConfig(json_config)
     statistics_task_config = StatisticsConfig(json_config)
+
+    def setUp(self):
+        # Constructing PrecisionDebugger registers API hooks, which globally patches
+        # the real synchronize; restore it after each test.
+        sync_target = torch.cuda if api_register.is_gpu else torch.npu
+        original_synchronize = sync_target.synchronize
+        self.addCleanup(setattr, sync_target, "synchronize", original_synchronize)
 
     def test_init(self):
         step = get_real_step_or_rank([0, 1, "3-5"], Const.STEP)
