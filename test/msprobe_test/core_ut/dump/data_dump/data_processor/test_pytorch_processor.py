@@ -257,6 +257,22 @@ class TestPytorchDataProcessor(unittest.TestCase):
         self.assertEqual(result.mean, 42.0)
         self.assertEqual(result.norm, 42.0)
 
+    def test_get_stat_info_with_negative_scalar_tensor(self):
+        # 标量 tensor 的 norm 应取绝对值，保证非负
+        cases = (
+            (torch.tensor(-42.0), -42.0, 42.0),
+            (torch.tensor(-7, dtype=torch.int32), -7, 7),
+        )
+        for scalar_tensor, expected_value, expected_norm in cases:
+            with self.subTest(dtype=scalar_tensor.dtype):
+                result = self.processor.get_stat_info(scalar_tensor)
+                self.assertIsInstance(result, TensorStatInfo)
+                self.assertEqual(result.max, expected_value)
+                self.assertEqual(result.min, expected_value)
+                self.assertEqual(result.mean, expected_value)
+                self.assertEqual(result.norm, expected_norm)
+                self.assertGreaterEqual(result.norm, 0)
+
     def test_get_stat_info_with_complex_tensor(self):
         complex_tensor = torch.tensor([1 + 2j, 3 + 4j], dtype=torch.complex64)
         result = self.processor.get_stat_info(complex_tensor)

@@ -81,7 +81,7 @@ _inner_used_api = {
         "is_floating_point",
     ),
     Const.MS_FRAMEWORK + Const.SEP + Const.MS_API_TYPE_TENSOR: (Tensor, "to", "numel", 'sum'),
-    Const.MS_FRAMEWORK + Const.SEP + Const.MS_API_TYPE_MINT: (mint, "max", "min", "mean", "norm"),
+    Const.MS_FRAMEWORK + Const.SEP + Const.MS_API_TYPE_MINT: (mint, "max", "min", "mean", "norm", "abs"),
 }
 
 

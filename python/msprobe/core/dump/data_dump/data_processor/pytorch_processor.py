@@ -14,6 +14,8 @@
 # See the Mulan PSL v2 for more details.
 # -------------------------------------------------------------------------
 
+# pylint: disable=duplicate-code  # 跨框架（mindspore/pytorch）实现相似是设计决定
+
 import ctypes
 import importlib
 import os
@@ -420,7 +422,8 @@ class PytorchDataProcessor(BaseDataProcessor):
             tensor_stat.max = torch.any(data_clone)
             tensor_stat.min = torch.all(data_clone)
         elif not data_clone.shape:
-            tensor_stat.max = tensor_stat.min = tensor_stat.mean = tensor_stat.norm = data_clone.clone()
+            tensor_stat.max = tensor_stat.min = tensor_stat.mean = data_clone.clone()
+            tensor_stat.norm = torch.abs(data_clone)
         else:
             tensor_stat.max = torch.max(data_clone)
             tensor_stat.min = torch.min(data_clone)

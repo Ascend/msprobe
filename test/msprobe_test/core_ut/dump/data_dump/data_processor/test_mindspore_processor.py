@@ -174,6 +174,37 @@ class TestMindsporeDataProcessor(unittest.TestCase):
         self.assertEqual(result_max.item(), True)
         self.assertEqual(result_min.item(), False)
 
+    @unittest.skipIf(version_parse(np.__version__) >= version_parse("2.0.0"),
+                     "mindspore is not compatible with numpy >= 2.0")
+    def test_get_stat_info_negative_scalar(self):
+        # 标量 tensor 的 norm 应取绝对值，保证非负
+        cases = (
+            (ms.Tensor(-42.0), -42.0, 42.0),
+            (ms.Tensor(-7, dtype=ms.int32), -7, 7),
+        )
+        for tensor, expected_value, expected_norm in cases:
+            with self.subTest(dtype=tensor.dtype):
+                self.config.async_dump = False
+                result = self.processor.get_stat_info(tensor)
+                self.assertEqual(result.max.item(), expected_value)
+                self.assertEqual(result.min.item(), expected_value)
+                self.assertEqual(result.mean.item(), expected_value)
+                self.assertEqual(result.norm.item(), expected_norm)
+                self.assertGreaterEqual(result.norm.item(), 0)
+
+    @unittest.skipIf(version_parse(np.__version__) >= version_parse("2.0.0"),
+                     "mindspore is not compatible with numpy >= 2.0")
+    def test_get_stat_info_complex_scalar(self):
+        # 0维复数tensor应走复数分支，四项统计均为幅值（实数），而不是落入标量分支
+        self.config.async_dump = False
+        tensor = ms.Tensor(np.array(3 + 4j, dtype=np.complex64))
+        result = self.processor.get_stat_info(tensor)
+        self.assertAlmostEqual(result.max, 5.0)
+        self.assertAlmostEqual(result.min, 5.0)
+        self.assertAlmostEqual(result.mean, 5.0)
+        self.assertAlmostEqual(result.norm, 5.0)
+        self.assertIsInstance(result.norm, float)
+
     @patch.object(MindsporeDataProcessor, 'get_md5_for_tensor')
     @unittest.skipIf(version_parse(np.__version__) >= version_parse("2.0.0"),
                      "mindspore is not compatible with numpy >= 2.0")

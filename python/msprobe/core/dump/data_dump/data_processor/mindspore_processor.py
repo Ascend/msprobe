@@ -14,6 +14,8 @@
 # See the Mulan PSL v2 for more details.
 # -------------------------------------------------------------------------
 
+# pylint: disable=duplicate-code  # 跨框架（mindspore/pytorch）实现相似是设计决定
+
 import os
 import zlib
 from concurrent.futures import ThreadPoolExecutor
@@ -116,8 +118,7 @@ class MindsporeDataProcessor(BaseDataProcessor):
                 data_np = data.asnumpy()
                 tensor_stat.max = np.max(data_np).item()
                 tensor_stat.min = np.min(data_np).item()
-        elif not data.shape:
-            tensor_stat.max = tensor_stat.min = tensor_stat.mean = tensor_stat.norm = data.copy()
+        # 复数判断需先于标量判断：0维复数tensor也应走复数分支，保证四项统计均为幅值
         elif data.dtype in (ms.complex64, ms.complex128):
             if self.config.async_dump:
                 logger.warning("Async dump do not support complex data!")
@@ -127,6 +128,9 @@ class MindsporeDataProcessor(BaseDataProcessor):
                 tensor_stat.min = np.min(data_abs).item()
                 tensor_stat.mean = np.mean(data_abs).item()
                 tensor_stat.norm = np.linalg.norm(data_abs).item()
+        elif not data.shape:
+            tensor_stat.max = tensor_stat.min = tensor_stat.mean = data.copy()
+            tensor_stat.norm = mint.abs(data)
         else:
             if (
                 self.config.precision == Const.DUMP_PRECISION_HIGH
