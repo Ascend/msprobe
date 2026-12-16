@@ -30,6 +30,7 @@ from msprobe.pytorch.dump.pytorch_service import PytorchService
 from msprobe.core.common.const import Const, FileCheckConst
 from msprobe.core.common.exceptions import MsprobeException, FileCheckException
 from msprobe.core.common.utils import check_token_range, ThreadSafe, check_rank_id, get_real_step_or_rank
+from msprobe.pytorch.common.api_discovery import discover_loaded_custom_apis
 from msprobe.pytorch.common.log import logger
 from msprobe.pytorch.common.utils import check_save_param, is_torch_nn_module
 from msprobe.pytorch.dump.module_dump.module_dump import ModuleDumper
@@ -39,6 +40,7 @@ class PrecisionDebugger(BasePrecisionDebugger):
     _CONFIG_CHECK_INTERVAL_ENABLED_S = 0.5
     _CONFIG_CHECK_INTERVAL_DISABLED_S = 3.0
 
+    @ThreadSafe.synchronized
     def __init__(self, config_path=None, task=None, dump_path=None, level=None, step=None):
         if self.initialized:
             return
@@ -59,6 +61,7 @@ class PrecisionDebugger(BasePrecisionDebugger):
         # Kept separate from self.config, which _fail_close_dump overwrites with False on parse failure.
         self._user_declared_dump_enable = self.common_config.dump_enable
         self.config = self._create_debugger_config(self.common_config, self.task_config)
+        configured_apis = discover_loaded_custom_apis(self.config.custom_api, original_attr="_msprobe_eager_origin")
         self.service = PytorchService(self.config)
         self.module_dumper = ModuleDumper(self.service)
         self.ori_customer_func = {}
@@ -72,6 +75,7 @@ class PrecisionDebugger(BasePrecisionDebugger):
         self._custom_api_pending = []
         self._custom_api_warned = set()
         self._auto_register_custom_api(force_retry=True)
+        self.service.register_configured_apis(configured_apis)
 
     @staticmethod
     def _get_task_config(task, json_config):

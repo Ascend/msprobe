@@ -809,6 +809,51 @@ The figure below shows the content of the .csv file.
 
 ### Batch Registration of User-Defined APIs
 
+#### Using config.json
+
+**Function**
+
+In PyTorch eager mode, use `config.json` to register custom APIs by package or full path. L1 and mix record arguments before the call and the function's return value.
+
+**Notes**
+
+- Import the package and required submodules before creating `PrecisionDebugger`. Restart the process after changing `custom_api`.
+- During collection, passing `self=` explicitly conflicts with the wrapper's instance parameter. Regular calls such as `obj.method(x)` are unaffected.
+- When scanning a package or class, methods inherited within the package use the defining class's path. To collect a method inherited from another package, specify its full path on the subclass (for example, `pkg.child.Model.compute`). The dump uses that path.
+- For `torch.autograd.Function`, select a module-level entry point such as `matmul_transpose` or a custom helper method.
+- When DeepGEMM writes the result to `d` and returns `None`, the dump contains the initial value of `d` and `output: [null]`.
+
+**Format**
+
+Add the following field at the top level of `config.json`.
+
+```json
+{
+    "custom_api": ["<package_name>", "<full_api_path>"]
+}
+```
+
+**Field Description**
+
+| Field | Description |
+| --- | --- |
+| custom_api | Optional list of strings. Specify a loaded package or the full path of a function, class, or method. Selecting a function also registers its aliases in loaded modules. The default is `[]`. |
+
+**Example**
+
+Import `torch_npu.contrib.function` in your training script and use the following configuration to collect statistics for APIs such as `matmul_transpose` in this package.
+
+```json
+{
+    "task": "statistics",
+    "dump_path": "./dump_path",
+    "level": "L1",
+    "custom_api": ["torch_npu.contrib.function"]
+}
+```
+
+#### Using YAML
+
 **Function**
 
 In addition to registering custom APIs one by one using [register_custom_api](#register_custom_api) in code, the tool also supports batch registration via a YAML configuration file. This is particularly useful for scenarios where a large number of custom operators need to be registered.

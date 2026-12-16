@@ -19,12 +19,18 @@ import re
 import sys
 import tempfile
 import unittest
+from functools import singledispatch
+from pathlib import Path
+from types import ModuleType
 from unittest.mock import MagicMock, patch
 
 import torch
 
+from msprobe.core.common.runtime import Runtime
 from msprobe.core.dump.common_config import CommonConfig
 from msprobe.core.dump.debugger.precision_debugger import BasePrecisionDebugger
+from msprobe.pytorch.common.api_discovery import discover_loaded_custom_apis
+from msprobe.pytorch.dump.pytorch_service import PytorchService
 from msprobe.pytorch.dump.api_dump import api_register
 from msprobe.pytorch.dump.debugger.precision_debugger import PrecisionDebugger
 from msprobe.pytorch.dump.pt_config import StatisticsConfig
@@ -42,6 +48,134 @@ class Args:
         self.dump_path = dump_path
         self.level = level
         self.model = model
+
+
+class TestConfiguredApis(unittest.TestCase):
+    def setUp(self):
+        self.package = ModuleType("msprobe_test_extension")
+        modules = patch.dict(sys.modules, {self.package.__name__: self.package})
+        modules.start()
+        self.addCleanup(modules.stop)
+        with patch.object(PytorchService, "_register_api_hook"), patch("msprobe.core.dump.service.build_data_collector"):
+            self.service = PytorchService(MagicMock(level=Const.LEVEL_L1, level_ori=Const.LEVEL_L1))
+
+    def register(self, *targets):
+        self.service.register_configured_apis(discover_loaded_custom_apis(targets or [self.package.__name__]))
+
+    def test_autograd_export_and_helper_preserve_protocol(self):
+        class Scale(torch.autograd.Function):
+            @staticmethod
+            def forward(ctx, value):
+                return value * 2
+
+            @staticmethod
+            def helper(value):
+                return value + 1
+
+        module = self.package
+        module.Scale, module.scale = Scale, Scale.apply
+        module.__all__ = ["Scale", "scale"]
+        Scale.__module__ = Scale.forward.__module__ = Scale.helper.__module__ = module.__name__
+        self.register(module.__name__, f"{module.__name__}.Scale.helper")
+        self.assertNotIn("apply", vars(Scale))
+        self.assertIs(Scale.setup_context, torch.autograd.Function.setup_context)
+        self.assertFalse(hasattr(Scale.forward, "_msprobe_eager_origin"))
+        self.assertTrue(hasattr(module.scale, "_msprobe_eager_origin"))
+        self.assertTrue(hasattr(Scale.helper, "_msprobe_eager_origin"))
+        torch.testing.assert_close(module.scale(torch.tensor([2.0])), torch.tensor([4.0]))
+
+    def test_inherited_methods_use_defining_class_for_scan_and_subclass_for_explicit_target(self):
+        class Parent(torch.nn.Module):
+            @classmethod
+            def compute(cls, value):
+                return cls, value * 2
+
+        class Model(Parent):
+            get_extra_state = torch.nn.Module.get_extra_state
+
+        child = self.package.child = ModuleType(f"{self.package.__name__}.child")
+        child.Model = Model
+        Parent.__module__ = Parent.compute.__func__.__module__ = self.package.__name__
+        Model.__module__ = child.__name__
+        original = vars(Parent)["compute"]
+        self.register(child.__name__)
+        self.assertIs(vars(Parent)["compute"], original)
+        self.register(child.__name__, self.package.__name__)
+        self.assertNotIn("compute", vars(Model))
+        self.assertTrue(hasattr(Parent.compute, "_msprobe_eager_origin"))
+        self.assertEqual(Model().compute(2), (Model, 4))
+        self.assertIs(Model.get_extra_state, torch.nn.Module.get_extra_state)
+        self.assertEqual(Model().state_dict(), {})
+        with self.assertRaisesRegex(ValueError, "get_extra_state"):
+            self.register(f"{child.__name__}.Model.get_extra_state")
+        self.service.restore_custom_api(Parent, "compute")
+        self.assertIs(vars(Parent)["compute"], original)
+
+        path = f"{child.__name__}.Model.get_submodule"
+        inherited = torch.nn.Module.get_submodule
+        self.assertNotIn("get_submodule", vars(Model))
+        with patch.object(Runtime, "is_running", True), patch.object(self.service, "build_hook") as hook:
+            self.register(path)
+            model = Model()
+            self.assertIs(model.get_submodule(""), model)
+            hook.assert_called_once_with(Const.API, f"{path}.")
+        self.assertIs(torch.nn.Module.get_submodule, inherited)
+        self.service.restore_custom_api(Model, "get_submodule")
+        self.assertNotIn("get_submodule", vars(Model))
+
+    def test_loaded_discovery_leaves_imports_and_lazy_exports_alone(self):
+        package = self.package
+        package.__all__ = ("worker", "lazy")
+        package.__getattr__ = MagicMock(side_effect=AssertionError("unexpected lazy export"))
+        exec("def worker(value): return value * 2", vars(package))
+        child = package.native = ModuleType(f"{package.__name__}.native")
+        exec("def run(value): return value + 1", vars(child))
+        with tempfile.TemporaryDirectory() as directory:
+            package.__path__ = [directory]
+            (Path(directory) / "adapter.py").write_text(f"import {package.__name__}.worker\n", encoding="utf-8")
+            (Path(directory) / "worker.py").touch()
+            bindings = discover_loaded_custom_apis([package.__name__])
+            self.assertNotIn(f"{package.__name__}.adapter", sys.modules)
+            self.assertNotIn(f"{package.__name__}.worker", sys.modules)
+            with self.assertRaisesRegex(ValueError, "loaded modules"):
+                discover_loaded_custom_apis([f"{package.__name__}.adapter"])
+        package.__getattr__.assert_not_called()
+        self.assertEqual([(item.owner, item.name) for item in bindings], [(package, "worker"), (child, "run")])
+        self.assertEqual(package.worker(3), 6)
+
+    def test_install_and_restore_preserve_rebound_functions(self):
+        module = self.package
+        module.__all__ = ["compute"]
+        module.compute = lambda x: x + 1
+        bindings = discover_loaded_custom_apis([module.__name__])
+        module.compute = replacement = lambda x: x + 2
+        self.service.register_configured_apis(bindings)
+        self.assertIs(module.compute, replacement)
+        self.register()
+        self.assertIsNot(module.compute, replacement)
+        module.compute = latest = lambda x: x + 3
+        self.service.restore_custom_api(module, "compute")
+        self.assertIs(module.compute, latest)
+
+    def test_dispatch_attributes_and_disabled_fast_path(self):
+        self.package.compute = singledispatch(lambda value: value)
+        self.package.__all__ = ["compute"]
+        self.register()
+        self.package.compute.register(int, lambda value: value * 2)
+        with patch.object(Runtime, "is_running", False), patch.object(self.service, "api_template") as template:
+            self.assertEqual(self.package.compute(3), 6)
+            template.assert_not_called()
+
+    def test_active_wrapper_passes_keyword_arguments(self):
+        def compute(value, *, bias):
+            return value + bias
+
+        self.package.compute = compute
+        self.package.__all__ = ["compute"]
+        with patch.object(Runtime, "is_running", True), patch.object(self.service, "build_hook") as hook:
+            self.register()
+            self.assertEqual(self.package.compute(2, bias=3), 5)
+            hook.assert_called_once_with(Const.API, f"{self.package.__name__}.compute.")
 
 
 class TestPrecisionDebugger(unittest.TestCase):

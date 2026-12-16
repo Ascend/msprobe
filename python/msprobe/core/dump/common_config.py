@@ -40,6 +40,7 @@ class CommonConfig:
         self.precision = json_config.get("precision", Const.DUMP_PRECISION_LOW)
         self.risk_level = json_config.get("risk_level", Const.RISK_LEVEL_FOCUS)
         self.custom_op_namespaces = json_config.get("custom_op_namespaces")
+        self.custom_api = json_config.get("custom_api")
         self._check_config()
         self.load_config = LoadConfig(json_config)
         logger.debug(

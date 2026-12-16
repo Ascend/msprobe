@@ -14,6 +14,13 @@
 # See the Mulan PSL v2 for more details.
 # -------------------------------------------------------------------------
 
+import functools
+import inspect
+from types import ClassMethodDescriptorType
+
+import torch
+
+from msprobe.core.common.runtime import Runtime
 from msprobe.core.common.utils import Const
 from msprobe.core.dump.service import BaseService
 from msprobe.pytorch.common.log import logger
@@ -41,6 +48,82 @@ class PytorchService(BaseService):
     def _get_current_rank():
         return get_rank_if_initialized()
 
+    def register_configured_apis(self, bindings):
+        for owner, name, api_name, descriptor, package in bindings:
+            key = (id(owner), name)
+            if key in self._configured_apis:
+                continue
+            function = descriptor.__func__ if isinstance(descriptor, (staticmethod, classmethod)) else descriptor
+            if isinstance(owner, type) and not self._can_register_method(owner, name, function, package):
+                continue
+
+            wrapper = self._wrap_configured_api(api_name, function)
+            if isinstance(descriptor, (classmethod, ClassMethodDescriptorType)):
+                wrapper = classmethod(wrapper)
+            elif isinstance(descriptor, staticmethod):
+                wrapper = staticmethod(wrapper)
+
+            # Built-in or YAML hooks may have replaced the discovered binding.
+            if inspect.getattr_static(owner, name, None) is not descriptor:
+                continue
+            original = vars(owner).get(name)
+            try:
+                setattr(owner, name, wrapper)
+            except (AttributeError, TypeError) as error:
+                logger.warning(f"Cannot register custom_api {api_name}: {error}")
+                continue
+            self._configured_apis[key] = (original, wrapper)
+
+    def restore_custom_api(self, module, api):
+        key = (id(module), api)
+        if key not in self._configured_apis:
+            super().restore_custom_api(module, api)
+            return
+        original, wrapper = self._configured_apis.pop(key)
+        if vars(module).get(api) is not wrapper:
+            return
+        if original is None:
+            delattr(module, api)
+        else:
+            setattr(module, api, original)
+
+    @staticmethod
+    def _can_register_method(owner, name, function, package):
+        # Autograd detects protocol overrides by comparing the original methods.
+        if issubclass(owner, torch.autograd.Function) and hasattr(torch.autograd.Function, name):
+            if package is None:
+                raise ValueError(f"custom_api cannot wrap the torch.autograd.Function protocol method {name}")
+            return False
+        if package is None:
+            # Wrapping Module's default extra-state hooks makes PyTorch treat them as overrides.
+            if issubclass(owner, torch.nn.Module) and (
+                function is torch.nn.Module.get_extra_state or function is torch.nn.Module.set_extra_state
+            ):
+                raise ValueError(f"custom_api cannot wrap the default torch.nn.Module.{name} method")
+            return True
+        if not package:
+            return False
+
+        def in_package(module):
+            return module == package or (module or "").startswith(package + ".")
+
+        return in_package(owner.__module__) and (
+            in_package(getattr(function, "__module__", None)) or getattr(function, "__objclass__", None) is owner
+        )
+
+    def _wrap_configured_api(self, api_name, function):
+        prefix, _, name = api_name.rpartition(Const.SEP)
+        build_hook = functools.partial(self.build_hook, Const.API)
+
+        @functools.wraps(function)
+        def wrapped(*args, **kwargs):
+            if not Runtime.is_running or not self._is_need_api_hook:
+                return function(*args, **kwargs)
+            return self.api_template(name, function, prefix, build_hook)(*args, **kwargs)
+
+        wrapped._msprobe_eager_origin = function
+        return wrapped
+
     def apply_runtime_config(self, config):
         old_need_api_hook = self._is_need_api_hook
         old_dump_enabled = self._is_dump_enabled
@@ -59,6 +142,7 @@ class PytorchService(BaseService):
         self._refresh_module_processor()
         self.hook_manager = PytorchHookManager(self.data_collector, self.config)
         self.api_template = ApiTemplate
+        self._configured_apis = {}
 
     def _refresh_module_processor(self):
         load_config = getattr(self.config, 'load_config', None)

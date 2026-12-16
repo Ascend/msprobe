@@ -23,8 +23,17 @@ import sys
 from collections import deque
 from itertools import chain
 from types import FunctionType, ModuleType
+from typing import NamedTuple, Optional
 
 from msprobe.pytorch.common.log import logger
+
+
+class ApiBinding(NamedTuple):
+    owner: object
+    name: str
+    qualified_name: str
+    descriptor: object
+    package: Optional[str]
 
 
 def discover_custom_apis(targets, *, original_attr=None):
@@ -72,6 +81,49 @@ def discover_custom_apis(targets, *, original_attr=None):
     for owner, name, api_name in chain(_iter_explicit_aliases(explicit_targets, original_attr), package_targets):
         bindings.setdefault((id(owner), name), (owner, name, api_name))
     return list(bindings.values())
+
+
+def discover_loaded_custom_apis(targets, *, original_attr=None):
+    """Find existing bindings without importing modules or resolving lazy exports."""
+    explicit = []
+    bindings = []
+    packages = []
+    for target in dict.fromkeys(targets):
+        binding = _resolve_api_path(target, loaded_only=True)
+        value = binding[2] if binding else sys.modules.get(target)
+        if isinstance(value, ModuleType):
+            packages.append(value)
+        elif inspect.isclass(value):
+            explicit.extend(_iter_public_methods(value, target))
+        elif binding and (callable(value) or isinstance(value, (staticmethod, classmethod))):
+            owner, name, descriptor = binding
+            if inspect.isclass(owner):
+                # Keep the requested class even when the descriptor is inherited.
+                bindings.append(ApiBinding(owner, name, target, descriptor, None))
+            else:
+                explicit.append((owner, name, target))
+        elif target.isidentifier():
+            explicit.extend(_resolve_bare_api(target, original_attr))
+        else:
+            raise ValueError(f"custom_api target cannot be resolved in loaded modules: {target}")
+
+    # Keep explicit names ahead of automatically discovered names for the same binding.
+    bindings.extend(_loaded_binding(*entry) for entry in _iter_explicit_aliases(explicit, original_attr))
+    for module in packages:
+        for entry in _iter_package_apis(module, set(), loaded_only=True):
+            bindings.append(_loaded_binding(*entry, package=module.__name__))
+    return bindings
+
+
+def _loaded_binding(owner, name, api_name, package=None):
+    if isinstance(owner, type):
+        package = package or (owner.__module__ or "").partition(".")[0]
+        if name not in vars(owner):
+            owner = next((base for base in owner.__mro__ if name in vars(base)), None)
+            if owner is None:
+                raise ValueError(f"custom_api target has no class binding: {api_name}")
+            api_name = f"{owner.__module__}.{owner.__qualname__}.{name}"
+    return ApiBinding(owner, name, api_name, vars(owner)[name], package)
 
 
 def _original_function(function, original_attr):
@@ -128,19 +180,27 @@ def _iter_explicit_aliases(targets, original_attr):
                 yield module, name, match[1]
 
 
-def _resolve_api_path(target):
+def _resolve_api_path(target, *, loaded_only=False):
     """Resolve a dotted API to its owner, attribute name, and value."""
     parts = target.split(".")
     name = parts.pop()
+    lookup = inspect.getattr_static if loaded_only else getattr
     for module_end in range(len(parts), 0, -1):
+        module_name = ".".join(parts[:module_end])
         try:
-            owner = importlib.import_module(".".join(parts[:module_end]))
+            owner = sys.modules.get(module_name) if loaded_only else importlib.import_module(module_name)
+            if owner is None:
+                continue
             for attr in parts[module_end:]:
-                owner = getattr(owner, attr)
-            return owner, name, getattr(owner, name)
+                owner = lookup(owner, attr)
+            if loaded_only and not isinstance(owner, (ModuleType, type)):
+                continue
+            return owner, name, lookup(owner, name)
         except (ImportError, AttributeError):
             continue
-    raise ValueError(f"custom_api target cannot be resolved: {target}")
+    if not loaded_only:
+        raise ValueError(f"custom_api target cannot be resolved: {target}")
+    return None
 
 
 def _iter_public_methods(cls, api_name):
@@ -152,7 +212,7 @@ def _iter_public_methods(cls, api_name):
             yield cls, name, f"{api_name}.{name}"
 
 
-def _iter_package_modules(root):
+def _iter_package_modules(root, *, loaded_only=False):
     prefix = f"{root.__name__}."
     pending = deque([root])
     pending.extend(
@@ -174,6 +234,8 @@ def _iter_package_modules(root):
             for child in vars(module).values()
             if isinstance(child, ModuleType) and child.__name__.startswith(prefix)
         )
+        if loaded_only:
+            continue
         for child in pkgutil.iter_modules(getattr(module, "__path__", ()), f"{module.__name__}."):
             try:
                 child_module = importlib.import_module(child.name)
@@ -183,17 +245,19 @@ def _iter_package_modules(root):
                 pending.append(child_module)
 
 
-def _iter_package_apis(root, seen_class_ids):
+def _iter_package_apis(root, seen_class_ids, *, loaded_only=False):
     """Yield owner, attribute name, and capture name for public package APIs."""
     package = root.__name__.partition(".")[0]
     prefix = f"{root.__name__}."
-    for module in _iter_package_modules(root):
-        exports = getattr(module, "__all__", None)
+    for module in _iter_package_modules(root, loaded_only=loaded_only):
+        exports = vars(module).get("__all__") if loaded_only else getattr(module, "__all__", None)
+        if loaded_only and type(exports) not in (list, tuple):
+            exports = None
         names = exports if module is root and exports is not None else dict.fromkeys([*vars(module), *(exports or ())])
         for name in names:
-            if name.startswith("__") or (module is root and name.startswith("_")):
+            if not isinstance(name, str) or name.startswith("__") or (module is root and name.startswith("_")):
                 continue
-            origin = getattr(module, name, None)
+            origin = vars(module).get(name) if loaded_only else getattr(module, name, None)
             is_class = inspect.isclass(origin)
             if not is_class and not inspect.isroutine(origin):
                 continue

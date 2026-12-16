@@ -54,6 +54,7 @@ class DebuggerConfig:
         self.bench_path = getattr(task_config, "bench_path", None)
         self.risk_level = common_config.risk_level if common_config.risk_level else Const.RISK_LEVEL_ALL
         self.custom_op_namespaces = self._get_custom_op_namespaces(common_config)
+        self.custom_api = self._get_custom_api(common_config)
         self.load_config = getattr(common_config, 'load_config', None)
         self.check()
         self._check_statistics_config(task_config)
@@ -68,6 +69,19 @@ class DebuggerConfig:
         if custom_op_namespaces is None:
             return self.DEFAULT_CUSTOM_OP_NAMESPACES
         return custom_op_namespaces
+
+    @staticmethod
+    def _get_custom_api(common_config):
+        targets = vars(common_config).get("custom_api")
+        if targets is None:
+            return []
+        if not isinstance(targets, list) or not all(
+            isinstance(target, str) and all(part.isidentifier() for part in target.split(".")) for target in targets
+        ):
+            raise MsprobeException(
+                MsprobeException.INVALID_PARAM_ERROR, "custom_api must be a list of Python package or API names"
+            )
+        return targets
 
     def check(self):
         if self.task and self.task not in Const.TORCH_TASK_LIST:

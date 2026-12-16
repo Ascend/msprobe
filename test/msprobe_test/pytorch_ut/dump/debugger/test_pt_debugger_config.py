@@ -21,6 +21,7 @@ import torch
 
 from msprobe.core.common.const import Const
 from msprobe.core.common.exceptions import MsprobeException
+from msprobe.core.dump.common_config import CommonConfig
 from msprobe.core.dump.data_dump.data_processor.base import BaseDataProcessor
 from msprobe.pytorch.dump.debugger.debugger_config import DebuggerConfig
 from msprobe.pytorch.dump.pt_config import NanCheckConfig
@@ -48,6 +49,19 @@ class TestDebuggerConfig(unittest.TestCase):
         self.common_config.custom_op_namespaces = ["_C_ascend", "my_ns"]
         debugger = DebuggerConfig(self.common_config, self.task_config, None, None, None)
         self.assertEqual(debugger.custom_op_namespaces, ["_C_ascend", "my_ns"])
+
+    def test_custom_api_from_config(self):
+        targets = ["deep_gemm", "extension.Buffer.dispatch"]
+        common = CommonConfig({"dump_path": "./dump_path", "custom_api": targets})
+        debugger = DebuggerConfig(common, self.task_config, None, None, None)
+        self.assertEqual(debugger.custom_api, targets)
+
+    def test_rejects_invalid_custom_api(self):
+        for targets in ("deep_gemm", [3], ["extension..dispatch"]):
+            with self.subTest(targets=targets):
+                self.common_config.custom_api = targets
+                with self.assertRaisesRegex(MsprobeException, "custom_api"):
+                    DebuggerConfig(self.common_config, self.task_config, None, None, None)
 
     def test_nan_check_modes_and_default_data_mode(self):
         self.common_config.task = Const.NAN_CHECK

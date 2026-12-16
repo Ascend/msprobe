@@ -809,6 +809,51 @@ csv结果文件内容介绍如下：
 
 ### 批量注册用户自定义的API
 
+#### 使用 config.json
+
+**功能说明**
+
+PyTorch eager 支持在 `config.json` 中按包或完整路径批量注册自定义 API。L1 和 mix 级别采集调用前的入参和函数返回值。
+
+**注意事项**
+
+- 创建 `PrecisionDebugger` 前，先导入目标包及所需子模块。修改 `custom_api` 后需重启进程。
+- 采集时，显式传入 `self=` 会与采集接口的实例参数冲突。普通的 `obj.method(x)` 调用不受影响。
+- 按包或类扫描时，包内继承的方法按定义类的路径记录。要采集从其他包继承的业务方法，请指定子类方法的完整路径（如 `pkg.child.Model.compute`），采集记录使用该路径。
+- 对于 `torch.autograd.Function`，可采集包公开的入口（如 `matmul_transpose`）和自定义辅助方法。
+- 若 DeepGEMM 将结果写入 `d` 并返回 `None`，采集记录包含调用前的 `d` 和 `output: [null]`。
+
+**配置格式**
+
+在 `config.json` 顶层添加以下字段：
+
+```json
+{
+    "custom_api": ["<包名>", "<API完整路径>"]
+}
+```
+
+**字段说明**
+
+| 字段 | 说明 |
+| --- | --- |
+| custom_api | 可选，字符串列表。可填写已加载的包名或函数、类、方法的完整路径。指定函数时，还会注册已加载模块中指向该函数的别名。默认值为 `[]`。 |
+
+**配置示例**
+
+在训练脚本中导入 `torch_npu.contrib.function`，使用以下配置采集该包中 `matmul_transpose` 等 API 的统计信息。
+
+```json
+{
+    "task": "statistics",
+    "dump_path": "./dump_path",
+    "level": "L1",
+    "custom_api": ["torch_npu.contrib.function"]
+}
+```
+
+#### 使用 YAML
+
 **功能说明**
 
 除了在代码中逐个调用[register_custom_api](#register_custom_api)接口注册外，工具还支持通过YAML配置文件的方式批量自动注册自定义API，适用于需要注册大量自定义算子的场景。
