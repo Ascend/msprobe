@@ -809,8 +809,6 @@ csv结果文件内容介绍如下：
 
 ### 批量注册用户自定义的API
 
-#### 使用 config.json
-
 **功能说明**
 
 PyTorch eager 支持在 `config.json` 中按包或完整路径批量注册自定义 API。L1 和 mix 级别采集调用前的入参和函数返回值。
@@ -851,50 +849,6 @@ PyTorch eager 支持在 `config.json` 中按包或完整路径批量注册自定
     "custom_api": ["torch_npu.contrib.function"]
 }
 ```
-
-#### 使用 YAML
-
-**功能说明**
-
-除了在代码中逐个调用[register_custom_api](#register_custom_api)接口注册外，工具还支持通过YAML配置文件的方式批量自动注册自定义API，适用于需要注册大量自定义算子的场景。
-
-**注意事项**
-
-在msProbe工具安装目录下的`pytorch/dump/api_dump/`目录中修改`custom_wrap_ops.yaml`文件，请勿修改文件名。修改该文件后需重新启动训练或推理进程，使配置重新加载。
-
-**配置格式**
-
-```yaml
-<模块路径>:
-  - <API名称1>
-  - <API名称2>
-```
-
-**字段说明**
-
-| 字段 | 说明 |
-| --- | --- |
-| 模块路径 | API所属的Python模块路径，支持多级子模块，例如`torch.nn.functional`、`module_a.submodule`。必须是有效的Python模块路径（由字母、数字、下划线和点号组成，首字符为字母或下划线）。默认为[dump.json](#dumpjson文件说明)中API名的前缀 |
-| API名称 | 模块中需要注册的API属性名，例如`relu`、`compute`。必须是有效的Python标识符（由字母、数字和下划线组成，首字符为字母或下划线）。 |
-
-**配置示例**
-
-```yaml
-# 注册主函数中的API
-__main__:
-  - add_and_mul
-```
-
-> 例如：
->
-> ```python
-> import torch
->
-> def add_and_mul(a, b, c):
->     """计算 (a + b) * c"""
->     return (a + b) * c
-> # 在此使能工具后，默认 dump 已经注册 add_and_mul
-> ```
 
 ### 自定义标签
 

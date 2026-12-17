@@ -63,7 +63,7 @@ class PytorchService(BaseService):
             elif isinstance(descriptor, staticmethod):
                 wrapper = staticmethod(wrapper)
 
-            # Built-in or YAML hooks may have replaced the discovered binding.
+            # Built-in hooks may have replaced the discovered binding.
             if inspect.getattr_static(owner, name, None) is not descriptor:
                 continue
             original = vars(owner).get(name)

@@ -809,8 +809,6 @@ The figure below shows the content of the .csv file.
 
 ### Batch Registration of User-Defined APIs
 
-#### Using config.json
-
 **Function**
 
 In PyTorch eager mode, use `config.json` to register custom APIs by package or full path. L1 and mix record arguments before the call and the function's return value.
@@ -851,50 +849,6 @@ Import `torch_npu.contrib.function` in your training script and use the followin
     "custom_api": ["torch_npu.contrib.function"]
 }
 ```
-
-#### Using YAML
-
-**Function**
-
-In addition to registering custom APIs one by one using [register_custom_api](#register_custom_api) in code, the tool also supports batch registration via a YAML configuration file. This is particularly useful for scenarios where a large number of custom operators need to be registered.
-
-**Notes**
-
-Modify the `custom_wrap_ops.yaml` file located in the `pytorch/dump/api_dump/` directory under the msProbe installation path. Do not rename the file. After modifying this file, restart the training or inference process to reload the configuration.
-
-**Format**
-
-```yaml
-<module_path>:
-  - <api-name-1>
-  - <api-name-2>
-```
-
-**Field Description**
-
-| Field | Description |
-| --- | --- |
-| module_path | The Python module path to which the API belongs. Supports multi-level submodules, e.g., `torch.nn.functional`, `module_a.submodule`. Must be a valid Python module path (composed of letters, digits, underscores, and dots, starting with a letter or underscore). Defaults to the prefix of the API name in [dump.json](#dumpjson-description). |
-| api-name | The attribute name of the API to be registered within the module, e.g., `relu`, `compute`. Must be a valid Python identifier (composed of letters, digits, and underscores, starting with a letter or underscore). |
-
-**Example**
-
-```yaml
-# Register APIs in the main module
-__main__:
-  - add_and_mul
-```
-
-> For example:
->
-> ```python
-> import torch
->
-> def add_and_mul(a, b, c):
->     """Compute (a + b) * c"""
->     return (a + b) * c
-> # After enabling the tool here, add_and_mul will be dumped by default.
-> ```
 
 ### Custom Tag
 

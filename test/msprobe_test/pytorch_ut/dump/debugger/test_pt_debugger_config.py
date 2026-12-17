@@ -43,12 +43,7 @@ class TestDebuggerConfig(unittest.TestCase):
         self.assertEqual(debugger.dump_path, "./dump_path")
         self.assertEqual(debugger.task, Const.STATISTICS)
         self.assertEqual(debugger.level, "L1")
-        self.assertEqual(debugger.custom_op_namespaces, ["_C_ascend"])
-
-    def test_custom_op_namespaces_from_config(self):
-        self.common_config.custom_op_namespaces = ["_C_ascend", "my_ns"]
-        debugger = DebuggerConfig(self.common_config, self.task_config, None, None, None)
-        self.assertEqual(debugger.custom_op_namespaces, ["_C_ascend", "my_ns"])
+        self.assertEqual(debugger.custom_api, [])
 
     def test_custom_api_from_config(self):
         targets = ["deep_gemm", "extension.Buffer.dispatch"]
@@ -639,7 +634,6 @@ class TestDebuggerConfigLoad(unittest.TestCase):
         self.common_config.extra_info = True
         self.common_config.precision = Const.DUMP_PRECISION_LOW
         self.common_config.risk_level = Const.RISK_LEVEL_FOCUS
-        self.common_config.custom_op_namespaces = None
         self.task_config.scope = []
         self.task_config.list = []
         self.task_config.data_mode = ["all"]

@@ -39,7 +39,6 @@ class CommonConfig:
         self.async_dump = json_config.get("async_dump", False)
         self.precision = json_config.get("precision", Const.DUMP_PRECISION_LOW)
         self.risk_level = json_config.get("risk_level", Const.RISK_LEVEL_FOCUS)
-        self.custom_op_namespaces = json_config.get("custom_op_namespaces")
         self.custom_api = json_config.get("custom_api")
         self._check_config()
         self.load_config = LoadConfig(json_config)
@@ -48,7 +47,7 @@ class CommonConfig:
             f"rank={self.rank}, step={self.step}, level={self.level}, "
             f"dump_enable={self.dump_enable}, extra_info={self.extra_info}, "
             f"async_dump={self.async_dump}, precision={self.precision}, "
-            f"risk_level={self.risk_level}, custom_op_namespaces={self.custom_op_namespaces}"
+            f"risk_level={self.risk_level}"
         )
 
     def _check_config(self):
@@ -91,18 +90,6 @@ class CommonConfig:
                 "risk_level is invalid, it should be one of {}".format(Const.RISK_LEVEL_LIST),
                 MsprobeException(MsprobeException.INVALID_PARAM_ERROR),
             )
-        if self.custom_op_namespaces is not None:
-            if not isinstance(self.custom_op_namespaces, list):
-                logger.error_log_with_exp(
-                    "custom_op_namespaces is invalid, it should be a list[str]",
-                    MsprobeException(MsprobeException.INVALID_PARAM_ERROR),
-                )
-            for namespace in self.custom_op_namespaces:
-                if not isinstance(namespace, str):
-                    logger.error_log_with_exp(
-                        "custom_op_namespaces is invalid, it should be a list[str]",
-                        MsprobeException(MsprobeException.INVALID_PARAM_ERROR),
-                    )
 
 
 class LoadConfig:

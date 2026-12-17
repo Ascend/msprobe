@@ -96,10 +96,6 @@ class Const:  # pylint: disable=too-many-lines
     REGEX_PREFIX_PATTERN = r"^[a-zA-Z0-9_-]+$"
     CUSTOM_TAG_PATTERN = r"^[A-Za-z0-9_-]{1,128}$"
     REGEX_FORWARD_BACKWARD = r"\.(forward|backward)\."
-    PY_MODULE_PATH_PATTERN = r"^[a-zA-Z_]\w*(\.[a-zA-Z_]\w*)*$"
-    PY_IDENTIFIER_PATTERN = r"^[a-zA-Z_]\w*$"
-    MAX_MODULE_PATH_LEN = 4096
-    MAX_API_NAME_LEN = 255
     STRING_BLACKLIST = r"^[＋－＝％＠\+\-=%@]|;[＋－＝％＠\+\-=%@]"
     COMMA = ","
     FLOAT_EPSILON = np.finfo(float).eps
