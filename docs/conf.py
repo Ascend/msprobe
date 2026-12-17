@@ -68,8 +68,8 @@ source_suffix = {
 source_encoding = 'utf-8'
 
 # 配置文档版本
-version = '1.0'
-release = '1.0'
+version = '27.0.0'
+release = '27.0.0'
 
 # 添加 myst_parser 配置
 myst_enable_extensions = [

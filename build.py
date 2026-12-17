@@ -135,7 +135,7 @@ class BuildManager:
                 match = re.match(r'^version\s*=\s*"([^"]*)"', line.strip())
                 if match:
                     return match.group(1)
-        return "26.0.0"
+        return "27.0.0"
 
     def _prepare_dependencies(self):
         for mod, plugin_name in FRONTEND_MOD_MAP.items():

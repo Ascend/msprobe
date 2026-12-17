@@ -20,7 +20,7 @@ The build hook temporarily replaces these values while creating a wheel and
 restores this file afterwards.
 """
 
-VERSION = "26.0.0"
+VERSION = "27.0.0"
 COMMIT_ID = "unknown"
 BUILD_DATE = "unknown"
 REPOSITORY_URL = "https://gitcode.com/Ascend/MindStudio-Probe"

@@ -15,7 +15,7 @@
 # -------------------------------------------------------------------------
 import setuptools
 
-VERSION = '26.0.0'
+VERSION = '27.0.0'
 INSTALL_REQUIRED = ["tensorboard >= 2.11.2"]
 
 setuptools.setup(

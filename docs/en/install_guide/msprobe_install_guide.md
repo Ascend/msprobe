@@ -150,7 +150,7 @@ python3 build.py [local] [-v <version>] [-e include-mod=<include_mode>] [-e no-c
 - Build the basic tool package (with a custom version).
 
   ```bash
-  python3 build.py -v 26.0.0
+  python3 build.py -v 27.0.0
   ```
 
 - Build the basic tool package and the aclgraph_dump module.
@@ -355,7 +355,7 @@ Example:
 
 ```ColdFusion
 Name: mindstudio-probe
-Version: 26.x.x
+Version: 27.x.x
 Summary: Ascend MindStudio Probe Utils
 Home-page: https://gitcode.com/Ascend/MindStudio-Probe
 Author:
