@@ -34,6 +34,15 @@ export enum CURRENT_BOARD_SIDER {
   SEARCH_SIDER,
 }
 
+const USER_GUIDE_URL = 'https://gitcode.com/Ascend/msprobe/blob/master/docs/zh/user_guide';
+
+export const GUIDE_LINKS = {
+  pytorchDump: `${USER_GUIDE_URL}/dump/pytorch_data_dump_instruct.md`,
+  mindsporeDump: `${USER_GUIDE_URL}/dump/mindspore_data_dump_instruct.md`,
+  pytorchVisualization: `${USER_GUIDE_URL}/accuracy_compare/pytorch_visualization_instruct.md`,
+  mindsporeVisualization: `${USER_GUIDE_URL}/accuracy_compare/mindspore_visualization_instruct.md`,
+};
+
 export enum BUILD_STEP {
   BUILD_CONFIG = 1, // 构建配置
   BUILD_PROGRESS = 2, // 构建图

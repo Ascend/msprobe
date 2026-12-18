@@ -57,7 +57,7 @@ test = [
     "protobuf",
     "pytest-cov",
     "pytest>=8.0",
-    "torch",
+    "torch==2.15.0",
 ]
 
 [build-system]
