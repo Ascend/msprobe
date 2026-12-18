@@ -1,8 +1,3 @@
----
-myst:
-  heading_anchors: 4  # 保留 AclGraph 指南到 is_nan 字段的链接
----
-
 # nan_check使用示例
 
 本文档介绍nan_check使用示例，本例采集一次前向、反向计算并从落盘文件定位产生NaN的API和输入值，适用于使用PyTorch NPU排查精度问题的用户。

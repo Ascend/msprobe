@@ -191,7 +191,7 @@ AclGraphDumper.step(dump: bool = True) -> None
 
 任一输出 Tensor 含 NaN 时，保存本次模块或 API 调用的全部输入和输出。返回值中没有 Tensor 时，用作输出的输入 Tensor 也参与 NaN 判定。输出在调用后采集。模块和普通算子的输入也在调用后采集，自定义 API 的输入使用调用前的快照。API 采集按名称过滤 `empty` 条目。
 
-Tensor的`is_nan`含义和特殊数据类型说明见[使用示例：is_nan字段](./pytorch_nan_check_quickstart.md#131-is_nan字段)。图模式采集时会过滤FakeTensor和meta Tensor；落盘格式见[nan_check任务输出](#nan_check-任务)。
+Tensor的`is_nan`含义和特殊数据类型说明见[使用示例：落盘结果](./pytorch_nan_check_quickstart.md#13-落盘结果)中的`is_nan`字段。图模式采集时会过滤FakeTensor和meta Tensor；落盘格式见[nan_check任务输出](#nan_check-任务)。
 
 ### Tensor 整网采集
 
