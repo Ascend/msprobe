@@ -22,7 +22,7 @@ import { escapeHTML } from '../../../../common/utils';
 import type { ConvertParamsType } from '../../../../store/types/useVisualizedStore';
 import { requestConvertToGraph } from '../../../../api/board';
 import { useWatch } from 'antd/es/form/Form';
-import { BUILD_STEP } from '../../../../common/constant';
+import { BUILD_STEP, GUIDE_LINKS } from '../../../../common/constant';
 import { useTranslation } from 'react-i18next';
 
 const BuildInfo = () => {
@@ -69,15 +69,11 @@ const BuildInfo = () => {
                   <div>
                     {t('step1_desc')}
                     <br />
-                    <a
-                      href="https://gitcode.com/Ascend/msprobe/blob/master/docs/zh/dump/pytorch_data_dump_instruct.md"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
+                    <a href={GUIDE_LINKS.pytorchDump} target="_blank" rel="noopener noreferrer">
                       {t('pytorch_link_text')}
                     </a>
                     <a
-                      href="https://gitcode.com/Ascend/msprobe/blob/master/docs/zh/dump/mindspore_data_dump_instruct.md"
+                      href={GUIDE_LINKS.mindsporeDump}
                       target="_blank"
                       rel="noopener noreferrer"
                       style={{ marginLeft: 20 }}
@@ -98,16 +94,12 @@ const BuildInfo = () => {
           <div className={styles.mainTitle}>{t('build_info_main_title')}</div>
           <div className={styles.mainTitleDesc}>
             {t('build_info_sub_title')}
-            <a
-              href="https://gitcode.com/Ascend/msprobe/blob/master/docs/zh/accuracy_compare/pytorch_visualization_instruct.md"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            <a href={GUIDE_LINKS.pytorchVisualization} target="_blank" rel="noopener noreferrer">
               {t('build_info_pytorch_link_text')}
             </a>
 
             <a
-              href="https://gitcode.com/Ascend/msprobe/blob/master/docs/zh/accuracy_compare/mindspore_visualization_instruct.md"
+              href={GUIDE_LINKS.mindsporeVisualization}
               target="_blank"
               rel="noopener noreferrer"
               style={{ marginLeft: 10 }}

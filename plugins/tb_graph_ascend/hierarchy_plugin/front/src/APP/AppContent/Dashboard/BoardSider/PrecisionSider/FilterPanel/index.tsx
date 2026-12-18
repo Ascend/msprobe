@@ -18,7 +18,7 @@ import { Checkbox, Segmented, Tooltip, Typography } from 'antd';
 import { QuestionCircleOutlined } from '@ant-design/icons';
 import useGraphStore from '../../../../../../store/useGraphStore';
 import { useEffect, useState } from 'react';
-import { OVERFLOW_COLOR, PRECISION_ERROR_COLOR } from '../../../../../../common/constant';
+import { GUIDE_LINKS, OVERFLOW_COLOR, PRECISION_ERROR_COLOR } from '../../../../../../common/constant';
 import { useTranslation } from 'react-i18next';
 import styles from './index.module.less';
 
@@ -74,8 +74,9 @@ const PrecisionPanel = (props: PrecisionPanelProps): React.JSX.Element => {
                 {t('precision_desc_before')}
                 <a
                   className={styles.tooltipLink}
-                  href="https://gitcode.com/Ascend/msprobe/blob/master/docs/zh/accuracy_compare/pytorch_visualization_instruct.md#%E9%A2%9C%E8%89%B2%E8%AF%B4%E6%98%8E"
+                  href={`${GUIDE_LINKS.pytorchVisualization}#颜色说明`}
                   target="_blank"
+                  rel="noopener noreferrer"
                 >
                   {t('precision_desc_link')}
                 </a>
