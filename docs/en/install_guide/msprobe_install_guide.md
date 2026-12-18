@@ -4,7 +4,7 @@
 
 ## 1. Installation Description
 
-Before using this tool, you need to install CANN. For details, see [CANN Quick Installation](https://www.hiascend.com/en/cann/download) to install the Ascend NPU driver and CANN software (including the Toolkit and ops), and configure environment variables.
+Before using this tool, you need to install CANN. For details, see [CANN Quick Installation](https://www.hiascend.com/en-sg/cann/download) to install the Ascend NPU driver and CANN software (including the Toolkit and ops), and configure environment variables.
 
 If you need to upgrade this tool separately or use the latest version, you can install it in any of the following ways: [Online Installation](#21-online-installation), [Offline Installation](#22-offline-installation), and [Installation from Source](#23-installation-from-source).
 
@@ -78,8 +78,8 @@ To use the functions of the latest code or modify the source code to enhance fun
 
 Source code compilation uses the MindStudio standard build environment uniformly.
 
-- For daily development or when using a released image, see the [MindStudio Tool Development Environment Setup Guide](https://gitcode.com/Ascend/msot/blob/master/docs/en/common/dev_env_setup.md).
-- When you need to reproduce the environment from a basic operating system, perform source build verification, or run unit test verification, you must refer to the [MindStudio Unified Build Image Creation Guide](https://gitcode.com/Ascend/msot/blob/master/docs/en/common/docker_image_build_guide.md) to build the environment image on site from the openEuler base image.
+- For daily development or when using a released image, see the [MindStudio Tool Development Environment Setup Guide](https://gitcode.com/Ascend/msot/blob/26.3.0/docs/en/common/dev_env_setup.md).
+- When you need to reproduce the environment from a basic operating system, perform source build verification, or run unit test verification, you must refer to the [MindStudio Unified Build Image Creation Guide](https://gitcode.com/Ascend/msot/blob/26.3.0/docs/en/common/docker_image_build_guide.md) to build the environment image on site from the openEuler base image.
 
 The source code compilation and unit test commands in the rest of this document are all run in the container of the specified image above or the on-site built environment image. The CANN software package version, GCC version, and Python version are subject to the unified image creation guide and are not maintained repeatedly in this repository.
 
@@ -89,7 +89,7 @@ After entering the interactive container shell opened by `ctr_in.py`, run the fo
 
 ```bash
 cd ~
-git clone https://gitcode.com/Ascend/msprobe.git -b master
+git clone https://gitcode.com/Ascend/msprobe.git -b 26.3.0
 cd ~/msprobe
 ```
 
@@ -145,7 +145,7 @@ python3 build.py [local] [-v <version>] [-e include-mod=<include_mode>] [-e no-c
 - Build the basic tool package (with a custom version).
 
   ```bash
-  python3 build.py -v 26.0.0
+  python3 build.py -v 26.3.0
   ```
 
 - Build the basic tool package and the aclgraph_dump module.
@@ -253,7 +253,7 @@ Successfully uninstalled mindstudio-probe-{version}
 
 msProbe cannot be directly upgraded. You need to [uninstall](#4-uninstallation) msProbe and then [install](#2-installation-methods) it again.
 
-You can use the `pip show mindstudio-probe` command to view the version information of the current environment, and then select the version to upgrade to. When upgrading the version, you need to pay attention to the version compatibility relationship. Please refer to the [Release Notes](https://gitcode.com/Ascend/release-management/blob/master/MindStudio/master/release_notes_en.md).
+You can use the `pip show mindstudio-probe` command to view the version information of the current environment, and then select the version to upgrade to. When upgrading the version, you need to pay attention to the version compatibility relationship. Please refer to the [Release Notes](https://gitcode.com/Ascend/release-management/blob/master/MindStudio/26.3.0/release_notes_en.md).
 
 ## 6. Appendix
 

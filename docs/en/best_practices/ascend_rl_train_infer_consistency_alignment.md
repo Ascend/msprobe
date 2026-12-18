@@ -595,7 +595,7 @@ Fix the input prompt, `batchsize=1`, `response=1`, ensure that training and infe
 
    ![](../figures/cases/ascend_rl_train_infer_consistency_alignment/topk_indices_diff.png)
 
-   The process of `topk_indice`s being called in training and inference is as follows. Since msProbe does not collect the input and output of lightning_indexer, modify the following code to re-collect dump data, with the dump level being tensor+mix.
+   The process of `topk_indices` being called in training and inference is as follows. Since msProbe does not collect the input and output of lightning_indexer, modify the following code to re-collect dump data, with the dump level being tensor+mix.
 
    ![](../figures/cases/ascend_rl_train_infer_consistency_alignment/indexer_dump_code_mod.png)
 

@@ -72,7 +72,7 @@ import os
 import time
 import argparse
 
-surfix = "_min_max"  # Converted data save surfix
+surffix = "_min_max"  # Converted data save surffix
 
 # Define how single data is converted
 def convert_data_to_info(data):
@@ -82,26 +82,26 @@ def convert(data_path):
     import numpy as np
     from components.utils.acc_cmp import parse_torchair_dump_data
 
-    npz_surfix, npy_surfix = "{}.npz".format(surfix), "{}.npy".format(surfix)
+    npz_surffix, npy_surffix = "{}.npz".format(surffix), "{}.npy".format(surffix)
     for cur_path, dirs, files in os.walk(data_path):
         for file in files:
-            if file.endswith(npy_surfix):  # already converted FX data
+            if file.endswith(npy_surffix):  # already converted FX data
                 continue
 
             cur = os.path.join(cur_path, file)
             if file.endswith(".npy"):  # FX saved npy data
                 file_name = os.path.splitext(cur)[0]
-                np.save(file_name + surfix, convert_data_to_info(np.load(cur)))
+                np.save(file_name + surffix, convert_data_to_info(np.load(cur)))
                 os.remove(cur)
-                print("Converted: {} -> {}{}".format(cur, file_name, npy_surfix))
-            elif not file.endswith(npz_surfix) and not file.endswith(".txt") and not file.endswith(".swp"):
+                print("Converted: {} -> {}{}".format(cur, file_name, npy_surffix))
+            elif not file.endswith(npz_surffix) and not file.endswith(".txt") and not file.endswith(".swp"):
                 inputs, outputs = parse_torchair_dump_data(cur)
                 inputs = [convert_data_to_info(ii) for ii in inputs]
                 outputs = [convert_data_to_info(ii) for ii in outputs]
 
-                np.savez(cur + npz_surfix, inputs=inputs, outputs=outputs)
+                np.savez(cur + npz_surffix, inputs=inputs, outputs=outputs)
                 os.remove(cur)
-                print("Converted: {} -> {}{}".format(cur, cur, npz_surfix))
+                print("Converted: {} -> {}{}".format(cur, cur, npz_surffix))
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

@@ -154,14 +154,19 @@ If collection has not been started, it returns directly.
 
 ### Automatic NaN Detection
 
-Set `task` to `nan_check` in the configuration file to check NaN in model's intermediate results. Call `start(model)` to start collection and `step()` after each replay to save the results:
+In graph mode, use `AclGraphDumper`. Only `check_mode: "isnan"` is supported, and the detection scope is NaN in tensors. Call `start(model)` before graph compilation, and call `step()` after each replay to save the results.
+
+Complete configuration example:
 
 ```json
 {
   "task": "nan_check",
   "dump_path": "./nan_dump",
+  "rank": [],
+  "dump_enable": true,
   "level": "L1",
   "nan_check": {
+    "check_mode": "isnan",
     "list": [],
     "detail": true
   }
@@ -172,20 +177,19 @@ Set `task` to `nan_check` in the configuration file to check NaN in model's inte
 
 | Parameter | Required/Optional | Description |
 | ---- | --------- | ---- |
-| list | Optional | Module/API name keywords, of type `list[str]`. Defaults to `[]`, which does not restrict the range. |
-| custom_api | Optional | Additional Python functions, classes, methods, modules, or packages. See [Custom API Collection](#custom-api-collection). |
-| check_mode | Optional | Detection method, of type `str`. Defaults to `"isnan"`, which is currently the only supported value. Only NaN is detected; Inf and overflow during computation are not detected. |
-| detail | Optional | Whether to generate `dump.json`, of type `bool`. Defaults to `true`. Set it to `false` if you only need tensor files. See [nan_check Task Output](#nan_check-task) for file formats. |
-
-Choose the collection scope with `level`: `L0` checks modules, `L1` checks APIs, and `mix` checks both. Use `list` to select names and `rank` to select devices.
+| `task` | Mandatory | Set to `"nan_check"`. |
+| `dump_path` | Mandatory | Result directory, of type `str`. |
+| `rank` | Optional | The rank(s) to collect, of type `list[int \| str]`. Defaults to `[]`, meaning all ranks. Strings support the `"start-end"` range format. Before the distributed environment is initialized, data of the current process is collected. |
+| `dump_enable` | Optional | Of type `bool`, defaults to `true`. Controls result saving and supports [Dynamic Enable/Disable](#dynamic-enabledisable). |
+| `level` | Optional | Of type `str`, defaults to `"L0"`. `L0` checks modules, `L1` checks APIs, and `mix` checks both. |
+| `check_mode` | Optional | Of type `str`, defaults to `"isnan"`. Graph mode supports only this value. |
+| `list` | Optional | Module/API name keywords, of type `list[str]`. Defaults to `[]`, meaning all data covered by the current `level` is collected. |
+| `custom_api` | Optional | Explicitly specifies Python functions, classes, methods, modules, or packages. See [Custom API Collection](#custom-api-collection). |
+| `detail` | Optional | Of type `bool`, defaults to `true`. Controls whether `dump.json` is generated. See [nan_check Task Output](#nan_check-task). |
 
 If any output of a call contains NaN, all inputs and outputs of that call are saved. When a call returns no tensors, the input tensors used as outputs also participate in NaN detection. Outputs are collected after the call. Inputs to modules and standard operators are also collected after the call. For custom APIs, inputs are collected from a snapshot taken before the call. APIs whose names contain `empty` are skipped.
 
-After each replay, call `step()` and check `dump_path/step{step_id}/{rank-or-pid}/`. The `dump_tensor_data/` directory contains the input and output `.pt` files. With `detail` enabled, `dump.json` also shows whether each tensor contains NaN. An empty `dump.json` is not generated when no collection data is available.
-
-NaN detection is not yet supported for non-empty FP8/FP4 tensors. Their dtype and shape are kept in `dump.json`, with `is_nan` set to `null`. They do not trigger saving. If another output contains NaN, the tool still attempts to save all inputs and outputs of the call, including FP8/FP4 tensors. Integer, bool, and empty tensors have `is_nan: 0`.
-
-NaN detection checks the full tensor irrespective of the `slice` setting. Detection runs on every replay. The `dump_enable` switch controls whether the dumper saves results.
+For the meaning of `is_nan` on tensors and the description of special data types, see [Usage Example: is_nan Field](./pytorch_nan_check_quickstart.md#is_nan-field). In graph mode, FakeTensors and meta tensors are filtered out during collection. For the on-disk format, see [nan_check Task Output](#nan_check-task).
 
 ### Tensor Network-wide Collection
 
@@ -273,7 +277,7 @@ Use a class's full path to collect its public methods, including inherited metho
 
 `tensor` and `nan_check` skip single-pass iterators such as generators so callers can consume them.
 
-When the return value of a custom API contains tensors, `nan_check` checks the returned tensors and tensor arguments named `out` in the function signature as outputs. The positional arguments, keyword arguments, and outputs of a saved call share a replay call index.
+When the return value of a custom API contains tensors, `nan_check` checks the returned tensors and tensor arguments named `out` in the function signature as outputs. If any output contains NaN, the positional arguments, keyword arguments, and outputs of that call are saved, and the three kinds of data share the same replay call index.
 
 File names for Python APIs start with the function's full import path. For example, configuring `my_package.ops.reshape_and_cache` produces file names like these:
 
@@ -287,7 +291,7 @@ The full import path prefix distinguishes same-named methods under different mod
 
 ### Dynamic Enable/Disable
 
-Setting `dump_enable` at the root level of the configuration file controls whether the `statistics` and `tensor` tasks perform collection:
+Setting `dump_enable` at the root level of the configuration file controls whether the `statistics`, `tensor`, and `nan_check` tasks save collection results:
 
 ```json
 {
@@ -306,6 +310,8 @@ Even if the initial value is `false`, `AclGraphDumper.start()` must be called be
 - `dumper.step()` detects configuration file changes and refreshes the switch.
 - The new switch value takes effect from the subsequent ACLGraph replay.
 - Dynamic refresh updates only `dump_enable`; modifying `task`, `level`, `list`, `custom_api`, or `slice` at runtime does not change the captured graph.
+
+`nan_check` also refreshes the switch in `dumper.step()`, and modifications take effect from subsequent replays. `dump_enable: true` enables tensor and detection JSON saving. In-graph NaN detection runs on every replay.
 
 The `statistics` and `tensor` tasks share the Host dynamic switch. Adjacent collection points with no interspersed model tasks are merged into one Host callback; during replay, each group reads the switch once, and if it is disabled, returns directly without copying tensors, computing statistical values, or saving data.
 
@@ -385,14 +391,16 @@ The `tensor` task does not generate `dump.json`.
 
 #### nan_check Task
 
-Results are stored under `dump_path/step{step_id}/{process_dir}/`. Distributed runs use `rank{rank_id}`; runs without an initialized distributed environment use `pid{pid}`.
+Results are stored under `dump_path/step{step_id}/{process_dir}/`. After the distributed environment is initialized, `{process_dir}` is `rank{rank_id}` (`rank0` in the single-rank scenario); before initialization, it is `pid{pid}`.
 
-- `detail: true` (default): `dump.json` records each input and output tensor's `dtype`, `shape`, and `is_nan`. A value of `1` means NaN is present, `0` means no NaN, and `null` means detection is unavailable.
+The following example corresponds to `detail: true`; with `detail: false`, only the `.pt` files of calls whose outputs contain NaN are kept. In graph mode, the output file types are `dump.json` and `.pt`.
+
+- `detail: true` (default): `dump.json` records each input and output tensor's `dtype`, `shape`, and `is_nan`. A value of `1` means the tensor contains NaN, `0` means the NaN check is passed, and `null` means the detection result is unknown.
 - Positional inputs are under `input_args`, keyword inputs under `input_kwargs`, and outputs under `output`.
 - If any output tensor contains NaN, all inputs and outputs are saved under `dump_tensor_data/`, and JSON records link to the files through `data_name`. Calls without a NaN output do not have `data_name` fields.
-- `detail: false`: only saves the matching calls' `.pt` files, without generating `dump.json`.
+- `detail: false`: The output files contain only the `.pt` files of the aforementioned calls whose outputs contain NaN.
 
-In this example, the second input and output of `Aten.add` contain NaN, so both inputs and the output are saved:
+In the following `detail: true` example, both `input_args[1].is_nan` and `output[0].is_nan` of `Aten.add` are `1`, which means the second positional-argument tensor and the first output tensor contain NaN. Therefore, both input tensors and the output tensor of this call are saved. File names use the `{api_name}.{call_index}.{input|input_kwargs|output}.{index}.pt` format, and the corresponding files are read through the `data_name` fields below:
 
 ```text
 nan_dump

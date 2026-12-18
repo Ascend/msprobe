@@ -3,7 +3,7 @@
 This example collects one forward and backward computation.
 
 - Taking a square root of a negative value makes the loss NaN. Use the saved files to identify the API and its input.
-- Run eagerly on a single PyTorch NPU with the default `isnan` mode through `PrecisionDebugger`. For AclGraph graph mode, see [Automatic NaN Detection](./aclgraph_dump_instruct.md#automatic-nan-detection).
+- Eager execution on a single PyTorch NPU with the default `isnan` mode through `PrecisionDebugger`. For AclGraph graph mode, see [Automatic NaN Detection](./aclgraph_dump_instruct.md#automatic-nan-detection).
 
 Configure collection in `config.json`, then call `PrecisionDebugger.start()` before the code you want to check and `stop()` afterward. After the run, check `dump.json` for the NaN detection results, read the `.pt` files for the input and output data, and check `stack.json` for the call locations.
 
@@ -13,7 +13,7 @@ This example requires the `aclgraph_dump` module. Add `-e include-mod=aclgraph_d
 
 ## 2. Data Collection
 
-Create `config.json` and the `repro_nan.py` below in the locally cloned `msprobe` directory, and run there. This example uses the default `isnan` mode:
+Create `config.json` and the `repro_nan.py` below in the locally cloned `msprobe` directory, and run there. This example uses the default `isnan` mode.
 
 ```json
 {
@@ -142,7 +142,7 @@ With `detail: true`, `isnan` records each input/output tensor's `is_nan`: `1` fo
 
 ### Tensors and Additional Files
 
-When a forward output contains NaN, all input/output tensors of that API call within the collection range are saved. When gradients computed by a backward call contain NaN, that call's input/output gradients are saved. Saving is triggered by an output tensor with `is_nan: 1`; other tensors with `null` flags in the same call are also submitted for saving with all original input/output tensors. Files are saved separately for each API call; API-call and save indices depend on the actual output.
+When a forward output contains NaN, all input/output tensors of that API call within the collection range are saved. When gradients computed by a backward call contain NaN, that call's input/output gradients are saved. Saving is triggered by an output tensor with `is_nan: 1`. When other tensors in the same call are marked `null`, the tool also attempts to save all original input and output tensors of the call. Files are saved separately for each API call; API-call and save indices depend on the actual output.
 
 | detail | Saved files |
 | --- | --- |
@@ -203,4 +203,4 @@ export INF_NAN_MODE_FORCE_DISABLE=1
 python3 repro_nan.py
 ```
 
-`dump.json` records `is_nan` at API granularity. Intermediate overflow may be detected even when the output tensor is normal. Results for int64 operations carry a risk of inaccuracy and require checking against the actual values. Overflow in an API selected by `tensor_list` raises an exception and saves detailed data under `extra-info` for the [Tensor Parsing Tool](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/latest/maintenref/troubleshooting/troubleshooting_0532.html).
+`dump.json` records `is_nan` at API granularity. Intermediate overflow may be detected even when the output tensor is normal. Results for int64 operations carry a risk of inaccuracy and require checking against the actual values. Overflow in an API selected by `tensor_list` raises an exception and saves detailed data under `extra-info` for the [Tensor Parsing Tool](https://gitcode.com/cann/oam-tools/blob/9.3.0/docs/en/user_guide/msaicerr/Dump_files_parsing.md).

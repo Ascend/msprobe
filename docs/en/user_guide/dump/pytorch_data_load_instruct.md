@@ -38,7 +38,7 @@ This example uses the same model and the same training script `train.py`, and is
 1. First execution: Normally collect precision data as the data source for overriding.
 2. Second execution: Run with different input data, and enable the load function to override the module input collected in the first execution onto the corresponding module of this run.
 
-The input data of the two runs is different in order to verify that the load overriding actually takes effect—if the inputs are the same, the results with and without overriding are exactly the same, and it is impossible to tell whether overriding really works.
+The input data of the two runs is different to verify that the load overriding actually takes effect—if the inputs are the same, the results with and without overriding are exactly the same, and it is impossible to tell whether overriding really works.
 
 1. Write the training script `train.py`, specifying the `config.json` path and the input offset through command-line arguments:
 
@@ -283,7 +283,7 @@ Module.{dotted_path}.{ClassName}.forward.{N}
 
 Here, `N` in `forward.{N}` is the sequence number of the module forward call (starting from 0) and **cannot be omitted**—in scenarios such as gradient accumulation, the same module is called multiple times, and `forward.0` and `forward.1` correspond to different calls, so it must be explicitly specified.
 
-The entry name is obtained by viewing the `.pt` file names under the dump_tensor_data/ directory of the source dump. For example:
+The entry name is obtained by viewing the `.pt` file names under the `dump_tensor_data/` directory of the source dump. For example:
 
 ```text
 File name: Module.blocks.0.attn.MultiHeadSelfAttention.forward.0.input.0.pt

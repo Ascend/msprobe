@@ -76,7 +76,7 @@ Feature Requirements List
     <tr>
         <td>1</td>
         <td>msProbe tool usability, availability, and performance improvement initiative</td>
-        <td>Acquisition support for device MD5, support for stack/construct switches, and support for acquisition blacklist; performance optimization for statistical value acquisition, overflow node detection, and comparison; visualization support for tensor-level point-to-point matching and matching functionality enhancement.</td>
+        <td>Acquisition support for device MD5, support for stack/construct switches, and support for acquisition blocklist; performance optimization for statistical value acquisition, overflow node detection, and comparison; visualization support for tensor-level point-to-point matching and matching functionality enhancement.</td>
     </tr>
     <tr>
         <td>2</td>
@@ -128,7 +128,7 @@ This feature is required to support the following sub-scenario capabilities:
 
 1. Collection support for device MD5
 2. Support for the stack/construct switch
-3. Support for collection blacklist
+3. Support for collection blocklist
 4. Statistical value collection, overflow node detection, and comparison performance optimization;
 5. Visualization support for tensor-level point-to-point matching and matching capability enhancement.
 
@@ -145,9 +145,9 @@ N/A.
 - Stack/Construct Switch Support
   - Requirement Background: During network training, dump.json, stack.json, and construct.json are collected at each step by default. Among them, stack.json and construct.json contain substantial duplication across different steps, and it is not recommended to save them at every step.
   - Requirement Description: Stack and construct collection switches are supported. When these switches are turned off, stack and construct collection is not performed.
-- Collection Blacklist Support
+- Collection Blocklist Support
   - Requirement Background: Interference information exists in the network, such as empty, mask, and communication placeholder inputs and outputs. During overflow detection or deterministic comparison, such information can easily interfere with the user's ability to locate the first NaN node or the first divergent node.
-  - Requirement Description: A blacklist YAML configuration is supported. The blacklist allows masking of an entire API or one or more specific inputs/outputs of that API. Results covered by the blacklist are replaced with null.
+  - Requirement Description: A blocklist YAML configuration is supported. The blocklist allows masking of an entire API or one or more specific inputs/outputs of that API. Results covered by the blocklist are replaced with null.
 
 - Statistical value collection / overflow node detection / comparison performance optimization
   - Requirement background: Collection and analysis are time-consuming and require dedicated performance optimization.
@@ -211,9 +211,9 @@ N/A.
 ## 4.3 Detailed Implementation (Module-Level or Process-Level Message Sequence Diagram from the User Entry Point)
 
 - Support automatic precision comparison for Inductor (Triton backend), with configurable accuracy thresholds
-  - Requirement Background: It is necessary to compare the accuracy of the entire network between eager mode and after automatic operator generation, in order to identify nodes that fail to meet the accuracy criteria
+  - Requirement Background: It is necessary to compare the accuracy of the entire network between eager mode and after automatic operator generation, to identify nodes that fail to meet the accuracy criteria
   - Requirement Objective: Support automatic precision comparison for Inductor (Triton backend), with configurable accuracy thresholds
-- The precision comparison tool supports automatic precision compariso for mlir, akg, dvm, and multiple compilation stages (eager → AOT eager)
+- The precision comparison tool supports automatic precision comparison for mlir, akg, dvm, and multiple compilation stages (eager → AOT eager)
   - Requirement background: Insufficient graph mode support
   - Requirement objective: Provide precision tool support for graph mode backends including MLIR, AKG, DVM, and multi-stage compilation (eager → AOT eager)
 - Support full-network data collection in aclgraph scenarios

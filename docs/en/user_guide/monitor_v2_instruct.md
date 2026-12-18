@@ -322,7 +322,7 @@ Currently, only `format=csv` is supported. As each rank outputs independently to
 
 Directory structure:
 
-```ColdFusion
+```text
 <output_dir>/
   rank_<rank_id>/
     module_step0-0.csv
@@ -397,7 +397,7 @@ Note: "Prototype" is for documentation purposes only, where `Any/Optional/Dict/T
 - Function: Trains monitoring orchestrator, loads configurations, initializes the monitoring module, and collects and writes monitoring results in each step.
 - Prototype:
 
-  ```Python
+  ```python
   TrainerMonitorV2(config_path: str, fr: Optional[str] = None) -> TrainerMonitorV2
   ```
 
@@ -412,7 +412,7 @@ Note: "Prototype" is for documentation purposes only, where `Any/Optional/Dict/T
 - Function: Starts monitoring, that is, creates and starts the modules enabled in `monitors` based on the configuration, and establishes the write context.
 - Prototype:
 
-  ```Python
+  ```python
   TrainerMonitorV2.start(model: Any = None, optimizer: Any = None, **context: Any) -> None
   ```
 
@@ -430,7 +430,7 @@ Note: "Prototype" is for documentation purposes only, where `Any/Optional/Dict/T
 - Function: Advances the training step and triggers the collection and writing of the current step (controlled by `start_step/stop_step/step_interval/collect_times`).
 - Prototype:
 
-  ```Python
+  ```python
   TrainerMonitorV2.step() -> None
   ```
 
@@ -443,7 +443,7 @@ Note: "Prototype" is for documentation purposes only, where `Any/Optional/Dict/T
 - Function: Stops monitoring and releases resources (removes internal registration/interception operations within monitoring modules and closes the writer).
 - Prototype:
 
-  ```Python
+  ```python
   TrainerMonitorV2.stop() -> None
   ```
 

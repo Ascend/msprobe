@@ -21,7 +21,7 @@ Since `NaN` appears during training, the overall localization approach is relati
 
 ## L0 Collection
 
-The phenomena preliminarily collected at L0 are as follows.
+The initial L0 dump revealed the following.
 
 ![](../figures/cases/ascend_mova_model_nan_analysis/l0_dump_result.png)
 
@@ -45,7 +45,7 @@ After setting the DDP domain to 2, the problem could be reproduced stably. Initi
 * At some moments the **weights showed an anomaly first**.
 * But the corresponding **weight gradients were still normal, without NaN**.
 
-This led to a misjudgment for a time, so **loading the saved weights for verification** was further performed.
+This initially led to a misjudgment, so **loading the saved weights for verification** was further performed.
 
 After readjusting the print positions later, the results gradually became consistent:
 
@@ -124,7 +124,7 @@ Semantically, the input here should be the multiplication of two tensors:
   * a tensor with the same shape as `residual`
   * or a tensor that can be broadcast to `residual`
 
-Therefore, the multiplication input here should usually manifest as **tensor × tensor**.
+Therefore, the multiplication input here should typically be **tensor × tensor**.
 
 ---
 
@@ -138,7 +138,7 @@ reciprocal() * other
 
 This position is located in the `clip_grad_norm` process, and is essentially computing the **clip coefficient**.
 
-Combining with the code logic, it can be seen that:
+Based on the code logic, it can be seen that:
 
 * `reciprocal() * other` corresponds to the coefficient computation in gradient clipping.
 * `clip_grad_norm` involves **communication operations** and this point can correspond to the `device_mesh` information in `dump.json`.
@@ -168,8 +168,8 @@ The **monitor** tool was then used to further monitor the key parameters.
 
 The following abnormal phenomenon was found:
 
-* Except for **card 0 and card 8**
-* After aggregation on the other cards, the shape of `video_dit.block.0.modulation` changed from
+* Except for **rank 0 and rank 8**
+* After aggregation on the other ranks, the shape of `video_dit.block.0.modulation` changed from
 
 ```python
 [1, 6, 5120]
@@ -195,9 +195,9 @@ To further confirm, the **manual printing** method was used again for verificati
 
 Manual printing clearly showed:
 
-> In the **post_backward stage of FSDP**, before and after `foreach_reduce`, the parameter changed from a normal constant value to `NaN`.
+> In the **post_backward stage of FSDP**, before and after `foreach_reduce`, the parameter changed from a normal value to `NaN`.
 
-This means the problem position is basically clear:
+This basically identifies the problem location:
 
 > **The anomaly occurs near the FSDP post_backward, and is closely related to the foreach_reduce/gradient reduction stage**.
 
@@ -228,9 +228,7 @@ Although the possibility of observation error of the profiling tool itself could
 
 Furthermore, the `.to()` operation was located in the call stack, and stream synchronization was added before it. The results show that the **problem disappears**.
 
-Therefore, it can finally be basically confirmed that this problem is related to the following factors:
-
-> **Problem Solved**
+> **Problem Disappeared**
 
 Therefore, it can ultimately be basically confirmed that the issue is related to the following factors:
 
@@ -249,7 +247,7 @@ The localization chain of this MOVA model `NaN` problem is as follows:
 2. It was preliminarily suspected that the weight update process of `step 1` was abnormal.
 3. After correcting the observation position through **manual printing**, it was found that the anomaly propagated in the DDP domain.
 4. **mix dump** was used to locate `__mul__.5643.forward`.
-5. Combining with the call stack analysis, the `gate * residual` path was excluded, and the problem point was confirmed to be at:
+5. Based on the call stack analysis, the `gate * residual` path was excluded, and the problem point was confirmed to be at:
 
    * `clip_grad_norm`
    * `reciprocal() * other`
@@ -258,7 +256,7 @@ The localization chain of this MOVA model `NaN` problem is as follows:
 
    * **FSDP post_backward**
    * **before and after foreach_reduce**
-8. Finally, through verification by adding synchronization, the root cause was confirmed to be closely related to:
+8. Finally, by adding synchronization, the root cause was confirmed to be closely related to:
 
    * **the stream synchronization problem in the offload scenario**
    * **the abnormal data movement timing before and after `.to()`**

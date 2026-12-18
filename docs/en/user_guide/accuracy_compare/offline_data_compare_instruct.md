@@ -9,7 +9,7 @@ This section mainly describes the precision comparison tool for traditional smal
 **Environment Setup**
 
 - Install msProbe by referring to the [*msProbe Installation Guide*](../../install_guide/msprobe_install_guide.md).
-- Install the CANN Toolkit development package and ops operator package of the matching version, and configure CANN environment variables. For details, see [CANN Quick Installation](https://www.hiascend.com/en/cann/download).
+- Install the CANN Toolkit development package and ops operator package of the matching version, and configure CANN environment variables. For details, see [CANN Quick Installation](https://www.hiascend.com/en-sg/cann/download).
 
 **Constraints**
 

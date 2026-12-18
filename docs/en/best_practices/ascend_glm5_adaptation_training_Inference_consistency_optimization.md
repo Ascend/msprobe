@@ -226,7 +226,7 @@ topk + mask → select the top-k key tokens
 ```
 
 - `index_score` undergoes a series of transformations `Scale → ReLU → Sum → Scale` to obtain the final importance score of each token.
-- Through the `top-k` operator, the most important `topk_indices` in the sequence are selected, and a sparse attention mask is generated in combination with `mask`.
+- The `top-k` operator selects the most important `topk_indices` in the sequence, and a sparse attention mask is generated in combination with `mask`.
 - The training side uses the deterministic `torch.topk`, while the inference side (native vLLM) may use a non-deterministic acceleration operator; this is the core source of the training-inference difference.
 
 **3. Selection Result Returned to MLA**
@@ -282,7 +282,7 @@ EP: 64 -> 64
 
 It was found that under the new partitioning strategy, `"cudagraph_batch_sizes": [8,16,32,64,128,192,256,384]` can also fit normally.
 
-### input_processor Type Error in vLLM: TypeError: '>' not supported between instance of 'str' and 'int'
+### input_processor Type Error in vLLM: TypeError: '>' not supported between instances of 'str' and 'int'
 
 ![image](../figures/cases/ascend_glm5_adaptation_training_Inference_consistency_optimization/error_input_processor_type.png)
 
@@ -367,7 +367,7 @@ Training side: `verl/workers/actor/megatron_actor.py`
 
 Thoughts on troubleshooting and localization based on the msProbe tool:
 
-After completing data collection, the benchmark for comparison must first be determined. After serving startup of vllm-ascend connected to the GLM-5 model is completed, a single-inference evaluation task is performed on the aime2025 dataset, benchmarking the output conditions of the GLM-5 paper, showing that single inference has no major precision problem and can temporarily serve as the benchmark for the training side, but ultimately the authoritative source code and technical report shall prevail.
+After completing data collection, the benchmark for comparison must first be determined. After the vllm-ascend serving is started with the GLM-5 model, a single-inference evaluation task is performed on the aime2025 dataset, benchmarking the output conditions of the GLM-5 paper, showing that single inference has no major precision problem and can temporarily serve as the benchmark for the training side, but ultimately the authoritative source code and technical report take precedence.
 
 Read the `construction.json` file for module-level data comparison. First ensure that the input data of `layer.0.input_layernorm` is completely identical, then verify module by module and layer by layer, and locate the position where the training and inference outputs first become inconsistent.
 
@@ -460,7 +460,7 @@ Manual localization:
 
 The implementation of `act_fn` is inconsistent between training and inference; the vLLM side goes through the swiglu fusion operator of vllm_ascend, while Megatron goes through the gelu of Megatron. Here verl was configured to use swiglu, but the parameter was not set correctly on Megatron Bridge, so it did not take effect.
 
-Summary: Through L0-level data, the scope determined by manual localization and by Agent localization is about the same. However, due to the limitation of the L0 level and the fact that the Agent cannot obtain the actual framework implementation code, the accuracy with which the final root cause can be determined is inconsistent. If the site allows it, you can try connecting the Agent to the workspace to obtain the actual framework implementation code, and at the same time read the dumped tensor data for automated comparison.
+Summary: Based on the L0-level data, the scope determined by manual localization and by Agent localization is about the same. However, due to the limitation of the L0 level and the fact that the Agent cannot obtain the actual framework implementation code, the accuracy with which the final root cause can be determined is inconsistent. If the site allows it, you can try connecting the Agent to the workspace to obtain the actual framework implementation code, and at the same time read the dumped tensor data for automated comparison.
 
 ## Training Long-Run Metric Monitoring
 

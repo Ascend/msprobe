@@ -40,7 +40,7 @@ Shared memory or IPC may cause data truncation or misalignment under some extrem
 
 #### Stage 3: Inference-Side Loading Verification (Loading)
 
-When the training side (veRL) switches to the inference side (vLLM), this is the final verification step for the correctness of model weight loading.
+Switching the training side (veRL) to the inference side (vLLM) is the final verification step for the correctness of model weight loading.
 
 This stage contains a two-layer defense mechanism:
 
@@ -312,7 +312,7 @@ verl/utils/uwc/
     ├── uwc_compare.py                   # One-click offline comparison (stage1/2/3, produces report.json)
     ├── forward_verify.py                # Stage 1 load forward verification (G0 vs G1)
     ├── stage3_diff_test.py              # Stage 3 dummy vs safetensors differential
-    └── uwc_summary.py                   # Full-link summary summary.json
+    └── uwc_summary.py                   # Full-link summary (summary.json)
 ```
 
 > **Note**: The inference side does not perform shard reverse restoration, so there is no `vllm_weight_restorer.py`/`stage3_inference_collector.py`.

@@ -15,7 +15,7 @@ The tool provides two comparison modes: single-pass and two-pass. Selecting the 
 | Scenario | Recommended Mode | Entry API |
 | --- | --- | --- |
 | Training (including `loss.backward()`) | single-pass (default) | `install()` + `collect()` |
-| Inference/eval (forward only, no backward) | two-pass | `compare()` |
+| Inference/Evaluation (forward only, no backward) | two-pass | `compare()` |
 | Multi-rank distributed training such as FSDP2 | single-pass (required) | `install()` + `collect()` |
 | Need real full-network comparison of `loss_eager` vs. `loss_compiled`  | two-pass | `compare()` |
 | Model not supporting `deepcopy` (e.g., after FSDP2 sharding) | single-pass (required) | `install()` + `collect()` |

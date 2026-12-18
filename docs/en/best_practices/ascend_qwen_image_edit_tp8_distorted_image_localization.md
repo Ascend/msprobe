@@ -13,13 +13,13 @@ Adapting the Qwen-Image-Edit model on the NPU based on Megatron, mainly used for
 
 ## Localization Process
 
-According to the symptoms, different configurations on the NPU cause the problem, so TP1 and TP8 were compared on the NPU first to locate the cause of the model precision difference. The tool used is msprobe (the toolkit of the precision debugging part under the MindStudio toolchain, mainly including functions such as precision collection, precision comparison, and visualization analysis; it currently adapts the [PyTorch](https://gitee.com/link?target=https%3A%2F%2Fpytorch.org%2F) and [MindSpore](https://gitee.com/link?target=https%3A%2F%2Fwww.mindspore.cn%2F) frameworks).
+According to the symptoms, different configurations on the NPU cause the problem, so TP1 and TP8 were compared on the NPU first to locate the cause of the model precision difference. The tool used is msProbe (the toolkit of the precision debugging part under the MindStudio toolchain, mainly including functions such as precision collection, precision comparison, and visualization analysis; it currently adapts the [PyTorch](https://gitee.com/link?target=https%3A%2F%2Fpytorch.org%2F) and [MindSpore](https://gitee.com/link?target=https%3A%2F%2Fwww.mindspore.cn%2F) frameworks).
 
 The problem localization process is as follows: data collection → hierarchical visualization graph comparison → code localization and solution.
 
 ### Step 1: Collect TP1 and TP8 Data
 
-The msprobe tool mainly adds a dump interface within the training and inference script, specifically using the PrecisionDebugger function for data collection. After training ends, the tool saves the dumped data in the directory specified by dump_path, with the following directory structure:
+The msProbe tool mainly adds a dump interface within the training and inference script, specifically using the PrecisionDebugger function for data collection. After training ends, the tool saves the dumped data in the directory specified by dump_path, with the following directory structure:
 
 ![](../figures/cases/ascend_qwen_image_edit_tp8_distorted_image_localization/dump_directory_structure.png)
 

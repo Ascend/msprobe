@@ -79,7 +79,7 @@ After the dump is complete, the message `msprobe ends successfully.` is displaye
 
 ## Output File Description
 
-```ColdFusion
+```sh
 {output_path}/{timestamp}/{input_name-input_shape}  # {input_name-input_shape} is used to distinguish the actual inputs of different models in dynamic shape mode. This layer does not exist in static shape mode.
 ├-- dump_data
 │   ├-- npu                          # Directory for storing NPU dump data
@@ -95,10 +95,10 @@ After the dump is complete, the message `msprobe ends successfully.` is displaye
 │   │   │                   ├-- Add.11.4.1682148323212422
 │   │   │                   ├-- ...
 │   │   │                   └-- Transpose.4.1682148327390978
-│   │   ├-- {time_stamp}
+│   │   ├-- {timestamp}
 │   │   │   ├-- output_0.bin
 │   │   │   └-- output_0.npy
-│   │   └-- {time_stamp}_summary.json
+│   │   └-- {timestamp}_summary.json
 │   └-- {onnx} # Path for storing the dump data of the original model. onnx indicates the path for storing the dump data of the ONNX model.
 │       ├-- Add_100.0.1682148256368588.npy
 │       ├-- ...

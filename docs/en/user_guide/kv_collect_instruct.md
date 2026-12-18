@@ -13,7 +13,7 @@ KV Collect collects the KV Cache statistics (mean and variance) of each token, t
 Run the following commands in the Python environment that starts vLLM to install msProbe from source:
 
 ```shell
-git clone https://gitcode.com/Ascend/msprobe.git
+git clone https://gitcode.com/Ascend/msprobe.git -b 26.3.0
 cd msprobe
 pip install --no-deps .
 ```
@@ -101,14 +101,14 @@ Collection results are stored in a separate directory for each rank as follows:
 
 | Field | Type | Description |
 |-----|-----|------|
-| role | `str` | `P` for prefill step, `D` for decode step |
-| req_id | `str` | Request ID |
-| time | `float` | Collection timestamp |
-| block_size | `int` | KV Cache block size |
-| prompt_len | `int` | Prompt length of the request |
-| dtype | `str` | Data type of the KV Cache tensor |
-| step | `int` | Collection step number, starting from 0 |
-| seq_len | `int` | Sequence length of the request |
+| `role` | `str` | `P` for prefill step, `D` for decode step |
+| `req_id` | `str` | Request ID |
+| `time` | `float` | Collection timestamp |
+| `block_size` | `int` | KV Cache block size |
+| `prompt_len` | `int` | Prompt length of the request |
+| `dtype` | `str` | Data type of the KV Cache tensor |
+| `step` | `int` | Collection step number, starting from 0 |
+| `seq_len` | `int` | Sequence length of the request |
 
 `per_token_stats` structure:
 
@@ -120,10 +120,10 @@ Level 3: An array of statistics, where each element corresponds to one token:
 
 | Field | Type | Description |
 |-----|-----|------|
-| pos | `int` | Global position of the token in the sequence, starting from 0 |
-| slot | `int` | Physical KV Cache slot corresponding to the token |
-| mean | `float` | Mean of the KV values of the token |
-| var | `float` | Variance of the KV values of the token |
+| `pos` | `int` | Global position of the token in the sequence, starting from 0 |
+| `slot` | `int` | Physical KV Cache slot corresponding to the token |
+| `mean` | `float` | Mean of the KV values of the token |
+| `var` | `float` | Variance of the KV values of the token |
 
 Example:
 
@@ -164,7 +164,7 @@ Example:
 
 **`ledger.jsonl`**
 
-Each line is a JSON object that records one KV Cache write or KV Cache transfer event:
+Each line is a JSON object that records one KV Cache write or KV Cache transfer event.
 
 | Field | Type | Description |
 |-----|-----|------|
@@ -186,4 +186,4 @@ Example:
 
 ## Performance Baseline
 
-For the performance overhead of KV Cache statistics collection, see [KV Cache Statistics Collection Performance Baseline](../baseline/kv_collect_perf_baseline.md).
+For the performance overhead of vLLM KV Cache statistics collection, see [vLLM KV Cache Statistics Collection Performance Baseline](../baseline/kv_collect_perf_baseline.md).

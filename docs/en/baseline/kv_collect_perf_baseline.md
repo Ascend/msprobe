@@ -1,4 +1,4 @@
-# KV Cache Statistics Collection Performance Baseline
+# vLLM KV Cache Statistics Collection Performance Baseline
 
 **Environment**
 
@@ -40,7 +40,7 @@ vllm serve /data/weights/DeepSeek-V2-Lite \
 
 **Request Method**
 
-- Send 20 serial requests with curl and record the end-to-end time of each request:
+- Send 20 serial requests with curl and record the end-to-end time of each request.
 
 ```shell
 PROMPT=$(for i in $(seq 16); do printf 'Explain the difference between latency and throughput in one paragraph. '; done)
@@ -55,13 +55,13 @@ for i in $(seq 20); do
 done
 ```
 
-- Discard the first 3 warm-up results and average the remaining 17 results to obtain the end-to-end latency in the table below.
+- Discard the first 3 warm-up results and average the remaining 17 results to obtain the end-to-end elapsed time, as shown in the table below.
 
 **Performance Baseline**
 
 The following data is averaged over multiple test runs. Actual performance varies slightly with the environment state (the fluctuation between runs in this test was about ±3%).
 
-| Collection Configuration | End-to-End Latency |
+| Collection Configuration | End-to-End Elapsed Time |
 |-----|-----|
 | Collection disabled | 3661 ms |
 | All layers collected | 5852 ms (+59.8%) |

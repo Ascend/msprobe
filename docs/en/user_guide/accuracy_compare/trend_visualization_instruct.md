@@ -130,7 +130,7 @@ If the link cannot be opened (for example, the server cannot be directly connect
    tensorboard --logdir out_path --bind_all
    ```
 
-   Finally, enter `http://10.123.156.78:6008` in the browser's address bar.
+   Finally, enter `http://10.123.12.12:6008` in the browser's address bar.
 
    **Note**: If the firewall is enabled on the server, this method will not work. In this case, disable the firewall or try the following methods.
 

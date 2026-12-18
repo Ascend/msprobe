@@ -18,12 +18,12 @@ English | [简体中文](./README.md)
 
 <span style="font-size:14px;">
 
-🔹 **[2026.10.16]**: [MindStudio Probe 26.2.0 Released](https://gitcode.com/Ascend/msprobe/releases/tag_MindStudio_26.2.0.B110_001): Enhances Slime/VeRL train-inference consistency analysis and adds module-input Tensor override loading, custom accuracy comparison algorithms, and full-network ACLGraph collection.<br>
-🔹 **[2026.07.27]**: [MindStudio Probe 26.1.0 Released](https://gitcode.com/Ascend/msprobe/releases/tag_MindStudio_26.1.0.B100_002): Adds whole-network NaN detection, automatic PyTorch Inductor accuracy comparison, serving inference anomaly detection, and enhanced custom operator collection and VeRL hyperparameter validation.<br>
+🔹 **[2026.10.16]**: [MindStudio Probe 26.2.0 Released](https://gitcode.com/Ascend/msprobe/releases/tag_MindStudio_26.2.0.B110_001): Enhances Slime/VeRL train-inference consistency analysis and adds module-input tensor override loading, custom accuracy comparison algorithms, and full-network ACLGraph collection.<br>
+🔹 **[2026.07.27]**: [MindStudio Probe 26.1.0 Released](https://gitcode.com/Ascend/msprobe/releases/tag_MindStudio_26.1.0.B100_002): Adds full-network NaN detection, automatic PyTorch Inductor accuracy comparison, serving inference anomaly detection, and enhanced custom operator collection and VeRL hyperparameter validation.<br>
 🔹 **[2026.04.29]**: [MindStudio Probe 26.0.0 Released](https://gitcode.com/Ascend/msprobe/releases/tag_MindStudio_26.0.0.B120_0012): Adds VeRL train-inference consistency comparison, vLLM/SGLang inference accuracy data collection, dynamic dump enable/disable for vLLM, and random behavior checking and fixing.<br>
 🔹 **[2026.03.28]**: [End-of-Life Notice for the ADump Module in the msProbe Repository](https://gitcode.com/Ascend/msprobe/discussions/2)<br>
 🔹 **[2026.03.20]**: Released [Foundation Model Training Accuracy Debugging Guide](docs/en/best_practices/train_debug_guide.md), [Foundation Model Inference Accuracy Debugging Guide](docs/en/best_practices/infer_debug_guide.md), and [Enabling Tools for Common Frameworks](docs/en/best_practices/dump_enable_guide.md)<br>
-🔹 **[2025.12.31]**: MindStudio Probe Precision Debugging Tool Fully Open-Sourced
+🔹 **[2025.12.31]**: MindStudio Probe open-sourced.
 
 </span>
 
@@ -33,7 +33,7 @@ MindStudio Probe (msProbe) is a full-scenario precision debugging toolchain buil
 
 ## ⚙️ Features
 
-msProbe provides three core capabilities around model precision debugging, covering the complete workflow of "data collection → precision comparison → visualization":
+msProbe provides three core capabilities around model precision debugging, covering the complete workflow of "data collection → precision comparison → visualization".
 
 | Core Capability | Description | Quick Entry |
 |---|---|---|
@@ -69,14 +69,14 @@ For a summary of frequently asked questions and solutions, see [FAQs](docs/en/su
 
 ## 🌌 Intelligent Search
 
-To improve document search efficiency, we provide multiple efficient search methods:<br>
+To improve document search efficiency, we provide multiple search methods:<br>
 🔹 [Exact Search (ReadTheDocs)](https://msprobe.readthedocs.io/zh-cn/latest/): Full-text keyword search, directly accessing information such as APIs, parameters, and error messages.<br>
 🔹 [AI Q&A (DeepWiki)](https://deepwiki.com/mindstudio-docs/master): Natural language Q&A, quickly grasping the project architecture and module relationships.<br>
 🔹 [AI Q&A (ZRead)](https://zread.ai/mindstudio-docs/master): Better Chinese Q&A experience, precisely locating feature usage and details.
 
 ## 🛠️ Contribution Guide
 
-Welcome to contribute to this project, see [Contribution Guide](docs/en/contributing/contributing_guide.md).
+To contribute to this project, see [Contribution Guide](docs/en/contributing/contributing_guide.md).
 
 ## ⚖️ Related Notes
 

@@ -332,41 +332,37 @@ Configuration method:
 
 #### Custom Tag Comparison Scenario
 
-During dump, wrap the modules or operators on the NPU side and the bench side with the same tag name (their names and implementations may differ). The entries in the tag scope are paired with each other according to the newly defined [tag pairing rules](#pairing-rules).
+During dump, wrap the modules or operators of the NPU and the benchmark environment with the same tag name (their names and implementation logic may differ). The entries within the tag scope are compared according to the **tag pairing rules**.
 
-Only the modules/operators directly called within the tag scope are tagged; how far the scope reaches depends on the dump level (see the tag scope table in [Custom Tag](../dump/pytorch_data_dump_instruct.md#custom-tag) in [Precision Data Collection in PyTorch](../dump/pytorch_data_dump_instruct.md)). The backward and parameter gradient entries of a tagged call automatically carry the same tag.
+**Tag pairing rules**:
 
-**Module scenario**
+1. Entries are paired as a group when both sides wrap the same non-zero number of forward calls under the same tag.
+2. Entries are matched by name first; if that fails, they are paired by ordinal (loop iterations correspond one by one).
+3. Rows within an entry are compared slot by slot (input, output, and so on), and parameter gradient rows are matched by module base name and parameter name.
+4. Tags that do not form a group fall back to normal comparison with a warning.
 
-Compare module implementations whose entry names or implementations differ between the two sides. For example, one side uses the fused module `FusedAttention` and the other uses the hand-written module `Attention`.
+Procedure:
 
-1. Wrap the modules to be compared on both sides with the same tag name, and dump the precision data on both sides. For the labeling method, see [Custom Tag](../dump/pytorch_data_dump_instruct.md#custom-tag) in [Precision Data Collection in PyTorch](../dump/pytorch_data_dump_instruct.md).
+1. Wrap the modules or operators to be compared of the NPU and the benchmark environment with the same tag name, and dump the precision data on both sides.
 
-2. Run the command:
+   For the labeling method, see [Custom Tag](../dump/pytorch_data_dump_instruct.md#custom-tag) in [Precision Data Collection in PyTorch](../dump/pytorch_data_dump_instruct.md).
+
+2. Run the comparison.
+
+   > [!NOTE] Automatic trigger of tag comparison
+   >
+   > `compare` automatically triggers tag comparison under the following conditions:
+   >
+   > - The dump data contains custom tags.
+   > - None of `-fm`, `-cm`, `-am`, `-dm`, `-da`, or `--consistent_check` is configured for the comparison.
+   > - If any of the preceding parameters is configured, tag comparison is not triggered; a warning is displayed and the comparison is performed in the configured mode.
+   > - Tag comparison supports only the statistics mode and the real data mode. Data in MD5 mode does not trigger tag comparison; a warning is displayed and normal comparison is performed.
 
    ```shell
    msprobe compare -tp /target_dump/dump.json -gp /golden_dump/dump.json -o ./output
    ```
 
-3. Check the comparison result. See [Output Description](#output-description) and [Precision Comparison Result Analysis](#precision-comparison-result-analysis).
-
-**API scenario**
-
-Compare custom operators whose function names or implementations differ between the two sides. For example, one side uses the fused operator `fused_gqa_attention` and the other uses the hand-written operator `handwritten_gqa_attention`. A custom API must be registered before it can be dumped. For the registration method, see [Batch Registration of User-Defined APIs](../dump/pytorch_data_dump_instruct.md#batch-registration-of-user-defined-apis) or [register_custom_api](../dump/pytorch_data_dump_instruct.md#register_custom_api) in [Precision Data Collection in PyTorch](../dump/pytorch_data_dump_instruct.md).
-
-1. Wrap the custom operators to be compared on both sides with the same tag name (the number of wrapped forward calls must be the same and non-zero on both sides), and dump the precision data on both sides. For the labeling method, see [Custom Tag](../dump/pytorch_data_dump_instruct.md#custom-tag) in [Precision Data Collection in PyTorch](../dump/pytorch_data_dump_instruct.md).
-
-2. Run the command, which is the same as in the module scenario.
-
-3. Check the comparison result. See [Output Description](#output-description) and [Precision Comparison Result Analysis](#precision-comparison-result-analysis).
-
-##### Pairing Rules
-
-Entries wrapped by the same tag pair as a group when both sides wrap the same non-zero number of forward calls: by entry name first, then by call ordinal within the group (loop iterations pair one by one). Rows within a paired entry are matched slot by slot (input, output, and so on), and parameter gradient rows match by module base name and parameter name. Unpaired rows remain visible on the NPU side, while on the Bench side they do not enter the result table and are warned in the comparison logs. A tag that does not form a group falls back to normal comparison with a warning.
-
-**Constraints**:
-
-- The tag comparison is enabled when the dump data contains tags and none of `-fm`, `-cm`, `-am`, `-dm`, `-da`, or `--consistent_check` is configured. When any of them is configured, the tag comparison is not enabled (a warning is printed) and the configured mode is used instead.
+3. Check the comparison result. See [Custom Tag Comparison Result Analysis](#custom-tag-comparison-result-analysis).
 
 ### Output Description
 
@@ -388,7 +384,7 @@ After the comparison is complete, the message `msprobe compare ends successfully
 
 - Custom tag comparison scenario:
 
-   The output files follow the same naming rules and table structure as the native `.csv` files. Rows paired by tag carry the tag prefix in the "NPU Name" and "Bench Name" columns (for example, `(attn)Module.xxx.forward.0.input.0`). Untagged rows have no prefix, and the rows follow the dump order (the execution order).
+  The output files are the same as those of the above scenarios.
 
 ### Output File Description
 
@@ -398,11 +394,11 @@ PyTorch precision comparison uses the CPU or GPU computation result as the bench
 
 The `compare_result_{timestamp}.csv` file lists the details and comparison results of all APIs on which precision comparison is performed. If `--xlsx` is specified, `compare_result_{timestamp}.xlsx` is output. Examples:
 
-![compare_result](../../figures/compare_result_1.png)
+![Example precision comparison result table showing API information and comparison metric columns such as Result and Err_Message](../../figures/compare_result_1.png)
 
-![compare_result](../../figures/compare_result_2.png)
+![Example compare_result file: table contents of comparison metrics and the Result and Err_message columns](../../figures/compare_result_2.png)
 
-![compare_result](../../figures/compare_result_3.png)
+![Example compare_result file: data display of comparison metrics and columns such as Data_Name](../../figures/compare_result_3.png)
 
 **Note**: In the comparison result file, you can identify suspicious operators by checking the comparison result (`Result`) and error messages (`Err_Message`). However, since each metric has its own evaluation criteria, make judgments based on actual circumstances.
 
@@ -518,6 +514,19 @@ Special scenarios:
 
 5. `One Thousandth Err Ratio` (proportion of elements with a relative error less than 0.1%) and `Five Thousandth Err Ratio` (proportion of elements with a relative error less than 0.5%): percentage of elements in the NPU's tensor for which the relative error, when compared element-wise against the corresponding benchmark data, is less than 0.1% and less than 0.5%, respectively. These two metrics are used only as a reference for the precision degradation trend and are not used to determine whether the precision meets the requirements.
 
+#### Custom Tag Comparison Result Analysis
+
+In the custom tag comparison result file, the "NPU Name" and "Bench Name" columns of tag-paired rows carry a tag prefix (for example, `(attn)Module.xxx.forward.0.input.0`), while untagged rows have no prefix; rows are arranged in dump order (execution order). The result file header is the same as in other scenarios; for the meaning of each column, see [Metric Description](#metric-description).
+
+Key fields are described as follows.
+![Key field table of the custom tag comparison result file, with tag prefixes in the NPU Name and Bench Name columns](../../figures/custom_tag_comparison.png)
+
+| Field | Description |
+| --- | --- |
+| NPU Name/Bench Name | Entry name. Tag-paired rows carry a `(tag name)` prefix, through which they can be identified. For an entry that appears on one side only, the NPU side keeps it visible (the name and data columns on the other side are N/A), while the Bench side does not enter the result table and a warning is generated in the comparison log. |
+| Result | Comparison result. The criteria are the same as those of normal comparison. See [Comparison Result](#comparison-result). |
+| Err_message | Error message. Common messages are the same as those of normal comparison; tag-related warnings are output in the comparison log. |
+
 ## Multi-Rank Data Aggregation
 
 ### Function
@@ -579,7 +588,7 @@ An .xlsx file is generated in the configured output path. The file name is autom
 
 The multi-rank data aggregation result is as follows:
 
-![merge_result](../../figures/merge_result.png)
+![Multi-rank summary result table: the NPU Name column contains API or module names, the rank* columns contain comparison metrics of each rank, and different metrics are on separate sheets](../../figures/merge_result.png)
 
 1. `NPU Name` indicates the name of an API or module.
 2. `rank*` contains multi-rank data.
@@ -636,7 +645,7 @@ Module.module.language_model.embedding.word_embedding.VocabParallelEmbedding.for
 
 If the `dump.json` file contains the `data_name` field, the API and module names are the `data_name` field with the file name extension removed, as shown in the red box in the following figure.
 
-![pt_dump](../../figures/pt_dump.png)
+![Red-box annotation of the data_name field in dump.json; API and module names are the value of this field without the file suffix](../../figures/pt_dump.png)
 
 If the `dump.json` file does not contain the `data_name` field, the naming rules are as follows:
 
@@ -649,7 +658,7 @@ The following uses an API dump file as an example:
    "input_args": [
     {
      "type": "torch.Tensor",
-     "dtype": "torch_float32",
+     "dtype": "torch.float32",
      "shape": [
       1,
       64,

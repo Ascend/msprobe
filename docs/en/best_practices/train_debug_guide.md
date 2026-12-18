@@ -14,7 +14,7 @@ Model accuracy issues refer to problems originating from dataset read operations
 
 Numerical precision issues, on the other hand, refer to approximate errors introduced during floating-point computation due to limited word length, computation order, communication order, or mathematical expression approximations. While such numerical approximations may affect model convergence, it should not be assumed that any difference in the computation process will definitely lead to a convergence problem. The numerical precision of operators forms the foundation of the computation process. Generally, operator precision issues are considered one of the sources of model accuracy issues and should therefore be given due attention. However, due to differences in implementation, the numerical computation results of the same process on different hardware platforms (e.g., GPU vs. CPU, or across different GPU versions) are typically not identical. Within a specific tolerance range, these differences do not affect the final model convergence.
 
-To better analyze and locate model accuracy issues and numerical precision issues, and to correctly distinguish normal computational differences from abnormal differences that cause model accuracy issues, this document provides a detailed description of the application scenarios and steps for using the accuracy issue locating toolset. It is designed to help users identify potential accuracy issues either independently or under the guidance of this document.
+To better analyze and locate model accuracy issues and numerical precision issues, and to correctly distinguish normal computational differences from abnormal differences that cause model accuracy issues, this document provides a detailed description of the application scenarios and steps for using the toolset for locating accuracy issues. It is designed to help users identify potential accuracy issues either independently or under the guidance of this document.
 
 ### 1.2 Standards
 
@@ -131,7 +131,7 @@ Parameters:
 | ---  | --- | --- |
 |seed| Random seed The default value is `1234`.| No|
 |mode| Deterministic computation mode. The value can be `True` or `False` (default). This mode includes both operator computation determinism and communication determinism.| No|
-|rm_dropout| Switch for controlling dropout invalidation or validation. After this function is enabled, the dropout probability is automatically set to `0`. The value can be `True` (default) or `False`.| No|
+|rm_dropout| Switch for controlling dropout invalidation or validation. After this function is enabled, the dropout probability is automatically set to `0`. The value can be `True` or `False` (default).| No|
 
 Fixed random seeds:
 The following table lists the random seeds that can be fixed by `seed_all`.
@@ -203,7 +203,7 @@ After determining the step to be analyzed, perform the following steps:
 
     - In Megatron and DeepSpeed models, `overlap` parameters (such as `overlap-param-gather` and `overlap-grad-reduce`) have high risks. You can disable these parameters first.
     - If a NaN error occurs when mixed precision is used in the FSDP framework, you are advised to first check for memory corruption caused by the TorchNPU framework by switching the TorchNPU version.
-    - The FA (`npu_fusion_attention`) fusion operator is complex, and parameter passing errors may occur during its use. You can disable the FA branch to determine whether the fault is caused by FA. If it is, check whether there are usage errors by referring to the [official FA documentation](https://gitcode.com/Ascend/op-plugin/blob/master/docs/en/custom_APIs/torch_npu/torch_npu-npu_fusion_attention.md).
+    - The FA (`npu_fusion_attention`) fusion operator is complex, and parameter passing errors may occur during its use. You can disable the FA branch to determine whether the fault is caused by FA. If it is, check whether there are usage errors by referring to the [official FA documentation](https://gitcode.com/Ascend/op-plugin/blob/26.3.0/docs/en/custom_APIs/torch_npu/torch_npu-npu_fusion_attention.md).
     - Ensure that the Inf/NaN mode or non-saturation mode is enabled. For details, see [Appendix - Non-Saturation Mode](#53-non-saturation-mode).
 
 ##### 2.3.1.2 First Step Loss Difference
@@ -297,9 +297,9 @@ Memory corruption usually occurs in precision issues that are characterized by o
 
 1. Enable asynchronous dump. Specifically, add `async_dump: true` to `config.json` of the [precision collection tool](#43-precision-collection-tool). In addition, collect tensor data from the first NaN occurrence in two training runs: one with stream synchronization (no NaN) and one without (NaN present). If `async dump` still affects reproduction, manually mount hooks or use `print` statements.
 2. Analyze whether the tensor difference pattern suggests memory corruption (e.g., regular corruption patterns: multiples of 2048, row-aligned, column-aligned).
-3. Use msProf in conjunction with msInsight to examine the computation parallelism. For detailed instructions, refer to the [msProf User Guide](https://gitcode.com/Ascend/msprof/blob/master/docs/en/quick_start/msprof_quick_start.md) and [msInsight User Guide](https://gitcode.com/Ascend/msinsight/blob/master/docs/en/user_guide/overview.md).
+3. Use msProf in conjunction with msInsight to examine the computation parallelism. For detailed instructions, refer to the [msProf User Guide](https://gitcode.com/Ascend/msprof/blob/26.3.0/docs/en/quick_start/msprof_quick_start.md) and [msInsight User Guide](https://gitcode.com/Ascend/msinsight/blob/26.3.0/docs/en/user_guide/overview.md).
 4. Add pointer address printing. For NaN occurrence locations, intrusively modify PyTorch or TorchNPU source code to add prints.
-5. Use the [operator detection tool](https://gitcode.com/Ascend/mssanitizer/blob/master/docs/en/quick_start/mssanitizer_quick_start.md) to check whether the operator's implementation (intra-pipeline for instruction execution, inter-pipeline for operator transfers, and inter-core for `aicube` and `aivector` parallelism) has anomalies indicating memory corruption.
+5. Use the [operator detection tool](https://gitcode.com/Ascend/mssanitizer/blob/26.3.0/docs/en/quick_start/mssanitizer_quick_start.md) to check whether the operator's implementation (intra-pipeline for instruction execution, inter-pipeline for operator transfers, and inter-core for `aicube` and `aivector` parallelism) has anomalies indicating memory corruption.
 6. If the root cause is still not found, refer to a more detailed memory issue debugging guide.
 
 ##### 2.3.2.2 Operator Determinism Issues
@@ -396,7 +396,7 @@ If the root cause is still not found after all the above debugging steps, narrow
 
 **Symptom**
 
-After ruling out non-operator factors, if RL training shows decreased `reward` relative to the benchmark or an increasing `logp_diff`, accuracy debugging is required.
+After ruling out non-operator factors according to the [checklist](#21-checklist), if RL training shows decreased `reward` relative to the benchmark or an increasing `logp_diff`, accuracy debugging is required.
 
 <img src="https://raw.gitcode.com/user-images/assets/7898473/a9411220-551b-4810-9560-6e8d15194203/image.png" alt="Your image title" width="600"/>
 
@@ -616,8 +616,8 @@ In verl RL training, `batch` dimensions are flattened to `token` dimensions. For
 Key differences between training and inference `forward token` sequences in standard RL training:
 
 - Single prompt
-    - Inference: prefill and *N**decode phases.
-    In the prefill phase, the `token` dimension of `forward` is `prompt_len`. In the `decode` phase, the `token` dimension of `forward` is `1`. After the phase ends, `prompt` + `response` is obtained.
+    - Inference: `prefill` and `N*decode` phases.
+    In the `prefill` phase, the `token` dimension of `forward` is `prompt_len`. In the `decode` phase, the `token` dimension of `forward` is `1`. After the phase ends, `prompt` + `response` is obtained.
     - Training: full `forward`.
       - If `pad` does not exist, the `token` dimension is `prompt_len` + `response_len`.
       - If `pad` exists, the `token` dimension is `max_prompt_len`.
@@ -657,7 +657,7 @@ Prerequisites for training-inference comparison:
     actor_rollout_ref.rollout.n=${n_resp_per_prompt}
     ```
 
-2. Disable padding and dynamic batching in training:
+2. Disable padding and dynamic batching in training. The corresponding hyperparameters in verl are as follows.
 
     ```python
     actor_rollout_ref.model.use_remove_padding=True
@@ -792,7 +792,7 @@ Prerequisites for training-inference comparison:
 
 Comparison Details
 
-For training-inference consistency comparison, many module name mismatches exist. For example, with `qwen2.5-0.5b`, inference uses vLLM and training uses FSDP.
+For training-inference consistency comparison, in addition to shape, there are also many inconsistencies in module-level names. Taking `qwen2.5-0.5b` as an example, if the inference side uses the vLLM backend and the training side uses the FSDP backend, the corresponding module names on both sides are as follows.
 
 ![image.png](../figures/wiki/train_debug_guide/vllm_infer_fsdp_train.png)
 
@@ -1001,7 +1001,7 @@ Debugging method:
     }
     ```
 
-    According to the training screenshot, the gradient increases layer by layer after each `self_attn` backward pass. By examining the `self_attn` code, it is found that the FA operator is used. This operator has historically caused many precision issues due to incorrect usage. Therefore, it is important to first check the corresponding backward data in the dump. It is found that after each backward pass through the FA layer, the `norm` value increases significantly.
+    According to the training screenshot, the gradient increases layer by layer after each `self_attn` backward pass. Examining the `self_attn` code shows that the FA operator is used. This operator has historically caused many precision issues due to incorrect usage. Therefore, it is important to first check the corresponding backward data in the dump. It is found that after each backward pass through the FA layer, the `norm` value increases significantly.
 
     ![image.png](https://raw.gitcode.com/user-images/assets/7898473/6693c940-3bc0-452c-b25d-6c203fcf1aa8/image.png 'image.png')
 
@@ -1114,7 +1114,7 @@ Result: Loss converged normally without spikes.
 
 ##### 3.2.2.1 Memory Corruption
 
-Case: A multi-modal model fine-tuned with FSDP showed loss NaN at step 2 after migration to NPU.
+Case: A multi-modal model fine-tuned with FSDP showed loss NaN at step 2 after migration to NPU from GPU.
 Execution result on NPU:
 
 ![image.png](https://raw.gitcode.com/user-images/assets/7898473/751daf11-9dba-4536-a5cc-1d1a5eb6c10e/image.png 'image.png')
@@ -1136,7 +1136,7 @@ Debugging method:
     ```
 
     After stream synchronization is enabled, the issue also disappears.
-    Based on the preceding two symptoms, it is suspected that memory corruption occurs during FSDP training.
+    The preceding two symptoms suggest that memory corruption occurs during FSDP training.
 3. Narrow down the check scope:
     The model consists of four parts: VAE, DIT, denoiser, and conditioner.
     Narrow training down to `dit.transformer.layers`. If loss still contains NaN, the issue is caused by the `transformer.layers`.
@@ -1284,7 +1284,7 @@ The msProbe package contains two parts: data collection and data comparison. The
   - Precision collection tool, applicable to scenarios where the problem step is known:
       - Collect statistics first.
               - For small-scale models, directly collect mix-level (API + module) statistics.
-              - For large-scale models, collect module-level statistics first,then API-level within suspicious modules.
+              - For large-scale models, collect module-level statistics first, then API-level within suspicious modules.
       - After identifying suspicious operators via statistics, collect specific tensor values.
   - Training status monitoring tool, suitable for large-scale scenarios where the problem step is uncertain.
 - Data analysis:
@@ -1549,7 +1549,7 @@ Instructions
     Common modifications:
     - Collection type: Also supports activation gradients (`xy_distribution`), optimizer states (`mv_distribution`), and communication information (`cc_distribution`).
     - Start step: Add `start_step` to specify the step at which collection starts.
-    - Collection times: Add `collect_times` to specify the number of steps to collect. The default value is `100000000`, indicating continuous collection.
+    - Collection times: Add `collect_times` to specify the number of times to collect. The default value is `100000000`, indicating continuous collection.
     - Print model structure: Set `print_struct` to `True` to print the structure at step 1 and exit automatically.
     - Filtering collection modules: Configure specific modules in `targets`. Refer to the `print_struct` output for the correct format.
     - Output format: Common options include `csv` and `tensorboard`.

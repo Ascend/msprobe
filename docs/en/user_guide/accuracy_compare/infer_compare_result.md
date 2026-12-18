@@ -22,10 +22,10 @@ This document describes how to compare the dump data of a non-quantized model ru
 │   │   │                   ├-- Add.11.4.1682148323212422
 │   │   │                   ├-- ...
 │   │   │                   └-- Transpose.4.1682148327390978
-│   │   ├-- {time_stamp}
+│   │   ├-- {timestamp}
 │   │   │   ├-- output_0.bin
 │   │   │   └-- output_0.npy
-│   │   └-- {time_stamp}_summary.json
+│   │   └-- {timestamp}_summary.json
 │   └-- {onnx}        # Path for storing the dump data of an ONNX model.
 │       ├-- Add_100.0.1682148256368588.npy
 │       ├-- input_Add_100.0.1682148256368588.npy  # For an ONNX model, the input data is dumped and the corresponding input prefix is added.

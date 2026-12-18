@@ -369,7 +369,7 @@ The directory structure is as follows:
   * During foundation model training, both the `rank` and `proc` directories may exist. The reason is that some processes may only complete some data preprocessing operations on CPU and do not have `rank` information. In this case, the directory name is `proc{pid}`. Generally, the data does not have precision problems. The comparison, hierarchical visualization, and overflow/underflow detection functions do not support data parsing in this directory.
 * `dump_tensor_data`: stores collected tensor data.
 * `dump.json`: stores statistical information for forward and backward data of APIs or Modules, including the API or Module name of the dumped data, statistical information for each data tensor such as `dtype`, `shape`, `max`, `min`, `mean`, `L2norm` (L2 norm, square root), as well as checksum values output based on the `summary_mode` configuration (`md5` corresponds to the CRC-32 field `md5`; `xor` corresponds to the XOR checksum field `md5`). For details, see [dump.json Description](#dumpjson-description).
-  * When the Tensor data format is NZ, the `max`, `min`, `mean`, and `L2norm` (L2 norm, square root) statistics in `dump.json` are all `null`, and the `mean` and `L2norm` statistics are calculated only when the Tensor data type is one of `torch.float32`, `torch.float16`, or `torch.bfloat16`; for other data types, only the `max` and `min` statistics are calculated.
+  * When the Tensor data format is NZ, no statistics are calculated, and the `max`, `min`, `mean`, and `L2norm` (L2 norm, square root) statistics in `dump.json` are all `null`. When the Tensor data format is not NZ, for non-floating-point tensors, only the `max` and `min` statistics are calculated, and the `mean` and `L2norm` statistics are not calculated (unless `precision` is set to `"high"`). In addition, on the Ascend platform, the `torch.mean` and `torch.norm` APIs of some PyTorch versions do not support `torch.float64` tensors, so `torch.float64` tensors are converted to `torch.float32` when the `mean` and `L2norm` statistics are calculated, which may lead to a case where the `max` and `min` values do not overflow but the `mean` and `L2norm` values do.
   * When `summary_mode` is set to `xor`, `dump.json` outputs only the XOR checksum value, without outputting `max`, `min`, `mean`, or `L2norm` statistics. If the acceleration operator is unavailable, the tool automatically falls back to the generic implementation.
   * When `task` is set to `nan_check`, the default `isnan` mode records `is_nan` for each input and output tensor (`1` indicates that the tensor contains NaN, `0` indicates that it does not, and `null` indicates that detection is not possible). The `slot` mode records register detection results for each API. Neither mode calculates statistics. For details, see [nan_check Configuration](./config_json_introduct.md#task--nan_check) and [Nan Check Quick Start](./pytorch_nan_check_quickstart.md).
   * When the `tag` API is used during dump, the tagged entries in the `dump.json` file also contain an `alias` field. For details about the usage, see [Custom Tag](#custom-tag).
@@ -855,7 +855,7 @@ __main__:
 
 **Function**
 
-Adds a user-defined custom tag to dump data entries using the tag API.
+Adds a user-defined custom tag to dump data entries using the `tag` API.
 
 After you wrap a code block with `with tag("label")`, an `alias` field is injected into the dump data within the scope. This field marks the data of the same logical group with a unified name, facilitating subsequent data comparison and locating based on tags.
 
@@ -981,7 +981,7 @@ Loads the dump configuration file to determine the detailed dump configuration. 
 
 **Prototype**
 
-```Python
+```python
 debugger = PrecisionDebugger(config_path=None, task=None, dump_path=None, level=None, step=None)
 ```
 
@@ -1009,7 +1009,7 @@ Starts precision data collection. This API is added to the position following mo
 
 **Prototype**
 
-```Python
+```python
 debugger.start(model=None, token_range=None, rank_id=None, scheduled_tokens=None)
 ```
 
@@ -1063,7 +1063,7 @@ between **start** and **stop**.
 
 **Prototype**
 
-```Python
+```python
 debugger.stop()
 ```
 
@@ -1087,7 +1087,7 @@ It must be used together with **start** and **stop**. It is recommended that it 
 
 **Prototype**
 
-```Python
+```python
 debugger.step()
 ```
 
@@ -1110,7 +1110,7 @@ This function must be used in conjunction with **start**, **stop**, and **step**
 
 **Prototype**
 
-```Python
+```python
 module_dump(module, module_name)
 ```
 
@@ -1136,7 +1136,7 @@ After **module_dump_end** is executed, the dump mode is restored to the normal m
 
 **Prototype**
 
-```Python
+```python
 module_dump_end()
 ```
 
@@ -1184,7 +1184,7 @@ Sets the start step. By default, steps begin at 0. After this API is called, the
 
 **Prototype**
 
-```Python
+```python
 debugger.set_init_step(step)
 ```
 
@@ -1208,7 +1208,7 @@ Registers a user-defined API with the tool for API-level data dump.
 
 **Prototype**
 
-```Python
+```python
 debugger.register_custom_api(module, api, api_prefix)
 ```
 
@@ -1265,7 +1265,7 @@ Restores the original user-defined API and cancels the dump of the API.
 
 **Prototype**
 
-```Python
+```python
 debugger.restore_custom_api(module, api)
 ```
 
@@ -1348,7 +1348,7 @@ The ranges of random numbers that can be fixed by the seed_all function are show
 | API                                      | Fixed Random Number                                     |
 |------------------------------------------|--------------------------------------------|
 | os.environ['PYTHONHASHSEED'] = str(seed) | Disables hash randomization in Python.                         |
-| os.environ['HCCL_DETERMINISTIC'] = True  | Fixes deterministic computing of communication operators.                              |
+| os.environ['HCCL_DETERMINISTIC'] = 'True'  | Fixes deterministic computing of communication operators.                              |
 | np.random.seed(seed)                     | Sets the seed of the random generator in NumPy.                          |
 | torch.manual_seed(seed)                  | Sets the random seed of the current CPU.                              |
 | torch.cuda.manual_seed(seed)             | Sets the random seed of the current GPU.                              |
@@ -1356,7 +1356,7 @@ The ranges of random numbers that can be fixed by the seed_all function are show
 | torch_npu.npu.manual_seed(seed)          | Sets the random seed of the current NPU.                              |
 | torch_npu.npu.manual_seed_all(seed)      | Sets the random seed of all NPUs.                              |
 | torch.use_deterministic_algorithms(True) | Enables deterministic computing for CUDA/CANN. (Note that this method can be called only when **mode** is set to **True**.)|
-| torch.backends.cudnn.enable=False        | Disables cuDNN.                                   |
+| torch.backends.cudnn.enabled=False        | Disables cuDNN.                                   |
 | torch.backends.cudnn.benchmark=False     | Deterministically selects algorithms for cuDNN.                             |
 | torch.backends.cudnn.deterministic=True  | Uses only deterministic convolution algorithms for cuDNN.                          |
 | torch.nn.functional.dropout              | Sets **p** of the **dropout** API to **0**.                         |

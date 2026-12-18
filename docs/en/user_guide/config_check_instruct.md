@@ -107,7 +107,7 @@ after the **megatron_adaptor** function in **pretrain_gpt.py** of MindSpeed-LLM 
 1.
    Add the following code to the beginning of the first Python script executed in the training process:
 
-   ```Python
+   ```python
    from msprobe.core.config_check import ConfigChecker
    ConfigChecker.apply_patches(fmk)
    ```
@@ -118,7 +118,7 @@ after the **megatron_adaptor** function in **pretrain_gpt.py** of MindSpeed-LLM 
 
 2. Add the following code after the model is initialized:
 
-   ```Python
+   ```python
    from msprobe.core.config_check import ConfigChecker
    ConfigChecker(model=model, shell_path="", output_zip_path="", fmk="")
    ```

@@ -51,7 +51,7 @@ Currently, data collection and result analysis for low-precision scenarios (fp8/
 
 #### Quick Start
 
-In this scenario, you can directly use msProbe capabilities by simply using `--additional-config` to pass the dump configuration file path. The following is an example provided in the official document:
+`vllm-ascend` has built-in support for msProbe. You can directly pass the dump configuration file path via `--additional-config` when starting the service. The following is an example provided in the official document:
 
 ```shell
 vllm serve Qwen/Qwen2.5-0.5B-Instruct \

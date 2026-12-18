@@ -14,7 +14,7 @@ Migrating the same LLaMA-Factory framework from the GPU to the NPU for training,
 
 ## Localization Process
 
-The first Loss difference was in the thousandths place, but the overall relative error was noticeably too large, and the absolute error also did not meet expectations (hoping the absolute error converges to a small range).
+The first loss difference was in the thousandths place, but the overall relative error was noticeably too large, and the absolute error also did not meet expectations (hoping the absolute error converges to a small range).
 
 At step 0, it was seen that the statistical value difference appeared from nothing at the three places of LayerNorm, linear, and GELU.
 
@@ -36,7 +36,7 @@ At step 0, it was seen that the statistical value difference appeared from nothi
 
 **Attempt 6**: disable determinism on the GPU side to see how large the loss curve difference is; if the GPU's difference also exceeds the threshold after disabling determinism, the judgment standard needs to be re-evaluated → no determinism problem.
 
-Among them, a phenomenon was observed in attempt 5: after the GPU's LayerNorm was moved to the CPU, the difference also exceeded the threshold.
+In attempt 5, a phenomenon was observed: after the GPU's LayerNorm was moved to the CPU, the difference also exceeded the threshold.
 
 ![](../figures/cases/ascend_qwen2_5_omni_loss_diff_localization/gpu_layernorm_to_cpu_diff.png)
 
@@ -45,5 +45,5 @@ Among them, a phenomenon was observed in attempt 5: after the GPU's LayerNorm wa
 **Conclusion**: not an Ascend software stack problem.
 
 1. After the GPU's LayerNorm is moved to the CPU as an absolute benchmark, the Loss difference still exists and exceeds the threshold, indicating that the network is relatively sensitive to subtle accumulated errors (from attempt 5).
-2. After the learning rates of the NPU and GPU are set to 0, the weights are not updated, and with different input data the loss difference also fluctuates relatively largely, indicating that the network is also relatively sensitive to the input (from attempt 2).
-3. The loss difference between the GPU and the NPU goes up and down, and it is not that the GPU's loss is overall smaller than the NPU's; if you do not look at the absolute error but look at the normalized error with signs, the difference is at a very small magnitude, indicating that the mean lines are at the same level (from the long-run result of more steps).
+2. After the learning rates of the NPU and GPU are set to 0, the weights are not updated. With different input data, the loss difference also fluctuates relatively largely, indicating that the network is also relatively sensitive to the input (from attempt 2).
+3. The loss difference between the GPU and the NPU goes up and down, and it is not that the GPU's loss is overall smaller than the NPU's. If you do not look at the absolute error but look at the normalized error with signs, the difference is at a very small magnitude, indicating that the mean lines are at the same level (from the long-run result of more steps).

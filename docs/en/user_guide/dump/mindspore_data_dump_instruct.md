@@ -284,7 +284,7 @@ trainer.train(1, train_dataset)
 
 The MindTorch suite is required to reconstruct the original inference code. After packaging, the usage is the same as PyTorch, with the only difference being the import of **PrecisionDebugger** from **msprobe.mindspore**.
 
-```Python
+```python
 from vllm import LLM, SamplingParams
 from msprobe.mindspore import PrecisionDebugger, seed_all
 # Fix randomness prior to initiating model training.
@@ -723,7 +723,7 @@ Loads the dump configuration file to determine the detailed dump configuration.
 
 **Prototype**
 
-```Python
+```python
 PrecisionDebugger(config_path=None, task=None, dump_path=None, level=None, step=None)
 ```
 
@@ -750,7 +750,7 @@ Starts precision data collection. In the static graph scenario, this API must be
 
 **Prototype**
 
-```Python
+```python
 start(model=None, token_range=None, rank_id=None)
 ```
 
@@ -795,7 +795,7 @@ This API is supported only in dynamic graph scenarios where high-level model API
 
 **Prototype**
 
-```Python
+```python
 stop()
 ```
 
@@ -819,7 +819,7 @@ This API is supported only in dynamic and static graph scenarios where high-leve
 
 **Prototype**
 
-```Python
+```python
 step()
 ```
 
@@ -867,7 +867,7 @@ Sets the start step. By default, steps begin at 0. After this API is called, the
 
 **Prototype**
 
-```Python
+```python
 set_init_step(step)
 ```
 
@@ -891,7 +891,7 @@ Registers a user-defined API with the tool for L1 dump.
 
 **Prototype**
 
-```Python
+```python
 debugger.register_custom_api(module, api, api_prefix)
 ```
 
@@ -919,7 +919,7 @@ Restores the original user-defined API and cancels dump.
 
 **Prototype**
 
-```Python
+```python
 debugger.restore_custom_api(module, api)
 ```
 
@@ -946,7 +946,7 @@ MindSpore callback class, which automatically calls the **start()** API at the b
 
 **Prototype**
 
-```Python
+```python
 MsprobeStep(debugger)
 ```
 
@@ -970,7 +970,7 @@ MindSpore callback class, which automatically obtains and sets the initial step 
 
 **Prototype**
 
-```Python
+```python
 MsprobeInitStep()
 ```
 

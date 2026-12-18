@@ -2,7 +2,7 @@
 
 ## Precision Pre-check Time Reference Baseline in "multi_acc_check" Mode
 
-This baseline is the time reference baseline for precision pre-check in `multi_acc_check` mode in the MindSpore framework. It shows the time changes of a 38B language model across different rank configurations.
+This baseline is the time reference baseline for precision pre-check in `multi_acc_check` mode in the MindSpore framework. It shows the time changes of a 38B large language model across different rank configurations.
 
 ### Time Changes
 

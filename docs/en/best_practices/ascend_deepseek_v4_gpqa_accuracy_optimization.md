@@ -22,7 +22,7 @@ The bad case manifested as repeated answers and abnormal semantics.
 
 The `swiglu_scale_out` output of the `gmmswigluquant` operator contains NaN.
 
-Reference: <https://github.com/vllm-project/vllm-ascend/issues/9589>
+Reference: [rope float32 change in vllm-ascend PR #9739](https://github.com/vllm-project/vllm-ascend/pull/9739/files#diff-30705d51cf198a898415980a6e0e8b91f991bad22d9f399b1a7f36a7934a7af2)
 
 After switching to small operators, the answers returned to normal.
 

@@ -4,13 +4,13 @@
 
 **Symptom**
 
-During model training, the `seed_all` interface is used to fix randomness and enable deterministic computation simultaneously. This ensures that the loss and gnorm results obtained after the model is executed twice are the same. However, the following causes may lead to the loss or gnorm deviation after the tool is enabled.
+During model training, the `seed_all` interface is used to fix randomness and enable deterministic computation simultaneously. This ensures that the loss and gnorm results obtained after the model is executed twice are the same. However, the following causes may lead to the loss or gnorm deviation after the msProbe tool is enabled.
 
 **Cause Analysis**
 
 The computation result may change due to a synchronization operation introduced by the tool.
 
-When the tool collects statistics, it sends the information to the CPU through item and then flushes the information to the JSON file after tensor computation on the device. The item is a synchronous operation, which may change the computation result of the model. Specifically, NaN occurs during model computation, which will not occur after the tool is used.
+When the tool collects statistics, the statistical information computed from the Tensor on the Device is transferred to the CPU through `item` and then written to the JSON file. The `item` operation is synchronous, which may change the computation result of the model. **A common symptom is that NaN occurs during model computation: the issue reproduces when the tool is not used and no longer occurs when the tool is used.**
 
 `ASCEND_LAUNCH_BLOCKING` is an environment variable that controls the operator execution mode in PyTorch training or online inference scenarios. If it is set to `1`, operators run in synchronous mode. If the computation result changes after the tool is used, you can set `ASCEND_LAUNCH_BLOCKING` to `1`. If the result still changes, the result change is caused by a synchronization operation. In this case, you need to reproduce the problem and locate the fault. You are advised to use the asynchronous dump function of msProbe by referring to the `async_dump` field in [Configuration](../user_guide/dump/config_json_introduct.md).
 
@@ -80,18 +80,18 @@ if __name__ == "__main__":
 
 ```
 
-Run the preceding script again to obtain weight gradients of each model layer. Comment out `model.net2.register_full_backward_hook(my_backward_hook)` and run the script again, and it can be seen that the weight gradient of the BN layer has changed.
+Run the script above once to obtain the weight gradients of each layer in the model. Comment out `model.net2.register_full_backward_hook(my_backward_hook)` and run the script again, and it can be seen that the weight gradient of the BN layer has changed.
 
-If the gnorm changes at the L0- or mix-level collection, try to change the collection level to L1. If the gnorm does not change at the L1 level, there is a high probability that the gradient calculation result changes due to the hook mechanism.
+**If the gnorm changes at the L0- or mix-level collection, try to change the collection level to L1. If the gnorm does not change at the L1 level, there is a high probability that the gradient calculation result changes due to the hook mechanism.**
 
 ## Data Collection
 
-1. Why are `null` or `None`  displayed in the API or module statistics in `dump.json`?
+1. Why are `null` or `None` displayed in the API or module statistics in `dump.json`?
 
    Common causes:
 
    - The input or output parameter is `None`.
-   - If the input or output parameter type is not supported by the tool, a log will be printed to remind you.
+   - If the input or output parameter type is not supported by the tool, a log is printed as a reminder.
    - When the `dtype` of the input or output tensor is `bool`, the `Mean` and `Norm` fields are `null`.
 
 2. If the output of nn.Module is of the `namedtuple` type, the tool dumps the data of each field, but the output data type is converted to `tuple`. Why is that?
@@ -105,21 +105,20 @@ If the gnorm changes at the L0- or mix-level collection, try to change the colle
    ```python
    import torch
    from torch import relu  # At this time, the relu address has been determined and cannot be modified.
-   
+
    from msprobe.pytorch import PrecisionDebugger
-   
+
    debugger = PrecisionDebugger(dump_path="./dump_data")
    x = torch.randn(10)
    debugger.start()   # In this case, the APIs under torch are patched, but the APIs imported cannot be patched.
-   x = relu(x)          
+   x = relu(x)
    debugger.stop()
    ```
 
    In the preceding scenario, if you want to collect the `relu` data, change `relu(x)` to `torch.relu(x)`.
 
 4. When L0 dump is used, some module data is not collected. Why is that?
-   - Check whether the log contains `The {module_name} has registered deprecated register_backward_hook` information.
-     This message indicates that the module is mounted with `register_backward_hook` that has been deprecated by the PyTorch framework. This conflicts with `register_full_backward_hook` used by the tool. Therefore, the tool skips the backward data collection of the module.
+   - Check whether the log contains `The {module_name} has registered deprecated register_backward_hook` information. This message indicates that the module is mounted with `register_backward_hook` that has been deprecated by the PyTorch framework. This conflicts with `register_full_backward_hook` used by the tool. Therefore, the tool skips the backward data collection of the module.
    - If you want to collect data of all modules, replace `register_backward_hook` used in the model with `register_full_backward_pre_hook` or `register_full_backward_hook` recommended by the PyTorch framework.
 
 5. When data is dumped in the vLLM scenario, the error message `RuntimeError: Expected all tensors to be on the same device, but found at least two devices, cpu and npu:0!` is displayed.
@@ -134,12 +133,12 @@ If the gnorm changes at the L0- or mix-level collection, try to change the colle
       "The capital of France is",
       "The future of AI is",
    ]
-   
+
    sampling_params = SamplingParams(temperature=0.8, top_p=0.95)
    llm = LLM(model="Qwen/Qwen2.5-0.5B-Instruct")
-   
+
    debugger = PrecisionDebugger("./config.json")    # Instantiate the debugger after the LLM instantiation.
-   
+
    debugger.start()
    outputs = llm.generate(prompts, sampling_params)
    debugger.stop()
@@ -155,13 +154,13 @@ If the gnorm changes at the L0- or mix-level collection, try to change the colle
 
 2. Is the pre-check tool useful for APIs that involve data type conversion (e.g., `type_as`)?
 
-   On CPU, the precision of these APIs first increases and then decreases. Therefore, their validity has limited reference value.
+   A: On CPU, the precision of these APIs first increases and then decreases. Therefore, their validity has limited reference value.
 
 3. The error message `ERROR: Got unsupported ScalarType BFloat16` is displayed during the `acc_check` process.
 
    A: Use the tool of the latest version.
 
-4. The randomness of the Dropout operator on CPU and NPU are different. Why are the results consistent?
+4. The randomness of the Dropout operator on CPU and NPU is expected to be different. Why are the results consistent?
 
    A: This is normal. The tool has special processing for this operator. It only determines that the proportion of positions whose value is `0` is approximately equal to the specified `p` value.
 
@@ -171,13 +170,13 @@ If the gnorm changes at the L0- or mix-level collection, try to change the colle
 
 6. What operations are performed by the magic functions of tensors?
 
-   See the table below.
+   A: See the table below.
 
    | Tensor Magic Function | Operation        |
    | --------------- | ---------------- |
    | `__add__`       | +                |
    | `__and__`       | &                |
-   | `__bool__`      | Returns the tensor Boolean value.|
+   | `__bool__`      | Returns a tensor Boolean value.|
    | `__div__`       | /                |
    | `__eq__`        | ==               |
    | `__ge__`        | >=               |
@@ -212,7 +211,7 @@ If the gnorm changes at the L0- or mix-level collection, try to change the colle
 
 #### Dumping a Specified Fusion Operator
 
-Currently, data collection supports the input and output of fusion operators. To use this function, add fusion operators to [support_wrap_ops.yaml](../../../python/msprobe/pytorch/dump/api_dump/support_wrap_ops.yaml) directory. In the following example, the softmax fusion operator is called.
+Currently, data collection supports the input and output of fusion operators. To use this function, add fusion operators to [support_wrap_ops.yaml](../../../python/msprobe/pytorch/dump/api_dump/support_wrap_ops.yaml). In the following example, the softmax fusion operator is called.
 
 ```python
 def npu_forward_fused_softmax(self, input_, mask):
@@ -232,19 +231,19 @@ The tool supports `npu_scaled_masked_softmax` dumping. This example is for refer
 
 1. Will there be a conflict if dump is performed multiple times in the same directory?
 
-    If dump is performed multiple times in the same directory, the previous result will be overwritten. You can use `dump_path` to modify the dump directory.
+    A: Yes. If dump is performed multiple times in the same directory, the previous result will be overwritten. You can use `dump_path` to modify the dump directory.
 
 2. How to dump operator-level data?
-   
-   Set `level` to `L2`.
+
+   A: Set `level` to `L2` in `config.json`.
 
 3. Why can't the APIs of the NPU and benchmark data be completely aligned during tool comparison?
 
-    There are difference between torch version and hardware, which is a normal phenomenon.
+    A: Differences caused by the PyTorch version and hardware are normal.
 
 ### Exception Handling
 
-1. `error code: EI0006`
+1. HCCL error: `error code: EI0006`
 
     The CANN version is too early and is incompatible. Upgrade the CANN software to the latest version.
 
@@ -272,27 +271,40 @@ The tool supports `npu_scaled_masked_softmax` dumping. This example is for refer
 
 4. `NameError: name 'torch_npu' is not defined` is displayed when the kernel-level data of a specified backward API is dumped.
 
-   For an NPU environment, install TorchNPU; for a GPU environment, the kernel-level data of a specified API cannot be dumped.
+   A: For an NPU environment, install TorchNPU; for a GPU environment, the kernel-level data of a specified API cannot be dumped.
 
 5. `[ERROR] The file path /home/xxx/dump contains special characters.` is reported after `dump_path` is configured.
 
-   Check whether the absolute dump path contains special characters. Ensure that the path name contains only uppercase letters, lowercase letters, digits, underscores (_), slashes (/), dots (.), and hyphens (-). Note that if the path where the script is executed is `/home/abc++/` and `dump_path` is set to `./dump`, the absolute path `/home/abc++/dump` is verified by the tool. In this case, this error is reported because `++` is a special character.
+   A: Check whether the absolute dump path contains special characters. Ensure that the path name contains only uppercase letters, lowercase letters, digits, underscores (_), slashes (/), dots (.), and hyphens (-). Note that if the path where the script is executed is `/home/abc++/` and `dump_path` is set to `./dump`, the absolute path `/home/abc++/dump` is verified by the tool. In this case, this error is reported because `++` is a special character.
 
-6. Why can't the backward gradient data of the matmul weight be dumped?
+6. The gradient shape of the input weight of the linear API is the shape of the original weight after transposition.
 
-   The matmul operation expects two-dimensional inputs. If the input is not two‑dimensional, it is expanded to two dimensions via a `view` operation before the matmul is executed. Consequently, during backward propagation, the backward hook captures gradient information from the `UnsafeViewBackward` operation rather than from `MmBackward`, meaning the backward gradient data of the weight is not obtained. A typical example is that when the input of the linear layer is not two-dimensional and there is no bias, `output = input.matmul(weight.t())` is called. Therefore, the backward gradient data of the weight of the linear layer cannot be obtained.
+   A: The linear API actually calls the matmul or addmm operator, similar to `output = input.matmul(weight.t())`. Therefore, when the weight gradient can be collected, the tool collects the gradient data of the transposed weight.
 
-7. In the `dump.json` file, `dtype` of some APIs is float16, but `dtype` of these APIs displayed in the .npy file is float32.
+7. The backward gradient data of the input weights of the matmul/linear API cannot be dumped.
 
-    When msProbe dumps data, the original data is first transferred from the NPU to the CPU and then converted to NumPy format. The NPU-to-CPU transfer logic is the same as that for GPU-to-CPU. During this process, `dtype` may change from float16 to float32. In cases of inconsistency, `dtype` of the collected data follows that of the .pkl file.
+   A: On the CPU/GPU platform, the matmul/addmm operator expects a two-dimensional Tensor as the input. When the input has more than two dimensions, it is first expanded to two dimensions through a `view` operation, and then the operation is performed. Finally, the result is restored to the original input dimensions through a `view` operation. Therefore, during backward propagation, `backward_hook` obtains the gradient information of the Tensor involved in the last `view` operation, but cannot obtain the gradient information of the input Tensor in the actual matrix multiplication, that is, the weight gradient data is missing. On the NPU platform, the addmm operator behaves the same as on the CPU/GPU platform, but the matmul operator natively supports inputs with more than two dimensions, so the tool can collect the backward gradient data of the input weights of matmul. For the linear API, the matmul operator is called when no bias is used, and the addmm operator is called when a bias is used. Therefore, if the input Tensor has more than two dimensions, the weight gradients of the matmul and linear APIs cannot be collected on the CPU/GPU platform, while on the NPU platform only the weight gradient of the linear API with bias cannot be collected. For example:
 
-8. `Exception("msprobe: exit after iteration {}". format(max(self.config.step))).` is raised after `dataloader` is called.
+   | Platform | API | input shape | weight shape | Bias | Number of collected backward output Tensors | Collected backward output Tensor shape | Weight gradient missing |
+   | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------ |
+   | CPU/GPU | matmul | (2, 2, 3) | (3, 4) | No | 1 | (4, 4) | Yes |
+   | NPU | matmul | (2, 2, 3) | (3, 4) | No | 2 | (2, 2, 3), (3, 4) | No |
+   | CPU/GPU | linear | (2, 2, 3) | (4, 3) | No | 1 | (4, 4) | Yes |
+   | NPU | linear | (2, 2, 3) | (4, 3) | No | 2 | (2, 2, 3), (3, 4) | No |
+   | CPU/GPU | linear | (2, 2, 3) | (4, 3) | Yes | 1 | (4, 4) | Yes |
+   | NPU | linear | (2, 2, 3) | (4, 3) | Yes | 1 | (4, 4) | Yes |
 
-   This is normal. `dataloader` ends the program by raising an exception. The stack information can be ignored.
+8. In the `dump.json` file, `dtype` of some APIs is float16, but `dtype` of these APIs displayed in the .npy file is float32.
 
-9. `activation_func must be F.gelu` or `ValueError(Only support fusion of gelu and swiglu)` is displayed after the data collection function of the msProbe is used.
+   A: When msProbe dumps data, the original data is first transferred from the NPU to the CPU and then converted to NumPy format. The NPU-to-CPU transfer logic is the same as that for GPU-to-CPU. During this process, `dtype` may change from float16 to float32. In cases of inconsistency, `dtype` of the collected data follows that of the .pkl file.
 
-    Such an error is commonly seen in acceleration libraries or model repositories such as Megatron, MindSpeed, and ModelLink. The reason is that the tool encapsulates torch APIs, which changes their type and address. For APIs that are already resolved before the tool is enabled, encapsulation is not possible. When an acceleration library subsequently verifies API types—differentiating between encapsulated and original APIs—an error is reported due to the inconsistency.
+9. `Exception("msprobe: exit after iteration {}". format(max(self.config.step)))` is raised after `dataloader` is called.
+
+   A: This is normal. `dataloader` ends the program by raising an exception. The stack information can be ignored.
+
+10. `activation_func must be F.gelu` or `ValueError(Only support fusion of gelu and swiglu)` is displayed after the msProbe data collection function is enabled.
+
+    A: Such an error is commonly seen in acceleration libraries or model repositories such as Megatron, MindSpeed, and ModelLink. The reason is that the tool encapsulates torch APIs, which changes their type and address. For APIs that are already resolved before the tool is enabled, encapsulation is not possible. When an acceleration library subsequently verifies API types—differentiating between encapsulated and original APIs—an error is reported due to the inconsistency.
     The workarounds are as follows:
 
     - Place the instantiation of `PrecisionDebugger` at the beginning of the file, that is, after the import statement, to ensure that all APIs are encapsulated.
@@ -301,6 +313,10 @@ The tool supports `npu_scaled_masked_softmax` dumping. This example is for refer
 
     - Comment out the type check that causes the error based on the error stack information.
 
-10. After msProbe is added, an error related to the `AsStrided` operator or compilation is reported, for example, `Failed to compile Op [AsStrided]`.
+11. After msProbe is added, an error related to the `AsStrided` operator or compilation is reported, for example, `Failed to compile Op [AsStrided]`.
 
-     Comment out `- t` and `- transpose` under `Tensor:` in the `MindStudio-Probe/python/msprobe/pytorch/dump/api_dump/support_wrap_ops.yaml` file in the tool directory.
+     A: Comment out `- t` and `- transpose` under `Tensor:` in the `MindStudio-Probe/python/msprobe/pytorch/dump/api_dump/support_wrap_ops.yaml` file in the tool directory.
+
+12. How to understand the output data of communication APIs in `dump.json`?
+
+     A: Usually, communication APIs return a communication handle rather than a Tensor, and the communication result is saved in one of the input Tensors. Therefore, to collect the communication result, after the communication is complete, the tool re-collects all input Tensors of the communication API in the order in which the parameters were passed when the API was called, and saves them to `dump.json` as the output data of the communication APIs.

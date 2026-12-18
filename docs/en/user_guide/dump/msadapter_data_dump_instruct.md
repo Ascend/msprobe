@@ -636,7 +636,7 @@ Loads the dump configuration file to determine the detailed dump configuration.
 
 **Prototype**
 
-```Python
+```python
 class msprobe.mindspore.PrecisionDebugger(config_path=None, task=None, dump_path=None, level=None, step=None)
 ```
 
@@ -662,7 +662,7 @@ Starts precision data collection. This API must be added to a training "for" loo
 
 **Prototype**
 
-```Python
+```python
 PrecisionDebugger.start(model=None, token_range=None)
 ```
 
@@ -695,7 +695,7 @@ If **stop** is added before the backward propagation code, **step** must be adde
 
 **Prototype**
 
-```Python
+```python
 PrecisionDebugger.stop()
 ```
 
@@ -719,7 +719,7 @@ Increases the number of training steps, flushes all data of the current step, an
 
 **Prototype**
 
-```Python
+```python
 PrecisionDebugger.step()
 ```
 

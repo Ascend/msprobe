@@ -32,7 +32,7 @@ MindStudio Probe (msProbe) provides full-scenario precision debugging capabiliti
 |---|---|---|---|
 | Eager/Graph Mode | Data Collection | Complete the msProbe precision data collection operation. | [Data Collection](dump/vllm_dump_instruct.md) |
 | Eager/Graph Mode | KV Cache Statistics Collection | Complete the KV Cache statistics collection operation. | [KV Cache Statistics Collection](kv_collect_instruct.md) |
-| Eager/Graph Mode (MRV2) | KV Boundary Tracing | Record KV boundaries across scheduling, execution plans, and native results. | [KV Tracing](kv_trace_instruct.md) |
+| Eager/Graph Mode (Model Runner V2) | KV Cache Recording and Verification | Record the cache blocks and read/write slots used by requests, as well as the verification results. | [KV Cache Recording and Verification](kv_trace_instruct.md) |
 | | Data Comparison | Perform precision comparison on the precision data dumped by the msProbe tool, and then localize precision problems.<br/>Please refer to *Hierarchical Visualization Graph Comparison or Precision Comparison* | [Hierarchical Visualization Graph Comparison](accuracy_compare/pytorch_visualization_instruct.md)<br>[Precision Comparison](accuracy_compare/pytorch_accuracy_compare_instruct.md) |
 | torchair | Data Collection | Complete the precision data collection operation through the `set_ge_dump_config` interface. | [Data Collection](dump/torchair_dump_instruct.md) |
 | | Precision Comparison | Perform precision comparison on the precision data dumped by the msProbe tool, and then localize precision problems. | [Precision Comparison](accuracy_compare/torchair_compare_instruct.md) |
@@ -114,4 +114,4 @@ MindStudio Probe (msProbe) provides full-scenario precision debugging capabiliti
 
 🔹 [Standard Performance Baseline Report of the Training Status Monitoring Tool](../baseline/monitor_perf_baseline.md)
 
-🔹 [KV Cache Statistics Collection Performance Baseline](../baseline/kv_collect_perf_baseline.md)
+🔹 [vLLM KV Cache Statistics Collection Performance Baseline](../baseline/kv_collect_perf_baseline.md)

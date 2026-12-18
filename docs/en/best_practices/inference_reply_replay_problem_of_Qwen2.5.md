@@ -115,7 +115,7 @@ The collected `logits` data shows: when outputting the 1st token, there is no ob
 
 Focus on the 2nd token in the abnormal response. Its raw `logits` satisfy the output expectation (Pxx), indicating that the Qwen2.5 model itself infers normally, but in the structured `logits` the content of the valid character `P` is lost, becoming meaningless tokens such as `" "` and `"\n"`. This again confirms that the problem is caused by structured output.
 
-Next, the `apply_grammar_bitmask` function was analyzed. From the code, it can be seen that the essence of structuring is to use the `grammar_bitmask` NumPy array to perform a mask operation on the raw `logits`. Therefore, the `grammar_bitmask` data of several tokens after "tens-of-thousands studies" was collected.
+Next, the `apply_grammar_bitmask` function was analyzed. From the code, it can be seen that the essence of structured output is to use the `grammar_bitmask` NumPy array to perform a mask operation on the raw `logits`. Therefore, the `grammar_bitmask` data of several tokens after "tens-of-thousands studies" was collected.
 
 The source code of the `apply_grammar_bitmask` function is as follows:
 

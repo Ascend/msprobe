@@ -8,12 +8,12 @@ KV Trace records request identifiers, cache block IDs, token positions, and read
 
 ## Preparations
 
-**Install msProbe**
+**msProbe Installation**
 
 Run the following commands in the Python environment where vLLM is deployed to install msProbe from source:
 
 ```shell
-git clone https://gitcode.com/Ascend/msprobe.git
+git clone https://gitcode.com/Ascend/msprobe.git -b 26.3.0
 cd msprobe
 pip install --no-deps .
 ```
@@ -29,7 +29,7 @@ pip install --no-deps .
 
 Record each scheduling step's requests, cache blocks, read/write locations, and results. Check the consistency of request identifiers, token counts, cache block IDs, and write slots. Inspect the service logs to locate failures by request, rank, and KV Cache group.
 
-**Command Format**
+**Command Syntax**
 
 ```shell
 vllm serve <model_path> --enforce-eager --additional-config '<additional_config>'
@@ -40,18 +40,18 @@ vllm serve <model_path> --enforce-eager --additional-config '<additional_config>
 | Parameter Name | Optional/Mandatory | Parameter Description |
 | --- | --- | --- |
 | `<model_path>` | Mandatory | Model path |
-| `--additional-config` | Mandatory | JSON configuration containing the `kv_trace` object. Example: `--additional-config '{"kv_trace":{"enabled":true,"action":"log"}}'`. See [kv_trace Object Parameters](#kv_trace_parameters) for the fields |
+| `--additional-config` | Mandatory | JSON configuration containing the `kv_trace` object. Example: `--additional-config '{"kv_trace":{"enabled":true,"action":"log"}}'`. See [kv_trace Object Parameters](#kv_trace_parameters) for the fields. |
 
 **kv_trace Object Parameters**<a name="kv_trace_parameters"></a>
 
 | Parameter Name | Optional/Mandatory | Parameter Description |
 | --- | --- | --- |
-| `enabled` | Optional | Boolean: `true` enables KV Trace and `false` disables it. The service starts with KV Trace disabled; supplying a `kv_trace` configuration gives this field a default value of `true` |
-| `action` | Optional | `log` (default): record check failures and continue inference; `raise`: record check failures and raise `KVGuardError`, ending the inference engine |
+| `enabled` | Optional | Boolean: `true` enables KV Trace and `false` disables it. The service starts with KV Trace disabled; supplying a `kv_trace` configuration gives this field a default value of `true`. |
+| `action` | Optional | `log` (default): record check failures and continue inference; `raise`: record check failures and raise `KVGuardError`, which stops the inference engine. |
 
 **Usage Example**
 
-The following example enables KV Trace in Eager mode and saves the service log to `server.log`:
+The following example enables KV Trace in eager mode and saves the service log to `server.log`:
 
 ```shell
 export VLLM_USE_V2_MODEL_RUNNER=1
@@ -75,7 +75,7 @@ KV Trace writes to process stdout. The command above saves the service log to `s
 
 Each record contains a log prefix, `[KV_GUARD]`, an event name, and JSON fields. Regular records use INFO; `kv.violation` and `kv.error` use ERROR.
 
-This single-card Eager example shows selected log fields. Log prefixes such as timestamps and process IDs are omitted. Request `req-1` processes two tokens in this step using cache block 5:
+This single-card eager example shows selected log fields. Log prefixes such as timestamps and process IDs are omitted. Request `req-1` processes two tokens in this step using cache block 5.
 
 ```text
 [KV_GUARD] kv.enabled {"rank":0,"action":"log","boundary":"worker.init_device.return"}
@@ -89,34 +89,34 @@ This single-card Eager example shows selected log fields. Log prefixes such as t
 
 | Event | Information to inspect |
 | --- | --- |
-| `kv.enabled` | Enablement, process rank, and check failure action |
+| `kv.enabled` | Function enabled, process rank, and check failure action |
 | `kv.bind` | Scheduled requests, block bindings, token budgets, and scheduling information for completion, preemption, resumption, copying, and zeroing |
 | `kv.write` | Write slots and token positions specified in model inputs for each KV Cache group; placeholder inputs, such as dummy execution, use `evidence=dummy_plan` |
 | `kv.read` | Read block tables and sequence lengths specified in model inputs for each KV Cache group |
 | `boundary` | Inputs and outputs at inference stages; `boundary`, `evidence`, and `phase` identify the context |
 | `kv.violation` | A KV Trace check failure, with its type in `reason`, covering request associations, read/write locations, sampling counts, and placeholder inputs |
-| `kv.error` | An inference exception, described by `error` and, when available, `error_type` |
+| `kv.error` | An inference exception, described by `error` and available `error_type` |
 
-### Key fields
+### Key Fields
 
 | Field | Meaning and usage |
 | --- | --- |
 | `trace_id` | Correlation ID for a scheduling step, used to collect records from the Scheduler, execution processes (Workers), and read/write locations |
-| `req_id` / `req_ids` / `request_id` | Request identifiers in scheduling entries, batch lists, and some failure records, respectively |
+| `req_id`/`req_ids`/`request_id` | Request identifiers in scheduling entries, batch lists, and some failure records, respectively |
 | `rank` | Logical ID of a distributed execution process, used to identify the process executing a request |
 | `dp_rank` | Data parallel instance ID; each instance processes its own request batches |
 | `group_id` | KV Cache group ID, starting from 0, used to distinguish cache groups in the model |
 | `num_scheduled_tokens` | Per-request token budget for the current step |
 | `query_start_loc` | Request boundaries in the batch token array. For example, `[0,2,5]` assigns `[0,2)` and `[2,5)` to two requests |
-| `positions` / `seq_lens` | Token positions within request sequences and sequence lengths for this step |
-| `block_ids` / `block_table` | Scheduled cache blocks and the blocks specified for reading in model inputs; inspect the corresponding cache group and request row |
+| `positions`/`seq_lens` | Token positions within request sequences and sequence lengths for this step |
+| `block_ids`/`block_table` | Scheduled cache blocks and the blocks specified for reading in model inputs; inspect the corresponding cache group and request row |
 | `slot_mapping` | Per-token write slot specified in model inputs; `-1` denotes a padding (PAD) slot |
 | `block_size` | Tokens per cache block managed by the Scheduler; `block_ids` uses these block IDs |
 | `kernel_block_size` | Tokens per cache block used for model reads; `block_table` uses these block IDs |
-| `evidence` / `phase` | Record context, such as scheduling records (`scheduler_plan`), model execution inputs (`model_runner_plan`), dummy inputs (`dummy_plan`), or result observation (`observed`) |
+| `evidence`/`phase` | Record context, such as scheduling records (`scheduler_plan`), model execution inputs (`model_runner_plan`), dummy inputs (`dummy_plan`), or result observation (`observed`) |
 | `coverage` | Field completeness for KV transfer records. `selected_public_fields` means available public fields were recorded; `not_expanded` provides only the metadata type and available request identifiers |
 | `execution_mode` | Mode used for this step's model input: `NONE` for eager and `FULL` for full-graph execution. Prefill in a FULL service can also use `NONE` |
-| `expected_slot` / `actual_slot` | Authorized slot and model-input slot. Use `request_id` and `token_index` to locate the difference |
+| `expected_slot`/`actual_slot` | Authorized slot and model-input slot. Use `request_id` and `token_index` to locate the difference |
 
 ## Result Analysis
 
@@ -189,13 +189,13 @@ Context parallelism distributes long-sequence computation or cache storage acros
 
 ## Check Failure Reasons
 
-### Basic checks<a name="kv_trace_basic_reasons"></a>
+### Basic Checks<a name="kv_trace_basic_reasons"></a>
 
 | `reason` | Meaning | Inspection and action |
 | --- | --- | --- |
-| `read_block_mapping_mismatch` / `write_block_mapping_mismatch` | A block in the read table or a block corresponding to a write position in the model input differs from the scheduled binding | For the same request and cache group, compare `block_ids` in `kv.bind` with `block_table` in `kv.read` after converting block sizes. For write failures, use `positions` in `kv.write` to locate the relevant table entry |
+| `read_block_mapping_mismatch`/`write_block_mapping_mismatch` | A block in the read table or a block corresponding to a write position in the model input differs from the scheduled binding | For the same request and cache group, compare `block_ids` in `kv.bind` with `block_table` in `kv.read` after converting block sizes. For write failures, use `positions` in `kv.write` to locate the relevant table entry |
 | `write_target_mismatch` | The model-input write slot differs from the expected slot | Compare `expected_slot`, `actual_slot`, and `token_index`, then inspect the cache blocks in `kv.bind` and locations in `kv.write` |
-| `batch_request_mismatch` / `result_request_not_scheduled` | The execution batch has unexpected requests, or the output includes a request outside the schedule for this step | Compare request identifiers in `kv.bind`, `kv.write`, and the result `boundary` |
-| `execution_range_mismatch` / `read_length_mismatch` | Execution positions or the token count disagree with the schedule, or the sequence length disagrees with the last token position in this step | Compare the token budget, `query_start_loc`, `positions`, and `seq_lens` |
+| `batch_request_mismatch`/`result_request_not_scheduled` | The execution batch has unexpected requests, or the output includes a request outside the schedule for this step | Compare request identifiers in `kv.bind`, `kv.write`, and the result `boundary` |
+| `execution_range_mismatch`/`read_length_mismatch` | Execution positions or the token count disagree with the schedule, or the sequence length disagrees with the last token position in this step | Compare the token budget, `query_start_loc`, `positions`, and `seq_lens` |
 | `padded_write_target` | A padding region contains a valid write slot | Compare `query_start_loc` with `slot_mapping`. In graph mode, also check the padding configuration |
 | `dummy_write_target` | Dummy input contains a write slot that the current layout does not allow | Check `non_pad_slots`, `allow_null_block`, and `block_size` in the `evidence=dummy_plan` record |

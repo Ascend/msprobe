@@ -22,7 +22,7 @@ When performing an 80-card large-scale training job, it was found that the deter
 
 1. **Monitor data analysis**: Monitor data was collected initially, and it was found that step 0 was consistent, while in step 1 the gradients of all ranks in the second DP group were inconsistent before `Unreduce`. It could be concluded that the problem occurred in the forward propagation phase and was concentrated in the second DP group.
 2. **Dump tool attempt and blockage**: An attempt was made to use the dump tool to collect L0-level data, but the collection failed initially due to errors or memory usage expansion. The problem persisted after disabling the overlap_1f1b feature, ruling out interference from that feature. It was found that when full mix-level dump was enabled, the problem no longer reproduced (multiple steps ran exactly the same), suggesting that the collection behavior itself affected reproduction (possibly introducing synchronization or changing the execution timing).
-3. **Adjusting the collection strategy**: The collection level was changed to L1, and the inconsistency was successfully reproduced. An attempt was made to collect MD5 checksums to locate the source, but this was blocked by memory usage expansion and the fact that asynchronous dump does not support MD5. Finally, by reducing the scale, disabling asynchronization, and limiting the number of steps (each collection limited to within 5 steps), the key data was successfully reproduced and collected at step 16.
+3. **Adjusting the collection strategy**: The collection level was changed to L1, and the inconsistency was successfully reproduced. An attempt was made to collect MD5 checksums to locate the source, but this was blocked by memory usage expansion and the fact that asynchronous dump does not support MD5. Finally, by reducing the scale, disabling asynchronous dump, and limiting the number of steps (each collection limited to within 5 steps), the key data was successfully reproduced and collected at step 16.
 
    ![](../figures/cases/ascend_80_card_large_model_training_determinism_troubleshooting/l1_dump_step16.png)
 
@@ -30,7 +30,7 @@ When performing an 80-card large-scale training job, it was found that the deter
 
 ### Step 2: Link Tracing and Difference Point Localization
 
-1. **Communication link backtracking**: Starting from the inconsistent output of `Distributed._all_gather_base` on rank 0, backtracking was performed level by level to the upstream communication groups (group 0-7, 7-15, etc.).
+1. **Communication link backtracking**: Starting from the inconsistent output of `Distributed._all_gather_base` on rank 0, backtracking was performed level by level to the upstream communication groups (group 0-7, 8-15, etc.).
 
    ![](../figures/cases/ascend_80_card_large_model_training_determinism_troubleshooting/comm_trace_chain.png)
 

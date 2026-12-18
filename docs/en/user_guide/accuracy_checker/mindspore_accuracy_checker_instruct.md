@@ -105,7 +105,7 @@ The `acc_check` command is used to perform unit tests on all API execution units
 
 - The pre-check depends on the actual dump data. Ensure that `level` is set to `L1` or `mix` for dump.
 
-- In random data mode, the `-save_error_data` parameter saves additional input and output files. Evaluate the drive capacity in advance.
+- In random generation mode, the `-save_error_data` parameter saves additional input and output files. Evaluate the drive capacity in advance.
 
 **Syntax**
 
@@ -122,7 +122,7 @@ Optional fields are enclosed in square brackets ([]), and variables are enclosed
 | `-api_info` or `--api_info_file`| Yes   | Specifies the API information file `dump.json`, which is of the string type. It also pre-checks Mint APIs and some Tensor APIs. For details about the supported Tensor APIs for pre-check, see [List of APIs That Can Be Checked](../../../../python/msprobe/mindspore/api_accuracy_checker/checker_support_api.yaml).|
 | `-o` or `--out_path`   | No   | Specifies the path for saving the pre-check result. The value is of the string type. The default value is `./`.                                                                                                                                            |
 | `-csv_path` or `--result_csv_path`| No   | Specifies the path of the `accuracy_checking_result_{timestamp}.csv` file generated when the current run is interrupted. If you want to resume the execution from the interruption point when `acc_check` is interrupted, set this parameter. The value is of the string type. You need to specify the value to the `accuracy_checking_result_{timestamp}.csv` file that was interrupted last time. For details, see [Resumable Check](#resumable-check).|
-| -save_error_data              | No   | Saves the API input and output data (random data mode) that does not meet the precision requirements.                                                                                                                                          |
+| `-save_error_data`              | No   | Saves the API input and output data (random generation mode) that does not meet the precision requirements.                                                                                                                                          |
 
 **Example 1: Perform a pre-check.**
 
@@ -132,7 +132,7 @@ msprobe acc_check -api_info ./dump.json -o ./checker_result
 
 The execution result of `acc_check` is generated in the path specified by the `-o` parameter, including the `accuracy_checking_result_{timestamp}.csv` and `accuracy_checking_details_{timestamp}.csv` files. `accuracy_checking_result_{timestamp}.csv` contains API-level data and indicates whether each API has passed the test. It is recommended to view the `accuracy_checking_result_{timestamp}.csv` file first. For APIs that failed the test or APIs with special focus, query the status of each output and comparison metric in the `accuracy_checking_details_{timestamp}.csv` file based on the `API Name` field. For details, see [Pre-check Result Description](#pre-check-result-description).
 
-In random data mode, if you need to save the input and output data that does not meet the requirements, add `-save_error_data` to the end of the `acc_check` command.
+In random generation mode, if you need to save the input and output data that does not meet the requirements, add `-save_error_data` to the end of the `acc_check` command.
 
 **Example 2: Save the input and output data that does not meet the requirements.**
 
@@ -172,9 +172,9 @@ msprobe multi_acc_check -api_info <dump_json_path> [-d <device_list>] [-o <out_p
 | `-o` or `--out_path`            | Specifies the path for saving the pre-check result. The default value is `./`.                                                                                                                                           | str       | No     |
 | `-csv_path` or `--result_csv_path`| Specifies the path of the `accuracy_checking_result_{timestamp}.csv` file generated when the current execution is interrupted. Set this parameter to resume execution from the interruption point if `acc_check` is interrupted. You need to specify the value to the `accuracy_checking_result_{timestamp}.csv` file that was interrupted last time. For details, see [Resumable Check](#resumable-check).| str       | No     |
 | `-d` or `--device`              | Specifies the ID of a device where `acc_check` runs. The default value is **0**. You can specify a range between 0 and the total number of devices minus 1, for example, **0 1 2 3 4**.                                                                                         | List[int] | No     |
-| -save_error_data          | Saves the API input and output data (random data mode) that does not meet the precision requirements.                                                                                                                                   | Empty        | No     |
+| `-save_error_data`          | Saves the API input and output data (random generation mode) that does not meet the precision requirements.                                                                                                                                   | Empty        | No     |
 
-For details about the pre-check time consumption baseline of a 38B language model with different numbers of devices, see [Time Reference Baseline in "multi_acc_check" Mode](../../baseline/mindspore_accuracy_checker_perf_baseline.md).
+For details about the pre-check time consumption baseline of a 38B large language model with different numbers of devices, see [Time Reference Baseline in "multi_acc_check" Mode](../../baseline/mindspore_accuracy_checker_perf_baseline.md).
 
 **Example**
 
@@ -232,7 +232,7 @@ The content of the `accuracy_checking_result_{timestamp}.csv` and `accuracy_chec
 | Status              | API pre-check status. The value `pass` indicates that the test is passed, and the value `error` indicates that the test is not passed.|
 | Message             | Message.           |
 
-Note: PyTorch does not support reverse derivation on tensors with integer dtype, whereas MindSpore does. The pre-check for the backward process compares only outputs with floating-point dtype.
+Note: PyTorch does not support reverse derivation on Tensors with integer dtype, whereas MindSpore does. The pre-check for the backward process compares only outputs with floating-point dtype.
 
 `accuracy_checking_result_{timestamp}.csv`
 

@@ -121,7 +121,7 @@ In the following description, these two scenarios are essentially a comparison b
     ```python
     Model configuration (Model Config)
     ==================================================
-    ModelConfig(model='meta-llama/Llama-2-7b-hf', tokenizer='meta-llama/Llama-2-7b-hf', tokenizer_mode=auto, trust_remote_code=True, dtype=torch.float16, seed=0, skip_tokenizer_init=False, use_v2_block_manager=False, ...
+    ModelConfig(model='meta-llama/Llama-2-7b-hf', tokenizer='meta-llama/Llama-2-7b-hf', tokenizer_mode=auto, trust_remote_code=True, dtype=torch.float16, seed=0, skip_tokenizer_init=False, use_v2_block_manager=False, ...)
     ```
 
 ### 4.2 Preparations for Reproducing a Problem
@@ -160,7 +160,7 @@ Parameter description:
 |--|--|--|
 |seed  |Random number seed. The default value is `1234`. |    No |
 |mode  |Deterministic computation mode. The value can be `True` or `False` (default). This mode includes both operator computation determinism and communication determinism. |    No |
-|rm_dropout |Switch for controlling dropout invalidation or validation. After this function is enabled, the dropout probability is automatically set to `0`. The value can be `True` (default) or `False`. |     No |
+|rm_dropout |Switch for controlling dropout invalidation or validation. After this function is enabled, the dropout probability is automatically set to `0`. The value can be `True` or `False` (default). |     No |
 |is_enhanced|(Optional) Switch for enhancing randomness fixing. The value can be `True` or `False` (default), for example, `is_enhanced=True`. After it is enabled, the status of the built-in random number generators of PyTorch, NumPy, and Python is further fixed. When the same random API is executed multiple times in the same process or different processes, the random values generated each time can be the same. This helps achieve strict reproducibility in more complex random scenarios.|No|
 
 ### 4.3 Selecting Bad Cases
@@ -331,7 +331,7 @@ The following describes how to use the dump and comparison functions of the msPr
 Currently, the WHL msProbe installation package capable of dumping accuracy data for the ATB model can only be obtained by compiling the source code. The compilation and installation procedure is as follows:
 
 ```shell
-git clone https://gitcode.com/Ascend/msprobe.git -b master
+git clone https://gitcode.com/Ascend/msprobe.git -b 26.3.0
 cd msprobe
 
 pip install uv
@@ -386,7 +386,7 @@ Notes:
 
     `$MSPROBE_HOME_PATH` indicates the msProbe installation path, `$OUTPUT_PATH` indicates the output path of the dump data, and `$CONFIG_PATH` indicates the path of the dump configuration file.
 
-3. Perform an MindIE inference job.
+3. Perform a MindIE inference job.
 
 4. msProbe automatically collects the accuracy data during ATB model running. After obtaining the dump data, you can use the comparison function of msProbe to compare and analyze the dump data. The comparison command is as follows:
 

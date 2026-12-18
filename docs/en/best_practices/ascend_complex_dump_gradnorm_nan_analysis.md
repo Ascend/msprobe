@@ -15,8 +15,8 @@ In large-scale model training, GradNorm NaN/Inf is a common and tricky failure, 
 
 Experiments already ruled out:
 
-1. `export ASCEND_LAUNCH_BLOCKING=1` still showed `nan`.
-2. Disabling `overlap_grad_reduce`, `overlap_param-gather`, `use-cp-send-recv-overlap`, `moe-alltoall-overlap-comm`, and `overlap-p2p-communication` still showed `nan`.
+1. NaN persists after `export ASCEND_LAUNCH_BLOCKING=1` was set.
+2. NaN persists after `overlap-grad-reduce`, `overlap-param-gather`, `use-cp-send-recv-overlap`, `moe-alltoall-overlap-comm`, and `overlap-p2p-communication` were disabled.
 
 ## Localization Process
 
@@ -38,10 +38,10 @@ Use an auxiliary tool (see [Parallelism Visualization of a Megatron Model](../us
 
 **Confirm the partitioning logic of TP4 + PP4 + VPP3**:
 
-- Rank 000: 01\—08, 33\—40, 65\—72, 24 layers in total, **20** irecv and isend (fw: VPP*2*gac4+bw:VPP*3*gac4), **384 rmsnorm** (24layer*4(input\q\k\pre)*gac4), **96 FA** (24layer*gac4).
-- Rank 064: 09\—16, 41\—48, 73\—80, 24 layers in total, **24** irecv and isend (fw: VPP*3*gac4+bw:VPP*3*gac4).
-- Rank 128: 17\—24, 49\—56, 81\—88, 24 layers in total, 24 irecv and isend.
-- Rank 192: 25\—32, 57\—64, 89\—96, 24 layers in total (the last 2 layers are padding, actually 22 layers), 20 irecv and isend.
+- Rank 000: 01-08, 33-40, 65-72, 24 layers in total, **20** irecv and isend (fw: VPP*2*gac4+bw:VPP*3*gac4), **384 rmsnorm** (24layer*4(input\q\k\pre)*gac4), **96 FA** (24layer*gac4).
+- Rank 064: 09-16, 41-48, 73-80, 24 layers in total, **24** irecv and isend (fw: VPP*3*gac4+bw:VPP*3*gac4).
+- Rank 128: 17-24, 49-56, 81-88, 24 layers in total, 24 irecv and isend.
+- Rank 192: 25-32, 57-64, 89-96, 24 layers in total (the last 2 layers are padding, actually 22 layers), 20 irecv and isend.
 
 ### Step 2: Find the First NaN/Inf Node
 
@@ -87,12 +87,12 @@ Compare the code stack with the code to carefully check the backward order of ra
 
   ![](../figures/cases/ascend_complex_dump_gradnorm_nan_analysis/attention_fa_trend.png)
 
-  The order is that FA.64 of rank 192 connects to FA.71 of rank 128; the green line is the gac split line, showing a layer-by-layer amplification trend. Analyzing in depth in the reverse (back-to-front) order, look first at the last VPP group of 32 layers (layer96\—65):
+  The order is that FA.64 of rank 192 connects to FA.71 of rank 128; the green line is the gac split line, showing a layer-by-layer amplification trend. Analyzing in depth in the reverse (back-to-front) order, look first at the last VPP group of 32 layers (layer96-65):
 
-  1. The figure above shows that gac is block-parallel rather than fully serial, such as gac1(71\—64), gac2(79\—72), gac3(97\—80), gac4(95\—88).
+  1. The figure above shows that gac is block-parallel rather than fully serial, such as gac1(71-64), gac2(79-72), gac3(97-80), gac4(95-88).
   2. Rank layer count analysis:
-     - On the right, rank 192: gac1(69\—64), gac2(75\—70), gac3(81\—76), gac4(87\—82); the last VPP group has 6 layers per gac (2 of which are padding) and the others have 8 layers, totaling gac4*6*last VPP+gac4*8*first 2 VPPs=88.
-     - On the left, rank 128: gac1(71\—64), gac2(79\—72), gac3(97\—80), gac4(95\—88); each VPP group has 8 layers per gac, totaling gac4*8*VPP3=96.
+     - On the right, rank 192: gac1(69-64), gac2(75-70), gac3(81-76), gac4(87-82); the last VPP group has 6 layers per gac (2 of which are padding) and the others have 8 layers, totaling gac4*6*last VPP+gac4*8*first 2 VPPs=88.
+     - On the left, rank 128: gac1(71-64), gac2(79-72), gac3(97-80), gac4(95-88); each VPP group has 8 layers per gac, totaling gac4*8*VPP3=96.
 - **Layernorm**: Also check (Rmsnorm); unlike FA, one layer has 4 Rmsnorms (input, q, k, pre).
 
   ![](../figures/cases/ascend_complex_dump_gradnorm_nan_analysis/layernorm_rmsnorm_trend.png)
@@ -108,8 +108,8 @@ Forward execution code; backward analysis of `NPU.npu_rms_norm.287—286` ("√"
 
 - `Tensor.__add__.152.backward`: corresponds to line 93.
 - Here, from `Functional.linear.96.forward` to `MindSpeed.npu_moe_token_unpermute.193.forward` is the recomputation of MLP, corresponding to lines 48 to 88.
-- `MindSpeed.npu_moe_token_unpermute.193—192`.backward (√), `all_to_all_single.578.forward` (√): corresponds to line 88.
-- `MindSpeed.npu_groupmatmul_add_fp32.0.forward`(√): corresponds to line 86; `input.0` is `mm2_inputs`, `input.1` is the gradient returned by `MindSpeed.npu_moe_token_unpermute.192.backward`.
+- `MindSpeed.npu_moe_token_unpermute.193—192.backward` (√), `all_to_all_single.578.forward` (√): corresponds to line 88.
+- `MindSpeed.npu_groupmatmul_add_fp32.0.forward` (√): corresponds to line 86; `input.0` is `mm2_inputs`, `input.1` is the gradient returned by `MindSpeed.npu_moe_token_unpermute.192.backward`.
 - `Tensor.transpose.288.forward`, `Torch.empty.557.forward`: transpose's weight, lines 171 and 170 in the backward code.
 - `NPU.npu_swiglu.96.backward` (×): corresponds to line 85, line 201 in the backward code; here the backward of the original forward is called, and 2 gmm backward collections are missing, passing through gmm2+actv+gmm1+before line 78.
 - `Tensor.permute.97.forward`: line 224 in the backward code.
@@ -168,13 +168,13 @@ Therefore, check the forward operator corresponding to the FA backward API to se
 
 ## Root Cause
 
-Under `sparsemode=0`, the MindSpeed framework sets the default value of `pre_tockens` to 65536, while the sequence length of 131072 exceeds 65536, so the causal mask, which originally computed the full lower triangle, became band, and attention could only see limited data.
+Under `sparsemode=0`, the MindSpeed framework sets the default value of `pre_tokens` to 65536, while the sequence length of 131072 exceeds 65536, so the causal mask, which originally computed the full lower triangle, became band, and attention can access only limited data.
 
 ## Conclusion
 
-The root cause of the NaN in GradNorm caused by the layer-by-layer amplification of FA backward data is: under `sparsemode=0`, the default value of `pre_tockens` (65536) is smaller than the actual sequence length (131072), so the causal mask degenerates from full lower-triangle computation to band, and attention can only see limited data.
+The root cause of the NaN in GradNorm caused by the layer-by-layer amplification of FA backward data is: under `sparsemode=0`, the default value of `pre_tokens` (65536) is smaller than the actual sequence length (131072), so the causal mask degenerates from full lower-triangle computation to band, and attention can only see limited data.
 
 ## Solution
 
-- Change `sparsemode` to 2.
-- Or set `pre_tockens` to the operator default value 2147483647.
+- Change `sparsemode` to `2`.
+- Or set `pre_tokens` to `2147483647` (operator default value).
