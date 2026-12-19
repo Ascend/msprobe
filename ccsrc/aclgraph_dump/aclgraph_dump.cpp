@@ -144,7 +144,6 @@ static std::unordered_map<std::string, uint64_t> g_call_indices;
 static std::unordered_map<std::string, StatRecord> g_stat_entries;
 static std::vector<std::string> g_stat_entry_order;
 static std::unordered_map<const void*, std::shared_ptr<StatSwitch>> g_stat_switches;
-using StatSnapshot = std::vector<std::pair<aclrtStream, uint32_t>>;
 struct DumpTask
 {
     StatTaskPayload* statistics{nullptr};
@@ -158,8 +157,6 @@ struct DumpGroup
 struct StatGraph
 {
     std::vector<DumpGroup*> groups;
-    StatSnapshot snapshot;
-    aclrtStream source{nullptr};
 };
 static std::mutex g_stat_graph_mutex;
 static std::unordered_map<aclmdlRI, StatGraph> g_stat_graphs;
@@ -721,22 +718,6 @@ static void acl_tensor_save_host_func(void* user_data)
     if (is_switch_enabled_on_host(payload->switch_tensor)) save_tensor_task(*payload);
 }
 
-static StatSnapshot stat_snapshot(aclmdlRI graph)
-{
-    uint32_t count = 0;
-    check_acl(aclmdlRIGetStreams(graph, nullptr, &count), "Get captured streams");
-    std::vector<aclrtStream> streams(count);
-    check_acl(aclmdlRIGetStreams(graph, streams.data(), &count), "Get captured streams");
-    StatSnapshot result;
-    for (const auto stream : streams)
-    {
-        uint32_t tasks = 0;
-        check_acl(aclmdlRIGetTasksByStream(stream, nullptr, &tasks), "Get captured tasks");
-        result.emplace_back(stream, tasks);
-    }
-    return result;
-}
-
 static void forget_stat_graph(void* data)
 {
     std::lock_guard<std::mutex> lock(g_stat_graph_mutex);
@@ -780,23 +761,13 @@ static int launch_dump_callback(aclrtStream stream, DumpTask task)
     }
 
     std::lock_guard<std::mutex> lock(g_stat_graph_mutex);
-    auto snapshot = stat_snapshot(graph);
     auto& state = g_stat_graphs[graph];
-    if (!state.groups.empty() && state.source == stream && state.snapshot == snapshot &&
-        state.groups.back()->control == control)
-    {
-        // No captured model task occurred between these observations.
-        state.groups.back()->tasks.push_back(task);
-        return 0;
-    }
     if (state.groups.empty())
         check_acl(aclmdlRIDestroyRegisterCallback(graph, forget_stat_graph, graph), "Register graph cleanup");
 
     auto* group = new DumpGroup{{task}, control};
     state.groups.push_back(group);
     check_acl(aclrtLaunchHostFunc(stream, dump_group_callback, group), "Capture dump callback");
-    state.source = stream;
-    state.snapshot = stat_snapshot(graph);
     return 0;
 }
 
