@@ -7,6 +7,7 @@
 [![Exact Search](https://badgen.net/badge/Exact%20Search/ReadTheDocs/blue)](https://msprobe.readthedocs.io/zh-cn/latest/)
 [![AI Q&A (DeepWiki)](https://badgen.net/badge/AI%20Q&A/DeepWiki/blue)](https://deepwiki.com/mindstudio-docs/master)
 [![AI Q&A (ZRead)](https://badgen.net/badge/AI%20Q&A/ZRead/blue)](https://zread.ai/mindstudio-docs/master)
+[![AI Skill](https://badgen.net/badge/AI%20Skill/msAgent/purple)](https://gitcode.com/Ascend/msagent/blob/master/docs/en/agent_guide/accuracy.md)
 [![Ascend Community](https://badgen.net/badge/Ascend%20Community/Community/blue)](https://www.hiascend.com/)
 [![Report Issues](https://badgen.net/badge/Report%20Issues/Issues/blue)](https://gitcode.com/Ascend/msprobe/issues)
 
@@ -49,6 +50,10 @@ msProbe provides three core capabilities around model precision debugging, cover
 Start with the [minimal PyTorch example](docs/en/quick_start/pytorch_minimal_quick_start.md) to install, instrument, dump, compare, and inspect results on CPU without downloading a model or dataset. The example pins `mindstudio-probe==26.2.0`.
 
 For a 10-minute one-stop experience of the complete workflow of data collection, NPU/GPU precision comparison, and graph comparison in hierarchical visualization mode, see [msProbe Quick Start](docs/en/quick_start/pytorch_quick_start.md).
+
+## 🧩 AI Skill Guide
+
+High-frequency operations such as precision data collection and precision comparison and analysis can be completed automatically through conversation with the precision debugging skills of [msAgent](https://gitcode.com/Ascend/msagent/tree/master), with no manual configuration or layer-by-layer inspection required. For the complete capability list and example prompts, see the [Accuracy Precision Debugging](https://gitcode.com/Ascend/msagent/blob/master/docs/en/agent_guide/accuracy.md) guide.
 
 ## 📦 Installation Guide
 

@@ -2,6 +2,10 @@
 
 MindStudio Probe（msProbe）针对昇腾 AI 处理器提供全场景精度调试能力，覆盖数据采集、精度比对、可视化以及多种进阶调试功能。下文按框架和使用场景汇总各场景下支持的完整功能项，请根据实际使用场景选择对应功能并参考相应文档进行配置和使用。
 
+> [!NOTE]
+>
+> **Agent 智能辅助**：精度数据采集、精度比对与分析等高频操作，可通过 [msAgent](https://gitcode.com/Ascend/msagent/tree/master) 的精度调试 skill 以对话方式自动完成，无需手工配置与逐层排查。完整能力与示例提示词参见《[Accuracy 精度调试](https://gitcode.com/Ascend/msagent/blob/master/docs/zh/agent_guide/accuracy.md)》。
+
 ## PyTorch
 
 | 功能项 | 功能说明 | 参考文档 |

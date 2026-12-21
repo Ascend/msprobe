@@ -7,6 +7,7 @@
 [![精确搜索](https://badgen.net/badge/精确搜索/ReadTheDocs/blue)](https://msprobe.readthedocs.io/zh-cn/latest/)
 [![AI问答(DeepWiki)](https://badgen.net/badge/AI问答/DeepWiki/blue)](https://deepwiki.com/mindstudio-docs/master)
 [![AI问答(ZRead)](https://badgen.net/badge/AI问答/ZRead/blue)](https://zread.ai/mindstudio-docs/master)
+[![AI Skill](https://badgen.net/badge/AI%20Skill/msAgent/purple)](https://gitcode.com/Ascend/msagent/blob/master/docs/zh/agent_guide/accuracy.md)
 [![昇腾社区](https://badgen.net/badge/昇腾社区/Community/blue)](https://www.hiascend.com/)
 [![报告问题](https://badgen.net/badge/报告问题/Issues/blue)](https://gitcode.com/Ascend/msprobe/issues)
 
@@ -49,6 +50,10 @@ msProbe 围绕模型精度调试提供三大核心能力，覆盖「数据采集
 首次使用可参见《[PyTorch 场景最小示例](docs/zh/quick_start/pytorch_minimal_quick_start.md)》，在 CPU 上完成安装、埋点、dump、比对和结果解读。示例固定使用 `mindstudio-probe==26.2.0`，无需下载模型或数据集。
 
 10 分钟快速一站式体验数据采集、NPU/GPU 精度比对与分级可视化构图比对的完整流程，请参见《[msProbe 快速入门](docs/zh/quick_start/pytorch_quick_start.md)》。
+
+## 🧩 AI Skill 指南
+
+精度数据采集、精度比对与分析等高频操作，可通过 [msAgent](https://gitcode.com/Ascend/msagent/tree/master) 的精度调试 skill 以对话方式自动完成，无需手工配置与逐层排查。完整能力与示例提示词参见《[Accuracy 精度调试](https://gitcode.com/Ascend/msagent/blob/master/docs/zh/agent_guide/accuracy.md)》。
 
 ## 📦 安装指南
 

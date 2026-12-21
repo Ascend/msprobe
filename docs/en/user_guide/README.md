@@ -2,6 +2,10 @@
 
 MindStudio Probe (msProbe) provides full-scenario precision debugging capabilities for Ascend AI processors, covering data collection, precision comparison, visualization, and various advanced debugging functions. The following summarizes the complete function items supported in each scenario by framework and usage scenario. Please select the corresponding function according to your actual usage scenario and refer to the corresponding document for configuration and use.
 
+> [!NOTE]
+>
+> **Agent Assistance**: High-frequency operations such as precision data collection and precision comparison and analysis can be completed automatically through conversation with the precision debugging skills of [msAgent](https://gitcode.com/Ascend/msagent/tree/master), without manual configuration or layer-by-layer inspection. For the complete capability list and example prompts, see the [Accuracy Precision Debugging](https://gitcode.com/Ascend/msagent/blob/master/docs/en/agent_guide/accuracy.md) guide.
+
 ## PyTorch
 
 | Function Item | Function Description | Reference Document |
