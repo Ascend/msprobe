@@ -930,7 +930,7 @@ msprobe compare -tp /train_dump/step0 -gp /infer_dump/step0 --consistent_check -
 
 #### 3.1.2 读取数据不一致
 
-**案例**：某大语言模型，从LLama-Factory NPU（标杆）迁移到ModelLink NPU训练，Loss对不齐。
+**案例**：某大语言模型，从LLaMA-Factory NPU（标杆）迁移到ModelLink NPU训练，Loss对不齐。
 
 ![image.png](https://raw.gitcode.com/user-images/assets/7898473/7efdae1a-4765-4914-9a7e-ffb41378aa1d/image.png 'image.png')
 

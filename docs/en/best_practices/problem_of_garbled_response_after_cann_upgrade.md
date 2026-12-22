@@ -17,7 +17,7 @@ After upgrading the CANN version, a certain model showed a garbled-response prec
 
 ### Localization Environment
 
-- NPU model: Ascend 950 PR
+- NPU model: Ascend 950PR
 - CANN version: 9.1.0, 9.0.0
 
 This problem is a typical precision anomaly that appears after a CANN version upgrade. Because the model structure, API call logic, and other aspects did not change before and after the upgrade, the problem can be narrowed down to operators whose numerical behavior changed in the new CANN version. Normally, the msProbe precision tool can be used to clarify the problem operator through the localization process of "Dump → Compare → Single-operator reproduction".
@@ -52,7 +52,7 @@ First, the appropriate dump configuration parameters need to be determined accor
 
 Next, in the vLLM service startup script, add the `--additional-config '{"dump_config_path": "/xxx/msprobe_config.json"}'` parameter to pass in the dump configuration file path.
 
-Finally, start the vLLM service and send a request. After the response ends, check the dump directory to confirm whether the Dump succeeded; the directory structure and the `dump.jso`n content are shown in the figure below.
+Finally, start the vLLM service and send a request. After the response ends, check the dump directory to confirm whether the Dump succeeded; the directory structure and the `dump.json` content are shown in the figure below.
 
 ![](../figures/cases/problem_of_garbled_response_after_cann_upgrade/dump_result_directory.png) ![](../figures/cases/problem_of_garbled_response_after_cann_upgrade/content_of_dump_dot_json.png)
 

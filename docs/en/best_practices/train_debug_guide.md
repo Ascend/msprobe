@@ -930,7 +930,7 @@ Result: WER dropped and aligned with GPU.
 
 #### 3.1.2 Data Inconsistency
 
-Case: An LLM migrated from LLama-Factory NPU (benchmark) to ModelLink NPU showed loss misalignment.
+Case: An LLM migrated from LLaMA-Factory NPU (benchmark) to ModelLink NPU showed loss misalignment.
 
 ![image.png](https://raw.gitcode.com/user-images/assets/7898473/7efdae1a-4765-4914-9a7e-ffb41378aa1d/image.png 'image.png')
 
@@ -1366,7 +1366,7 @@ Instructions
     - Place `debugger.stop()` after `loss.backward()` (usually placed after `loss.backward()` or `train_step()`).
     - Place `debugger.step()` at the end of an iteration and call it after the `stop` function.
 
-3. Output format: 
+3. Output format:
     The result is saved in the path specified by `dump_path` in the `config.json` file. The overall format is as follows:
 
     ![image.png](../figures/wiki/train_debug_guide/output_format.PNG)

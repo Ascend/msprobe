@@ -323,7 +323,7 @@ The tool provides a simple full mode to monitor module objects.
 |--------|------|------|--------|
 | **l2_targets** | Dict[str, List[str]] | Specifies the model layer to be monitored.<br>Supported hook types:<br> · `attention_hook`: attention layer.<br>&nbsp;&nbsp;▪️ Metrics: `entropy`, `softmax_max`<br>&nbsp;&nbsp;▪️ The accurate layer name must be obtained by printing the model structure.<br>&nbsp;&nbsp;▪️ If this parameter is not set or is set to an empty list, no data is collected.<br>• `linear_hook`: linear layer<br>&nbsp;&nbsp;▪️ Metrics: `sr`, `kernel_norm`<br>&nbsp;&nbsp;▪️ The accurate layer name must be obtained by printing the model structure. If this parameter is not set, no data is collected.<br>&nbsp;&nbsp;▪️ If an empty list is configured, the system automatically identifies the layers that meet the conditions (including the layers with the `weight` or `wg 2D` attributes).<br>• `moe_router_weight_hook`: MoE router weight layer.<br>&nbsp;&nbsp;▪️ Metrics: `router_weight_similarity`<br>&nbsp;&nbsp;▪️ Configure it as the MoE router linear layer (e.g., `router.gate`). The accurate layer name must be obtained by printing the model structure.<br>&nbsp;&nbsp;▪️ If this parameter is not set or is set to an empty list, no data is collected.<br>• `moe_router_logit_hook`: MoE router output logits.<br>&nbsp;&nbsp;▪️ Metrics: `per_token_expert_entropy`<br>&nbsp;&nbsp;▪️ Configure it as the MoE router linear layer (e.g., `router.gate`). The accurate layer name must be obtained by printing the model structure.<br>&nbsp;&nbsp;▪️ If this parameter is not set or is set to an empty list, no data is collected.| Yes|
 | **recording_l2_features** | bool | Specifies whether to enable L2 feature data collection. The default value is `false`, indicating that L2 feature data is not collected.| No|
-| **sa_order** | str | Specifies the tensor dimension sequence of the Attention input (Q, K) when calculating metrics in `attention_hook`. The value can be `s,b,h,d` or `b,s,h,d`. The default value is `s,b,h,d`, indicating that the input dimension sequence is `sequence_len​->batch_size​->num_heads​->head_dim`. | No|
+| **sa_order** | str | Specifies the tensor dimension sequence of the Attention input (Q, K) when calculating metrics in `attention_hook`. The value can be `s,b,h,d` or `b,s,h,d`. The default value is `s,b,h,d`, indicating that the input dimension sequence is `sequence_len->batch_size->num_heads->head_dim`. | No|
 
 #### L2 Feature Interpretability Monitoring Metrics
 
@@ -526,7 +526,7 @@ export MONITOR_OUTPUT_DIR=/xxx/output_dir
 You can specify the output format by setting `format`, which supports `csv` (default value) only.
 
 - **csv**:
-  The monitoring result is written into a .csv file. You can set the number of decimal places by using the `ndigits` field. 
+  The monitoring result is written into a .csv file. You can set the number of decimal places by using the `ndigits` field.
   The header is `vpp_stage | name | step | micro_step(optional) | *ops |`.
   `micro_step` is contained only in the output file of activation monitoring.
   `name` of activation monitoring is `<module_name>.<input or output>`, and `name` of other tasks is `<param_name>`.

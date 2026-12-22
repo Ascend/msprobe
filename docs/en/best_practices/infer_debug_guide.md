@@ -89,7 +89,7 @@ In the following description, these two scenarios are essentially a comparison b
 
     Check whether the versions of third-party libraries such as MindIE, vLLM, and Transformers are consistent with those in the benchmark version by `git branch`.
 
-    Check whether the versions of third-party libraries such as PyTorch and torch_npu are consistent with those in the benchmark version by `pip list`.
+    Check whether the versions of third-party libraries such as PyTorch and TorchNPU are consistent with those in the benchmark version by `pip list`.
 
 - Data reading check
 
@@ -183,7 +183,7 @@ Incorrect output: For example, the model consistently answers "Shanghai" instead
 
 #### 5.1.1 Locating Accuracy Issues in vLLM Scenarios
 
-vLLM is a high-performance model inference framework developed by the team at UC Berkeley. It uses innovative memory management and scheduling policies to address the problems of low memory utilization, insufficient throughput, and low concurrent processing efficiency in traditional inference frameworks when deploying foundation models. 
+vLLM is a high-performance model inference framework developed by the team at UC Berkeley. It uses innovative memory management and scheduling policies to address the problems of low memory utilization, insufficient throughput, and low concurrent processing efficiency in traditional inference frameworks when deploying foundation models.
 
 The core advantages of vLLM lie in its unique memory management mechanism (PagedAttention) and Continuous Batching technology. These two innovations enable memory utilization to reach nearly 100% and the throughput to be 24 times that of traditional frameworks, making vLLM particularly suitable for real-time inference scenarios with high concurrency and low latency.
 
