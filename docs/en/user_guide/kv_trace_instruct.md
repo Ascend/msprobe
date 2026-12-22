@@ -20,7 +20,7 @@ pip install --no-deps .
 
 **Constraints**
 
-- The feature supports vLLM Ascend in eager and graph modes.
+- The feature supports vLLM Ascend v0.34.0 and later in eager and graph modes.
 - Use Model Runner V2 (MRV2) for inference. Set `VLLM_USE_V2_MODEL_RUNNER=1` before starting the service.
 
 ## Function

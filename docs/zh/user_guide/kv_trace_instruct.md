@@ -20,7 +20,7 @@ pip install --no-deps .
 
 **约束**
 
-- 本功能适用于 vLLM Ascend，支持 Eager 和图模式。
+- 本功能适用于 vLLM Ascend v0.34.0 及以上版本，支持 Eager 和图模式。
 - 模型推理采用 Model Runner V2（MRV2），在启动前配置 `VLLM_USE_V2_MODEL_RUNNER=1`。
 
 ## 功能介绍
