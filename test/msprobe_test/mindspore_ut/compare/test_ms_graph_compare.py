@@ -36,6 +36,29 @@ def generate_npy_data(path):
     np.save(file_name, array)
 
 
+def generate_multi_npy_data(path):
+    data_path = os.path.join(path, 'rank_0/mnist/0/0')
+    os.makedirs(data_path, exist_ok=True)
+    array = np.full((10, 10), 44, dtype=np.float16)
+    # 按时间戳降序落盘，模拟目录物理顺序与算子执行顺序不一致的情况
+    for timestamp in (1721724968854345, 1721724968854111, 1721724968854222):
+        file_name = os.path.join(
+            data_path, f"op_type.op_1.0.0.{timestamp}.input.0.DefaultFormat.npy")
+        np.save(file_name, array)
+
+
+def generate_bench_only_npy_data(path):
+    data_path = os.path.join(path, 'rank_0/mnist/0/0')
+    os.makedirs(data_path, exist_ok=True)
+    array = np.full((10, 10), 44, dtype=np.float16)
+    # bench 侧独有算子：同一算子的两个 slot 共享同一时间戳，且按 slot 名逆序落盘，
+    # 构造"时间戳并列 + NPU 名为空串"的排序键并列场景
+    for slot in ('input.1', 'input.0'):
+        file_name = os.path.join(
+            data_path, f"op_type.op_2.0.0.1721724968854444.{slot}.DefaultFormat.npy")
+        np.save(file_name, array)
+
+
 def generate_csv_data(path):
     data_path = os.path.join(path, 'rank_0/mnist/0/0')
     os.makedirs(data_path, exist_ok=True)
@@ -127,6 +150,57 @@ class TestMsGraphCompare(unittest.TestCase):
 
         self.assertNotEqual(len(files), 0)
         self.assertEqual(result, result_correct)
+
+    def test_npy_mode_output_sorted_by_timestamp(self):
+        generate_multi_npy_data(self.npu_data_path)
+        generate_multi_npy_data(self.bench_data_path)
+
+        args = argparse.Namespace(
+            target_path=self.npu_data_path,
+            golden_path=self.bench_data_path,
+            output_path=self.output_path,
+            xlsx=False,
+            rank=[],
+            step=[]
+        )
+        ms_graph_comparator = GraphMSComparator(args)
+        ms_graph_comparator.compare_core()
+        compare_result_db, mode = ms_graph_comparator.compare_process(0, 0)
+
+        timestamps = compare_result_db['TimeStamp_x'].tolist()
+        self.assertEqual(len(timestamps), 3)
+        # 输出行序应按算子执行时间戳升序，与 dump 文件落盘顺序、pandas 版本均无关
+        self.assertEqual(timestamps, sorted(timestamps))
+
+    def test_npy_mode_bench_only_rows_sorted_by_name(self):
+        generate_multi_npy_data(self.npu_data_path)
+        generate_multi_npy_data(self.bench_data_path)
+        generate_bench_only_npy_data(self.bench_data_path)
+
+        args = argparse.Namespace(
+            target_path=self.npu_data_path,
+            golden_path=self.bench_data_path,
+            output_path=self.output_path,
+            xlsx=False,
+            rank=[],
+            step=[]
+        )
+        ms_graph_comparator = GraphMSComparator(args)
+        ms_graph_comparator.compare_core()
+        compare_result_db, mode = ms_graph_comparator.compare_process(0, 0)
+
+        # 全部行按算子执行时间戳升序（缺失侧时间戳取另一侧）
+        timestamps = [
+            int(n) if str(n) != 'nan' else int(b)
+            for n, b in zip(compare_result_db['TimeStamp_x'], compare_result_db['TimeStamp_y'])]
+        self.assertEqual(len(timestamps), 5)
+        self.assertEqual(timestamps, sorted(timestamps))
+
+        # bench 侧独有行（NPU Name 为空串）时间戳并列时按 Bench Name 升序，
+        # 不随落盘顺序（input.1 先落盘）与 pandas 版本回退到 merge 行序
+        bench_only_names = [str(b) for b in compare_result_db['Bench Name'] if 'op_2.' in str(b)]
+        self.assertEqual(len(bench_only_names), 2)
+        self.assertEqual(bench_only_names, sorted(bench_only_names))
 
     def test_statistic_mode(self):
         generate_csv_data(self.npu_data_path)

@@ -421,6 +421,21 @@ class GraphMSComparator:
         compare_result_df[CompareConst.NPU_NAME] = compare_result_df[CompareConst.NPU_NAME].fillna('')
         compare_result_df[CompareConst.BENCH_NAME] = compare_result_df[CompareConst.BENCH_NAME].fillna('')
 
+        # merge(how='outer') 的输出行序随 pandas 版本而变：>=2.2.0 按 join key 排序，
+        # <=2.1.4 保留左表（即 glob 返回的目录物理顺序），同一份 dump 数据在不同环境
+        # 输出行序不一致，无法作为基线比对。此处显式按算子执行时间戳排序（缺失侧时间戳
+        # 取另一侧），使输出行序不依赖 pandas 版本与目录物理顺序。时间戳并列时（如仅
+        # bench 侧存在、NPU 名为空串的行），以 NPU/Bench 算子名作次级键，避免稳定排序
+        # 退回随环境变化的 merge 行序。
+        npu_timestamp = pd.to_numeric(compare_result_df['TimeStamp_x'], errors='coerce')
+        bench_timestamp = pd.to_numeric(compare_result_df['TimeStamp_y'], errors='coerce')
+        compare_result_df = (
+            compare_result_df.assign(_exec_order=npu_timestamp.fillna(bench_timestamp).fillna(float('inf')))
+            .sort_values(['_exec_order', CompareConst.NPU_NAME, CompareConst.BENCH_NAME], kind='stable')
+            .drop(columns='_exec_order')
+            .reset_index(drop=True)
+        )
+
         return compare_result_df, npu_mode
 
     def generate_rank_step_path(self, base_path):
