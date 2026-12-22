@@ -426,6 +426,20 @@ class TestBuffersAndFlush(unittest.TestCase):
         null_checksum.item.assert_not_called()
         self.assertEqual(self.writer.stat_stack_list, [])
 
+    def test_flush_stat_stack_isolates_normal_stat_item_failures(self):
+        for index in range(4):
+            with self.subTest(stat_index=index):
+                unreadable = MagicMock()
+                unreadable.item.side_effect = RuntimeError("item failed")
+                vector = [1.0, 2.0, 3.0, 4.0, None]
+                vector[index] = unreadable
+                self.writer.append_stat_to_buffer(vector)
+                self.writer.append_stat_to_buffer([5.0, 6.0, 7.0, 8.0, None])
+                expected = [1.0, 2.0, 3.0, 4.0, None]
+                expected[index] = None
+                self.assertEqual(self.writer.flush_stat_stack(), [expected, [5.0, 6.0, 7.0, 8.0, None]])
+                self.assertEqual(self.writer.stat_stack_list, [])
+
 
 class TestWriteFlow(unittest.TestCase):
     def setUp(self):

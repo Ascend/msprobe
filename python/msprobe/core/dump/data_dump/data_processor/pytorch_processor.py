@@ -385,6 +385,15 @@ class PytorchDataProcessor(BaseDataProcessor):
     def get_special_types(cls):
         return super().get_special_types() + cls.pytorch_special_type
 
+    def _safe_compute_stat(self, stat_name, compute_fn, *args):
+        try:
+            return compute_fn(*args)
+        except (RuntimeError, FloatingPointError) as e:
+            logger.warning(
+                f"Failed to calculate tensor {stat_name} for {self.current_api_or_module_name} with error info: {e}."
+            )
+            return None
+
     def get_stat_info(self, data, async_dump=False, precision=Const.DUMP_PRECISION_LOW):
         tensor_stat = TensorStatInfo()
         if self.tensor_handler.is_empty_data(data) or self.tensor_handler.is_batchedtensor(data):
@@ -395,7 +404,12 @@ class PytorchDataProcessor(BaseDataProcessor):
         data_clone = data.detach()
         if self.tensor_handler.is_gradtrackingtensor(data_clone):
             data_clone = torch._C._functorch.get_unwrapped(data_clone)
-        if not data_clone.numel() or not data_clone.data_ptr():
+        if not data_clone.numel():
+            return tensor_stat
+        if data_clone.layout == torch.sparse_coo:
+            logger.warning(f"Skip tensor statistics for sparse COO tensor in {self.current_api_or_module_name}.")
+            return tensor_stat
+        if not data_clone.data_ptr():
             return tensor_stat
         if is_float8_tensor(data_clone) or is_float4_tensor(data_clone):
             logger.debug("Skip stat calculation for float8/float4 tensor.")
@@ -413,26 +427,33 @@ class PytorchDataProcessor(BaseDataProcessor):
             if async_dump:
                 logger.warning("Async dump do not support complex data!")
                 return tensor_stat
-            data_np = data_clone.cpu().numpy()
-            data_abs = np.abs(data_np)
-            tensor_stat.max = np.max(data_abs).item()
-            tensor_stat.min = np.min(data_abs).item()
-            tensor_stat.mean = np.mean(data_abs).item()
+            data_abs = self._safe_compute_stat(
+                "complex magnitude", lambda: np.abs(data_clone.cpu().resolve_conj().resolve_neg().numpy())
+            )
+            if data_abs is None:
+                return tensor_stat
+            tensor_stat.max = self._safe_compute_stat("Max", lambda: np.max(data_abs).item())
+            tensor_stat.min = self._safe_compute_stat("Min", lambda: np.min(data_abs).item())
+            tensor_stat.mean = self._safe_compute_stat("Mean", lambda: np.mean(data_abs).item())
         elif data_clone.dtype == torch.bool:
-            tensor_stat.max = torch.any(data_clone)
-            tensor_stat.min = torch.all(data_clone)
+            tensor_stat.max = self._safe_compute_stat("Max", torch.any, data_clone)
+            tensor_stat.min = self._safe_compute_stat("Min", torch.all, data_clone)
         elif not data_clone.shape:
-            tensor_stat.max = tensor_stat.min = tensor_stat.mean = data_clone.clone()
-            tensor_stat.norm = torch.abs(data_clone)
+            tensor_stat.max = tensor_stat.min = tensor_stat.mean = self._safe_compute_stat(
+                "Max/Min/Mean", data_clone.clone
+            )
+            tensor_stat.norm = self._safe_compute_stat("Norm", torch.abs, data_clone)
         else:
-            tensor_stat.max = torch.max(data_clone)
-            tensor_stat.min = torch.min(data_clone)
+            tensor_stat.max = self._safe_compute_stat("Max", torch.max, data_clone)
+            tensor_stat.min = self._safe_compute_stat("Min", torch.min, data_clone)
             if precision == Const.DUMP_PRECISION_HIGH or data_clone.dtype == torch.float64:
-                data_clone = data_clone.float()
+                data_clone = self._safe_compute_stat("Mean/Norm dtype conversion", data_clone.float)
+                if data_clone is None:
+                    return tensor_stat
             elif not data_clone.is_floating_point():
                 return tensor_stat
-            tensor_stat.mean = torch.mean(data_clone)
-            tensor_stat.norm = torch.norm(data_clone)
+            tensor_stat.mean = self._safe_compute_stat("Mean", torch.mean, data_clone)
+            tensor_stat.norm = self._safe_compute_stat("Norm", torch.norm, data_clone)
         return tensor_stat
 
     def dump_async_data(self):

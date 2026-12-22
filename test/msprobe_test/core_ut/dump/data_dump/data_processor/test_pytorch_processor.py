@@ -166,6 +166,74 @@ class TestPytorchDataProcessor(unittest.TestCase):
         self.assertEqual(result.mean, 2.0)
         self.assertEqual(result.norm, torch.norm(tensor).item())
 
+    def test_get_stat_info_isolates_each_float_stat_failure(self):
+        tensor = torch.tensor([1.0, 2.0, 3.0])
+        expected = {"max": 3.0, "min": 1.0, "mean": 2.0, "norm": torch.norm(tensor).item()}
+        self.processor.current_api_or_module_name = "Torch.add.0.forward"
+        for failed_stat in expected:
+            with self.subTest(stat=failed_stat):
+                with patch.object(torch, failed_stat, side_effect=RuntimeError("stat failed")), \
+                        patch.object(logger, "warning") as warning:
+                    result = self.processor.get_stat_info(tensor)
+                self.assertIsNone(getattr(result, failed_stat))
+                for stat, value in expected.items():
+                    if stat != failed_stat:
+                        self.assertEqual(getattr(result, stat).item(), value)
+                warning.assert_called_once()
+                self.assertIn(failed_stat.capitalize(), warning.call_args.args[0])
+                self.assertIn("Torch.add.0.forward", warning.call_args.args[0])
+        self.assertTrue(torch.equal(tensor, torch.tensor([1.0, 2.0, 3.0])))
+        self.assertEqual(self.processor.get_stat_info(tensor).mean.item(), 2.0)
+
+    def test_get_stat_info_cast_failure_keeps_max_min(self):
+        tensor = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float64)
+        with patch.object(torch.Tensor, "float", side_effect=RuntimeError("cast failed")):
+            result = self.processor.get_stat_info(tensor)
+        self.assertEqual(result.max.item(), 3.0)
+        self.assertEqual(result.min.item(), 1.0)
+        self.assertIsNone(result.mean)
+        self.assertIsNone(result.norm)
+
+    def test_get_stat_info_bool_failure_keeps_other_stat(self):
+        with patch.object(torch, "any", side_effect=RuntimeError("any failed")):
+            result = self.processor.get_stat_info(torch.tensor([True, False]))
+        self.assertIsNone(result.max)
+        self.assertFalse(result.min.item())
+
+    def test_get_stat_info_scalar_norm_failure_keeps_other_stats(self):
+        with patch.object(torch, "abs", side_effect=RuntimeError("abs failed")):
+            result = self.processor.get_stat_info(torch.tensor(-42.0))
+        self.assertEqual(result.max.item(), -42.0)
+        self.assertEqual(result.min.item(), -42.0)
+        self.assertEqual(result.mean.item(), -42.0)
+        self.assertIsNone(result.norm)
+
+    def test_get_stat_info_complex_failure_keeps_other_stats(self):
+        tensor = torch.tensor([3 + 4j, 0 + 2j], dtype=torch.complex64)
+        with patch.object(np, "mean", side_effect=RuntimeError("mean failed")):
+            result = self.processor.get_stat_info(tensor)
+        self.assertEqual(result.max, 5.0)
+        self.assertEqual(result.min, 2.0)
+        self.assertIsNone(result.mean)
+
+    def test_get_stat_info_complex_mean_overflow_keeps_max_and_min(self):
+        tensor = torch.tensor([2e38 + 0j, 2e38 + 0j], dtype=torch.complex64)
+        expected = tensor.real[0].item()
+        with np.errstate(over="raise"):
+            result = self.processor.get_stat_info(tensor)
+        self.assertEqual((result.max, result.min, result.mean), (expected, expected, None))
+
+    def test_get_stat_info_complex_conjugate_view(self):
+        tensor = torch.tensor([3 + 4j, 2j], dtype=torch.complex64).conj()
+        result = self.processor.get_stat_info(tensor)
+        self.assertEqual((result.max, result.min, result.mean), (5.0, 2.0, 3.5))
+
+    def test_get_stat_info_complex_conversion_failure_returns_empty_stats(self):
+        tensor = torch.tensor([3 + 4j, 2j], dtype=torch.complex64)
+        with patch.object(torch.Tensor, "numpy", side_effect=RuntimeError("conversion failed")):
+            result = self.processor.get_stat_info(tensor)
+        self.assertEqual((result.max, result.min, result.mean, result.norm), (None, None, None, None))
+
     def test_get_stat_info_int(self):
         tensor = torch.tensor([1, 2, 3], dtype=torch.int32)
         result = self.processor.get_stat_info(tensor)
@@ -452,6 +520,20 @@ class TestPytorchDataProcessor(unittest.TestCase):
         self.assertEqual(result["dtype"], "torch.float32")
         self.assertEqual(result["shape"], torch.Size([0]))
         self.assertEqual(result["requires_grad"], False)
+
+    def test_analyze_sparse_coo_tensor_keeps_following_dense_stats(self):
+        self.config.summary_mode = Const.SUMMARY
+        self.config.slice_info = None
+        self.config.async_dump = False
+        self.config.precision = Const.DUMP_PRECISION_LOW
+        dense = torch.tensor([1.0, 0.0])
+        with patch.object(logger, "warning") as warning:
+            self.processor._analyze_tensor(dense.to_sparse(), "0")
+        warning.assert_called_once()
+        self.processor._analyze_tensor(dense, "1")
+        sparse_call, dense_call = self.data_writer.append_stat_to_buffer.call_args_list
+        self.assertEqual(sparse_call.args[0], [None] * 5)
+        self.assertEqual([value.item() for value in dense_call.args[0][:4]], [1.0, 0.0, 0.5, 1.0])
 
 
 class TestTensorDataProcessor(unittest.TestCase):

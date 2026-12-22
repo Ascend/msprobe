@@ -406,6 +406,8 @@ class DataWriter:
         if not self.stat_stack_list:
             return []
 
+        stat_names = {0: Const.MAX, 1: Const.MIN, 2: Const.MEAN, 3: Const.NORM, 4: "XOR checksum"}
+
         def _resolve_stat_value(x, pos):
             if isinstance(x, concurrent.futures.Future):
                 try:
@@ -419,9 +421,7 @@ class DataWriter:
                     return None
                 x = x.item() if hasattr(x, "item") else x
             except RuntimeError as e:
-                if pos != 4:
-                    raise
-                logger.warning(f"Failed to read XOR checksum with error info: {e}.")
+                logger.warning(f"Failed to read {stat_names.get(pos, pos)} with error info: {e}.")
                 return None
             if pos == 4 and isinstance(x, int):
                 return f"0x{(x & ((1 << 64) - 1)):016x}"
