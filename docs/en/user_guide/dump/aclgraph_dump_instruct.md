@@ -39,6 +39,7 @@ When performing precision alignment in **PyTorch ACLGraph** mode, the overall st
     "level": "L0",
     "statistics": {
         "list": ["linear", "attention"],
+        "custom_api": [],
         "slice": [{"end": 1024}]
     }
     }
@@ -56,7 +57,7 @@ When performing precision alignment in **PyTorch ACLGraph** mode, the overall st
     | `dump_enable` | Optional | Collection switch, bool. The default value is `true`. Modifying this field at runtime dynamically enables or disables collection. For details, see [Dynamic Enable/Disable](#dynamic-enabledisable). |
     | `level` | Optional | Collection level, string. Supports `L0`, `L1`, and `mix`. The default value is `L0`.<br>`L0` collects module input/output; `L1` collects API input/output; and `mix` collects both module and API. |
     | `list` | Optional | Keyword filter list for module or API names, list[str]. The default value is empty, meaning all data covered by the current `level` is collected. |
-    | `custom_api` | Optional | Python functions, classes, methods, modules, or packages, as a `list[str]`. Applies to `statistics`, `tensor`, and `nan_check`. See [Custom API Collection](#custom-api-collection). |
+    | `custom_api` | Optional | A `list[str]` in the `statistics`, `tensor`, or `nan_check` section selected by `task`. Defaults to `[]`. See [Custom API Collection](#custom-api-collection). |
     | `slice` | Optional | Slices a tensor, list[dict]. Takes effect only for the `statistics` task. For details, see [slice Configuration](./config_json_introduct.md#slice-configuration). |
 
 2. After completing the file configuration (`config.json`), the following example shows how to use the network-wide collection function:
@@ -173,7 +174,7 @@ Set `task` to `nan_check` in the configuration file to check NaN in model's inte
 | Parameter | Required/Optional | Description |
 | ---- | --------- | ---- |
 | list | Optional | Module/API name keywords, of type `list[str]`. Defaults to `[]`, which does not restrict the range. |
-| custom_api | Optional | Additional Python functions, classes, methods, modules, or packages. See [Custom API Collection](#custom-api-collection). |
+| custom_api | Optional | Additional Python functions, classes, methods, modules, or packages to specify in the `nan_check` section. See [Custom API Collection](#custom-api-collection). |
 | check_mode | Optional | Detection method, of type `str`. Defaults to `"isnan"`, which is currently the only supported value. Only NaN is detected; Inf and overflow during computation are not detected. |
 | detail | Optional | Whether to generate `dump.json`, of type `bool`. Defaults to `true`. Set it to `false` if you only need tensor files. See [nan_check Task Output](#nan_check-task) for file formats. |
 
@@ -227,7 +228,9 @@ During collection, the `dump_tensor_data` directory is divided into the followin
 
 ### Custom API Collection
 
-`statistics.custom_api`, `tensor.custom_api`, and `nan_check.custom_api` accept a list of strings. A single list can include Python functions, classes, methods, modules, and packages. These targets are collected in addition to those selected by `level` and `list`. The `statistics` task writes input and output statistics for these APIs to `dump.json`.
+`AclGraphDumper` reads `custom_api` only from the configuration section selected by `task`. For example, with `"task": "tensor"`, put `custom_api` inside the `tensor` object. The `statistics` and `nan_check` tasks use their respective objects.
+
+`custom_api` accepts a list of strings. A single list can include Python functions, classes, methods, modules, and packages. These targets are collected in addition to those selected by `level` and `list`. The `statistics` task writes input and output statistics for these APIs to `dump.json`.
 
 ```json
 {
@@ -242,7 +245,7 @@ During collection, the `dump_tensor_data` directory is divided into the followin
 }
 ```
 
-When you specify a Python package, `start()` recursively discovers its submodules and wraps package-owned functions, explicitly exported functions, and public methods of the package's public classes, including inherited methods. This includes submodules exposed by pybind extensions. The dumper logs submodules it cannot import. For example, `"custom_api": ["deep_ep"]` collects the package's Buffer methods such as `dispatch()` and `combine()`. The following example uses the `deep_gemm` package.
+When you specify a Python package, `start()` recursively discovers its submodules and wraps package-owned functions, explicitly exported functions, and public methods of the package's public classes, including inherited methods. This includes submodules exposed by pybind extensions. The dumper logs submodules it cannot import. For example, adding `deep_ep` to the `custom_api` list collects the package's Buffer methods such as `dispatch()` and `combine()`. The following example uses the `deep_gemm` package.
 
 ```json
 {
@@ -267,9 +270,9 @@ dumper.register_custom_api()
 dumper.start(model)
 ```
 
-For a module-level statement such as `from tile_ops.norm import norm as tile_norm`, use `"custom_api": ["tile_norm"]` or `"custom_api": ["tile_ops.norm.norm"]`. At startup the dumper wraps the function and aliases in loaded modules that refer to the same function. If a short name matches different functions, the error lists the candidate full paths.
+For a module-level statement such as `from tile_ops.norm import norm as tile_norm`, add `tile_norm` or `tile_ops.norm.norm` to the `custom_api` list. At startup the dumper wraps the function and aliases in loaded modules that refer to the same function. If a short name matches different functions, the error lists the candidate full paths.
 
-Use a class's full path to collect its public methods, including inherited methods. To collect specific methods, use their full paths, such as `"custom_api": ["my_package.Buffer.dispatch", "my_package.Buffer.combine"]`. Wrappers are installed on the class, so they also apply when existing instances look up the method. Collection runs when the method returns. If an asynchronous API returns tensors from a later method, select the method that returns the tensors.
+Use a class's full path to collect its public methods, including inherited methods. To collect specific methods, add their full paths to the `custom_api` list, such as `my_package.Buffer.dispatch` and `my_package.Buffer.combine`. Wrappers are installed on the class, so they also apply when existing instances look up the method. Collection runs when the method returns. If an asynchronous API returns tensors from a later method, select the method that returns the tensors.
 
 `tensor` and `nan_check` skip single-pass iterators such as generators so callers can consume them.
 

@@ -41,6 +41,7 @@
     "level": "L0",
     "statistics": {
         "list": ["linear", "attention"],
+        "custom_api": [],
         "slice": [{"end": 1024}]
     }
     }
@@ -58,7 +59,7 @@
     | `dump_enable` | 可选 | 采集开关，bool类型，默认值为 `true`。运行过程中修改该字段可动态启停采集，详细说明请参见[动态启停](#动态启停)。                                              |
     | `level`     | 可选 | 采集级别，str类型。支持 `L0`、`L1`、`mix`，默认值为 `L0`。<br>`L0` 采集 module 输入/输出；`L1` 采集 API 输入/输出；`mix` 同时采集 module 和 API。      |
     | `list`      | 可选 | module 或 API 名称的关键词过滤列表，list[str]类型。默认值为空，表示采集当前 `level` 覆盖的全部数据。                                                        |
-    | `custom_api` | 可选 | Python 函数、类、方法、模块或包，list[str] 类型，适用于 `statistics`、`tensor` 和 `nan_check`。详见[自定义 API 采集](#自定义-api-采集)。 |
+    | `custom_api` | 可选 | 在 `task` 对应的 `statistics`、`tensor` 或 `nan_check` 配置段内填写，类型为 `list[str]`，默认为 `[]`。详见[自定义 API 采集](#自定义-api-采集)。 |
     | `slice`     | 可选 | 对 Tensor 进行切片，list[dict]类型，仅 `statistics` 任务生效。详细配置方法请参见[slice参数配置说明](./config_json_introduct.md#slice参数配置说明)。             |
 
 2. 完成文件（`config.json`）配置后，下面示例展示如何使用整网采集功能：
@@ -186,7 +187,7 @@ AclGraphDumper.step(dump: bool = True) -> None
 | level | 可选 | `str`类型，默认`"L0"`。`L0`检查module，`L1`检查API，`mix`同时检查两者。 |
 | check_mode | 可选 | `str`类型，默认为`"isnan"`。图模式只支持该值。 |
 | list | 可选 | module/API名称关键字，`list[str]`类型，默认为`[]`，表示采集当前`level`覆盖的全部数据。 |
-| custom_api | 可选 | 显式指定 Python 函数、类、方法、模块或包。详见[自定义 API 采集](#自定义-api-采集)。 |
+| custom_api | 可选 | 在 `nan_check` 配置段内显式指定 Python 函数、类、方法、模块或包。详见[自定义 API 采集](#自定义-api-采集)。 |
 | detail | 可选 | `bool`类型，默认为`true`，控制是否生成`dump.json`，见[nan_check任务输出](#nan_check-任务)。 |
 
 任一输出 Tensor 含 NaN 时，保存本次模块或 API 调用的全部输入和输出。返回值中没有 Tensor 时，用作输出的输入 Tensor 也参与 NaN 判定。输出在调用后采集。模块和普通算子的输入也在调用后采集，自定义 API 的输入使用调用前的快照。API 采集按名称过滤 `empty` 条目。
@@ -233,7 +234,9 @@ Tensor的`is_nan`含义和特殊数据类型说明见[使用示例：落盘结�
 
 ### 自定义 API 采集
 
-`statistics.custom_api`、`tensor.custom_api` 和 `nan_check.custom_api` 都接受字符串列表，列表中可以混填 Python 函数、类、方法、模块或包。显式选择的 API 会在 `level` 和 `list` 选定的范围之外额外采集。`statistics` 任务将这些 API 的输入和输出统计值写入 `dump.json`。
+`AclGraphDumper` 只读取 `task` 对应配置段内的 `custom_api`。例如，`"task": "tensor"` 时，将 `custom_api` 写在 `tensor` 对象内。`statistics` 和 `nan_check` 任务分别使用 `statistics` 和 `nan_check` 对象。
+
+`custom_api` 接受字符串列表，列表中可以混填 Python 函数、类、方法、模块或包。显式选择的 API 会在 `level` 和 `list` 选定的范围之外额外采集。`statistics` 任务将这些 API 的输入和输出统计值写入 `dump.json`。
 
 ```json
 {
@@ -248,7 +251,7 @@ Tensor的`is_nan`含义和特殊数据类型说明见[使用示例：落盘结�
 }
 ```
 
-填写 Python 包名时，`start()` 会递归发现其子模块，并包装包内函数、显式导出的函数和包内公开类的公开方法（包括继承的方法）。递归也覆盖 pybind 扩展暴露的子模块。子模块导入失败时会记录启动日志。例如，填写 `"custom_api": ["deep_ep"]` 可采集包中 Buffer 类的 `dispatch()` 和 `combine()`。以下示例使用包 `deep_gemm`。
+填写 Python 包名时，`start()` 会递归发现其子模块，并包装包内函数、显式导出的函数和包内公开类的公开方法（包括继承的方法）。递归也覆盖 pybind 扩展暴露的子模块。子模块导入失败时会记录启动日志。例如，将 `deep_ep` 加入 `custom_api` 列表可采集包中 Buffer 类的 `dispatch()` 和 `combine()`。以下示例使用包 `deep_gemm`。
 
 ```json
 {
@@ -273,9 +276,9 @@ dumper.register_custom_api()
 dumper.start(model)
 ```
 
-对于模块顶层的 `from tile_ops.norm import norm as tile_norm`，配置 `"custom_api": ["tile_norm"]` 或 `"custom_api": ["tile_ops.norm.norm"]`。启动时会同时包装原函数以及已加载模块中指向它的别名。裸名有多个不同的候选函数时，错误信息会列出完整路径。
+对于模块顶层的 `from tile_ops.norm import norm as tile_norm`，将 `tile_norm` 或 `tile_ops.norm.norm` 加入 `custom_api` 列表。启动时会同时包装原函数以及已加载模块中指向它的别名。裸名有多个不同的候选函数时，错误信息会列出完整路径。
 
-使用类的完整路径可选中它的公开方法，包括继承的方法。使用方法的完整路径可单独选中某个方法，例如 `"custom_api": ["my_package.Buffer.dispatch", "my_package.Buffer.combine"]`。包装安装在类上，已有实例通过属性调用方法时也会生效。采集点位于方法返回处，若某个异步接口在后续方法中才返回 Tensor，请配置返回 Tensor 的那个方法。
+使用类的完整路径可选中它的公开方法，包括继承的方法。若要单独选中某些方法，可将其完整路径加入 `custom_api` 列表，例如 `my_package.Buffer.dispatch` 和 `my_package.Buffer.combine`。包装安装在类上，已有实例通过属性调用方法时也会生效。采集点位于方法返回处，若某个异步接口在后续方法中才返回 Tensor，请配置返回 Tensor 的那个方法。
 
 `tensor` 和 `nan_check` 都跳过生成器等一次性迭代器，保留调用方的迭代行为。
 
