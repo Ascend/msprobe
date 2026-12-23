@@ -73,6 +73,24 @@ class OverFlowCheck:
             construct_path = os.path.join(self._input_path, path, OverFlowCheckConst.CONSTRUCT_FILE)
             stack_path = os.path.join(self._input_path, path, OverFlowCheckConst.STACK_FILE)
             self._paths[rank] = RankPath(rank, dump_path, construct_path, stack_path)
+        self._warn_inconsistent_optional_files()
+
+    def _warn_inconsistent_optional_files(self):
+        """construct.json / stack.json 只在部分 rank 目录缺失时提示 dump 可能不完整。
+
+        extra_info=false 采集的 dump 整体不含这两个文件，属正常场景；若仅部分 rank 缺失，
+        更可能是拷贝中断或目录漏同步，此时展示字段会被静默降级，显式告警便于用户察觉。
+        """
+        for file_name, attr in (
+            (OverFlowCheckConst.CONSTRUCT_FILE, 'construct_path'),
+            (OverFlowCheckConst.STACK_FILE, 'stack_path'),
+        ):
+            missing_ranks = [rank for rank, rank_path in self._paths.items() if getattr(rank_path, attr) is None]
+            if missing_ranks and len(missing_ranks) != len(self._paths):
+                logger.warning(
+                    f'{file_name} is missing in rank directories {sorted(missing_ranks)} but exists in others. '
+                    'The dump may be incomplete; related display fields will be degraded for these ranks.'
+                )
 
     def _check_framework(self):
         for _, rankpath in self._paths.items():

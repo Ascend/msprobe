@@ -19,11 +19,16 @@ import unittest
 from unittest.mock import Mock, patch
 import sys
 import os
+import json
+import shutil
+import tempfile
 
 # 添加模块路径
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from msprobe.overflow_check.graph import DataNode, CommunicationNode
+from msprobe.overflow_check.utils import RankPath
+from msprobe.core.common.exceptions import FileCheckException
 
 
 class TestDataNode(unittest.TestCase):
@@ -437,6 +442,84 @@ class TestCommunicationNode(unittest.TestCase):
             self.assertEqual(result['api'], 'Distributed.mapped_api')
 
 
+class TestRankPathWithExtraInfoFiles(unittest.TestCase):
+    """RankPath 对 construct.json / stack.json 可选缺失的容忍性测试（Issue #776）"""
+
+    def setUp(self):
+        """测试前准备"""
+        self.temp_dir = tempfile.mkdtemp()
+        self.dump_file = os.path.join(self.temp_dir, 'dump.json')
+        with open(self.dump_file, 'w') as f:
+            json.dump({"framework": "pytorch", "data": {}}, f)
+
+    def tearDown(self):
+        """测试后清理"""
+        shutil.rmtree(self.temp_dir)
+
+    def test_all_files_present(self):
+        """三个文件齐全时路径全部保留"""
+        construct_file = os.path.join(self.temp_dir, 'construct.json')
+        stack_file = os.path.join(self.temp_dir, 'stack.json')
+        for file_path in (construct_file, stack_file):
+            with open(file_path, 'w') as f:
+                json.dump({}, f)
+
+        rank_path = RankPath(0, self.dump_file, construct_file, stack_file)
+
+        self.assertEqual(rank_path.dump_path, self.dump_file)
+        self.assertEqual(rank_path.construct_path, construct_file)
+        self.assertEqual(rank_path.stack_path, stack_file)
+
+    def test_extra_info_files_missing(self):
+        """construct.json / stack.json 缺失时置 None 且不抛异常"""
+        rank_path = RankPath(0, self.dump_file,
+                             os.path.join(self.temp_dir, 'construct.json'),
+                             os.path.join(self.temp_dir, 'stack.json'))
+
+        self.assertEqual(rank_path.dump_path, self.dump_file)
+        self.assertIsNone(rank_path.construct_path)
+        self.assertIsNone(rank_path.stack_path)
+
+    def test_dump_missing_still_raises(self):
+        """dump.json 缺失时仍应抛出异常"""
+        with self.assertRaises(FileCheckException):
+            RankPath(0, os.path.join(self.temp_dir, 'not_exist_dump.json'),
+                     os.path.join(self.temp_dir, 'construct.json'),
+                     os.path.join(self.temp_dir, 'stack.json'))
+
+
+class TestDataNodeGenNodeInfoWithoutExtraInfoFiles(unittest.TestCase):
+    """gen_node_info 在 construct.json / stack.json 缺失时的默认展示字段测试（Issue #776）"""
+
+    def setUp(self):
+        """测试前准备"""
+        self.temp_dir = tempfile.mkdtemp()
+        self.dump_file = os.path.join(self.temp_dir, 'dump.json')
+        with open(self.dump_file, 'w') as f:
+            json.dump({"framework": "pytorch", "data": {}}, f)
+        self.op_data = {
+            'input': [{'type': 'tensor', 'Max': 1.0, 'Min': -1.0}],
+            'output': [{'type': 'tensor', 'Max': 1.0, 'Min': -1.0}]
+        }
+
+    def tearDown(self):
+        """测试后清理"""
+        shutil.rmtree(self.temp_dir)
+
+    def test_gen_node_info_without_extra_info_files(self):
+        """construct_path / stack_path 为 None 时使用默认空值"""
+        rank_path = RankPath(0, self.dump_file,
+                             os.path.join(self.temp_dir, 'construct.json'),
+                             os.path.join(self.temp_dir, 'stack.json'))
+        data_node = DataNode('test_op', 0, self.op_data)
+
+        result = data_node.gen_node_info(rank_path)
+
+        self.assertEqual(result['op_name'], 'test_op')
+        self.assertEqual(result['construct_info'], ['test_op'])
+        self.assertEqual(result['stack_info'], {})
+
+
 def run_tests():
     """运行测试"""
     # 创建测试套件
@@ -446,6 +529,8 @@ def run_tests():
     suite = unittest.TestSuite()
     suite.addTests(loader.loadTestsFromTestCase(TestDataNode))
     suite.addTests(loader.loadTestsFromTestCase(TestCommunicationNode))
+    suite.addTests(loader.loadTestsFromTestCase(TestRankPathWithExtraInfoFiles))
+    suite.addTests(loader.loadTestsFromTestCase(TestDataNodeGenNodeInfoWithoutExtraInfoFiles))
 
     # 运行测试
     runner = unittest.TextTestRunner(verbosity=2)

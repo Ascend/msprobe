@@ -57,8 +57,10 @@ class DataNode:
     def find_stack(self, stack_info):
         for item in stack_info.values():
             if not isinstance(item, list):
-                raise MsprobeException(MsprobeException.UNSUPPORTED_TYPE_ERROR,
-                                       f'The value\'s type in stack.json should be a list, not {type(item)}!')
+                raise MsprobeException(
+                    MsprobeException.UNSUPPORTED_TYPE_ERROR,
+                    f'The value\'s type in stack.json should be a list, not {type(item)}!',
+                )
             if len(item) >= 2 and self.op_name in item[0]:
                 return item[1]
         return {}
@@ -66,24 +68,33 @@ class DataNode:
     def is_anomaly(self) -> bool:
         if is_ignore_op(self.op_name):
             return False
-        is_input_anomaly = (check_item_anomaly(self.inputs) or check_item_anomaly(self.input_args) or
-                            check_item_anomaly(self.input_kwargs))
+        is_input_anomaly = (
+            check_item_anomaly(self.inputs)
+            or check_item_anomaly(self.input_args)
+            or check_item_anomaly(self.input_kwargs)
+        )
         is_output_anomaly = check_item_anomaly(self.outputs)
         return (not is_input_anomaly) and is_output_anomaly
 
     def gen_node_info(self, path: RankPath):
         cache = FileCache()
-        construct = cache.load_json(path.construct_path)
-        stack = cache.load_json(path.stack_path)
+        # extra_info=false 的 dump 缺少 construct.json / stack.json 时，对应展示字段使用默认空值
+        construct = cache.load_json(path.construct_path) if path.construct_path else {}
+        stack = cache.load_json(path.stack_path) if path.stack_path else {}
         if Const.FORWARD in self.op_name:
-            data_info_list = {Const.INPUT_ARGS: self.input_args, Const.INPUT_KWARGS: self.input_kwargs,
-                              Const.OUTPUT: self.outputs}
+            data_info_list = {
+                Const.INPUT_ARGS: self.input_args,
+                Const.INPUT_KWARGS: self.input_kwargs,
+                Const.OUTPUT: self.outputs,
+            }
         else:
             data_info_list = {Const.INPUT: self.inputs, Const.OUTPUT: self.outputs}
-        return {'op_name': self.op_name,
-                'data_info': data_info_list,
-                'construct_info': self.find_complete_construct(construct, self.op_name),
-                'stack_info': self.find_stack(stack)}
+        return {
+            'op_name': self.op_name,
+            'data_info': data_info_list,
+            'construct_info': self.find_complete_construct(construct, self.op_name),
+            'stack_info': self.find_stack(stack),
+        }
 
 
 class CommunicationNode:
@@ -155,7 +166,7 @@ class CommunicationNode:
         """
         if self._conn_info_cache is not None:
             return self._conn_info_cache
-        
+
         tar_api = OverFlowCheckConst.P2P_API_MAPPING.get(self.api, self.api)
         ranks = set()
         for dst in [OverFlowCheckConst.DST, OverFlowCheckConst.DST_GROUP]:
@@ -177,11 +188,11 @@ class CommunicationNode:
         group = self.data.input_kwargs.get('group')
         if group:
             ranks.update(group.get('group_ranks'))
-        
+
         self._conn_info_cache = {
-            'ranks': ranks, 
+            'ranks': ranks,
             'api': f'Distributed.{tar_api}',
-            'type': OverFlowCheckConst.OPPOSITE_DIR.get(self.type, OverFlowCheckConst.LINK)
+            'type': OverFlowCheckConst.OPPOSITE_DIR.get(self.type, OverFlowCheckConst.LINK),
         }
         return self._conn_info_cache
 

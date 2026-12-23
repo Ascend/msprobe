@@ -22,6 +22,7 @@ from unittest.mock import patch, MagicMock
 import json
 
 from msprobe.core.common.cli_help import MindStudioArgumentParser
+from msprobe.core.common.exceptions import FileCheckException
 from msprobe.overflow_check.analyzer import OverFlowCheck, _overflow_check_parser
 
 
@@ -387,6 +388,113 @@ class TestOverFlowCheckIntegration(unittest.TestCase):
         # 验证输出目录包含结果文件
         output_files = os.listdir(self.output_path)
         self.assertFalse(any(file.startswith("anomaly_analyze_") for file in output_files))
+
+
+class TestOverFlowCheckWithoutExtraInfoFiles(unittest.TestCase):
+    """extra_info=false 场景：rank 目录仅有 dump.json 时 overflow_check 应可正常分析（Issue #776）"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+        self.input_path = os.path.join(self.temp_dir, "input")
+        self.output_path = os.path.join(self.temp_dir, "output")
+        os.makedirs(self.input_path, exist_ok=True)
+        os.makedirs(self.output_path, exist_ok=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir)
+
+    def _setup_dump_only_directory(self, has_anomaly=False):
+        """创建仅包含 dump.json 的 rank 目录（extra_info=false 采集结果）"""
+        rank_dir = os.path.join(self.input_path, "rank0")
+        os.makedirs(rank_dir, exist_ok=True)
+        output_max = float('inf') if has_anomaly else 1.0
+        dump_data = {
+            "framework": "pytorch",
+            "data": {
+                "conv1": {
+                    "output": [{"shape": [1, 64], "dtype": "float32", "Max": output_max, "Min": -1.0}]
+                }
+            }
+        }
+        with open(os.path.join(rank_dir, "dump.json"), 'w') as f:
+            json.dump(dump_data, f)
+
+    def _setup_multi_rank_directory(self, ranks_without_extra_info):
+        """创建 2-rank 目录；ranks_without_extra_info 中的 rank 目录只有 dump.json，其余三文件齐全"""
+        for rank in (0, 1):
+            rank_dir = os.path.join(self.input_path, f"rank{rank}")
+            os.makedirs(rank_dir, exist_ok=True)
+            dump_data = {
+                "framework": "pytorch",
+                "data": {
+                    "conv1": {
+                        "output": [{"shape": [1, 64], "dtype": "float32", "Max": 1.0, "Min": -1.0}]
+                    }
+                }
+            }
+            with open(os.path.join(rank_dir, "dump.json"), 'w') as f:
+                json.dump(dump_data, f)
+            if rank not in ranks_without_extra_info:
+                for file_type in ["construct", "stack"]:
+                    with open(os.path.join(rank_dir, f"{file_type}.json"), 'w') as f:
+                        json.dump({}, f)
+
+    @patch('msprobe.overflow_check.analyzer.logger')
+    def test_mixed_optional_files_presence_warns(self, mock_logger):
+        """construct/stack 仅部分 rank 缺失（疑似拷贝不完整）时应产生告警"""
+        self._setup_multi_rank_directory(ranks_without_extra_info=[1])
+
+        OverFlowCheck(self.input_path, self.output_path)
+
+        warning_messages = [call_arg for call in mock_logger.warning.call_args_list
+                            for call_arg in call.args]
+        self.assertTrue(any('construct.json' in message and 'rank' in message
+                            for message in warning_messages if isinstance(message, str)))
+
+    @patch('msprobe.overflow_check.analyzer.logger')
+    def test_uniform_missing_optional_files_no_warning(self, mock_logger):
+        """全部 rank 均缺 construct/stack（合法的 extra_info=false 采集）不应产生告警"""
+        self._setup_multi_rank_directory(ranks_without_extra_info=[0, 1])
+
+        OverFlowCheck(self.input_path, self.output_path)
+
+        mock_logger.warning.assert_not_called()
+
+    def test_resolve_input_path_without_extra_info_files(self):
+        """缺少 construct.json / stack.json 时路径解析应容忍缺失并置 None"""
+        self._setup_dump_only_directory()
+
+        checker = OverFlowCheck(self.input_path, self.output_path)
+
+        rank_path = checker._paths[0]
+        self.assertTrue(rank_path.dump_path.endswith("dump.json"))
+        self.assertIsNone(rank_path.construct_path)
+        self.assertIsNone(rank_path.stack_path)
+
+    def test_resolve_input_path_missing_dump_still_raises(self):
+        """缺少 dump.json 仍应抛出异常"""
+        rank_dir = os.path.join(self.input_path, "rank0")
+        os.makedirs(rank_dir, exist_ok=True)
+
+        with self.assertRaises(FileCheckException):
+            OverFlowCheck(self.input_path, self.output_path)
+
+    def test_analyze_without_extra_info_files(self):
+        """缺少 construct.json / stack.json 时完整分析流程不崩溃且正常产出结果文件"""
+        self._setup_dump_only_directory(has_anomaly=True)
+
+        checker = OverFlowCheck(self.input_path, self.output_path)
+        checker.analyze()
+
+        output_files = os.listdir(self.output_path)
+        result_files = [file for file in output_files if file.startswith("anomaly_analyze_")]
+        self.assertTrue(result_files)
+        with open(os.path.join(self.output_path, result_files[0]), 'r') as f:
+            result = json.load(f)
+        node_info = result["rank_0"][0]
+        self.assertEqual(node_info["op_name"], "conv1")
+        self.assertEqual(node_info["construct_info"], ["conv1"])
+        self.assertEqual(node_info["stack_info"], {})
 
 
 if __name__ == '__main__':

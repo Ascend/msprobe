@@ -16,8 +16,10 @@
 
 from collections import OrderedDict
 from dataclasses import dataclass
+import os
 import sys
 import time
+from typing import Optional
 import psutil
 
 from msprobe.core.common.const import CompareConst
@@ -28,23 +30,31 @@ from msprobe.core.common.file_utils import check_file_or_directory_path, load_js
 class RankPath:
     rank: int
     dump_path: str
-    construct_path: str
-    stack_path: str
+    construct_path: Optional[str]
+    stack_path: Optional[str]
 
     def __init__(self, rank, dump_path, construct_path, stack_path):
         self.rank = rank
         check_file_or_directory_path(dump_path)
         self.dump_path = dump_path
-        check_file_or_directory_path(construct_path)
-        self.construct_path = construct_path
-        check_file_or_directory_path(stack_path)
-        self.stack_path = stack_path
+        # extra_info=false 的 dump 不生成 construct.json / stack.json；二者仅用于分析结果的展示字段，
+        # 不参与异常判定，因此缺失时容忍并置为 None。
+        self.construct_path = self._check_optional_file(construct_path)
+        self.stack_path = self._check_optional_file(stack_path)
+
+    @staticmethod
+    def _check_optional_file(path):
+        if path and os.path.exists(path):
+            check_file_or_directory_path(path)
+            return path
+        return None
 
 
 class FileCache:
     """
     lazy load file
     """
+
     _instance = None
 
     def __new__(cls, *args, **kwargs):
@@ -109,8 +119,10 @@ class FileCache:
             least_frequent_key = min(self._access_cnt.keys(), key=lambda k: self._access_cnt[k])
             least_recent_key = min(self._access_time.keys(), key=lambda k: self._access_time[k])
             largest_key = max(self._cache.keys(), key=lambda k: self._size[k])
-            key_to_rm = min([least_frequent_key, least_recent_key, largest_key],
-                            key=lambda k: (self._access_cnt[k], self._access_time[k], -self._size[k]))
+            key_to_rm = min(
+                [least_frequent_key, least_recent_key, largest_key],
+                key=lambda k: (self._access_cnt[k], self._access_time[k], -self._size[k]),
+            )
             del self._cache[key_to_rm]
             del self._access_cnt[key_to_rm]
             del self._access_time[key_to_rm]
@@ -120,15 +132,13 @@ class FileCache:
 def is_communication_op(op_name):
     # 定义通信算子的关键字，覆盖各种通信操作，如all_reduce, send, broadcast等
     # 从wrap文件中读取，先硬编码在文件中
-    return (op_name.startswith('Distributed.') and
-            any(keyword in op_name for keyword in OverFlowCheckConst.COMMUNICATION_KEYWORDS))
+    return op_name.startswith('Distributed.') and any(
+        keyword in op_name for keyword in OverFlowCheckConst.COMMUNICATION_KEYWORDS
+    )
 
 
 def is_ignore_op(op_name):
-    ignore_keywords = [
-        'Torch.empty',
-        'Torch.fill'
-    ]
+    ignore_keywords = ['Torch.empty', 'Torch.fill']
     return any(keyword in op_name for keyword in ignore_keywords)
 
 
@@ -195,17 +205,32 @@ class OverFlowCheckConst:
         'all_gather_into_tensor',  # all_gather_into_tensor 算子
         'reduce_scatter_tensor',  # reduce_scatter_tensor 算子
         'send_object_list',  # send_object_list 算子
-        'recv_object_list'  # recv_object_list 算子
+        'recv_object_list',  # recv_object_list 算子
     }
-    P2P_API_MAPPING = {'send': 'recv', 'recv': 'send', 'isend': 'irecv', 'irecv': 'isend',
-                       'send_object_list': 'recv_object_list', 'recv_object_list': 'send_object_list'}
+    P2P_API_MAPPING = {
+        'send': 'recv',
+        'recv': 'send',
+        'isend': 'irecv',
+        'irecv': 'isend',
+        'send_object_list': 'recv_object_list',
+        'recv_object_list': 'send_object_list',
+    }
     SRC = 'src'
     DST = 'dst'
     SRC_GROUP = 'src_group'
     DST_GROUP = 'dst_group'
     LINK = 'link'
-    DIRECTED_API = {'send': DST, 'recv': SRC, 'isend': DST, 'irecv': SRC, 'broadcast': SRC, 'scatter': SRC,
-                    'gather': DST, 'send_object_list': DST, 'recv_object_list': SRC}
+    DIRECTED_API = {
+        'send': DST,
+        'recv': SRC,
+        'isend': DST,
+        'irecv': SRC,
+        'broadcast': SRC,
+        'scatter': SRC,
+        'gather': DST,
+        'send_object_list': DST,
+        'recv_object_list': SRC,
+    }
     OPPOSITE_DIR = {SRC: DST, DST: SRC}
     DUMP_FILE = "dump.json"
     CONSTRUCT_FILE = "construct.json"
