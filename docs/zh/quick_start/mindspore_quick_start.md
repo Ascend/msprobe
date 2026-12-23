@@ -1,12 +1,10 @@
 # MindSpore场景精度调试工具快速入门
 
-本文档介绍MindSpore场景精度调试工具快速入门，围绕精度数据采集和精度比对，指导在昇腾NPU环境训练的开发者定位模型精度异常问题。
+本文档面向在昇腾NPU环境训练大模型的开发者，介绍使用msProbe完成训练前配置检查、训练状态监测、精度数据采集、精度预检和精度比对的完整操作流程，帮助快速定界并定位模型精度异常问题。
 
 ## 概述
 
-本文介绍MindSpore场景精度调试工具快速入门，主要针对训练开发流程中的模型精度调试环节使用的开发工具进行介绍。
-
-基于昇腾开发的大模型或者是从GPU迁移到昇腾NPU环境的大模型，在训练过程中可能出现精度溢出、loss曲线跑飞或不收敛等异常问题。由于训练loss等指标无法精确定位问题模块，因此可以使用msProbe（MindStudio Probe，精度调试工具）进行快速定界。精度调试工具在下文均简称为msProbe。
+基于昇腾开发的大模型或者是从GPU迁移到昇腾NPU环境的大模型，在训练过程中可能出现精度溢出、Loss曲线跑飞或不收敛等异常问题。由于训练Loss等指标无法精确定位问题模块，因此可以使用msProbe（MindStudio Probe，精度调试工具）进行快速定界。精度调试工具在下文均简称为msProbe。
 
 **使用流程**
 
@@ -14,7 +12,7 @@
 
    1. 训练前配置检查
 
-      识别两个环境影响精度的配置差异，具体请参见《[训练前配置检查](../user_guide/config_check_instruct.md)》。
+      识别两个环境下影响精度的配置差异，具体请参见《[训练前配置检查](../user_guide/config_check_instruct.md)》。
 
    2. 训练状态监测
 
@@ -36,7 +34,7 @@
 
 **环境准备**<a name="环境准备"></a>
 
-1. 准备一台基于昇腾NPU的训练服务器（如Atlas A2 系列产品），并安装NPU驱动和固件。
+1. 准备一台基于昇腾NPU的训练服务器（如Atlas A2系列产品），并安装NPU驱动和固件。
 
 2. 安装昇腾NPU驱动和配套版本的CANN软件（包含Toolkit和ops包）并配置环境变量，具体请参见《[CANN 快速安装](https://www.hiascend.com/zh/cann/download)》。
 
@@ -74,9 +72,9 @@
        "step": [0,1],
        "level": "L1",
        "async_dump": false,
-   
+
        "statistics": {
-           "scope": [], 
+           "scope": [],
            "list": [],
            "tensor_list": [],
            "data_mode": ["all"]
@@ -177,7 +175,7 @@ dump_path参数指定的路径下会出现如下目录结构，可以根据需�
    *                        msprobe compare ends successfully.                        *
    ************************************************************************************
    ```
-   
+
 3. 比对结果文件分析。
 
    compare会在./compare_result/accuracy_compare生成如下文件。
@@ -193,7 +191,7 @@ dump_path参数指定的路径下会出现如下目录结构，可以根据需�
 - 完成[环境准备](#环境准备)。
 
 - 以MindSpore框架内，不同版本下的cell模块比对场景为例，参见[精度数据采集](#精度数据采集)，完成不同框架版本的cell模块dump，其中不同框架版本以MindSpore 2.6.0和MindSpore 2.7.0为例。
-  
+
   分级可视化构图要求dump数据时config.json配置文件的"level"参数配置为"L0"或"mix"，本样例以配置"mix"为例，重新采集精度数据。
 
 **执行比对**
@@ -224,7 +222,7 @@ dump_path参数指定的路径下会出现如下目录结构，可以根据需�
 
    执行以上命令后打印如下日志。
 
-   ```txt
+   ```text
    TensorBoard 2.20.0 at http://ubuntu:6006/ (Press CTRL+C to quit)
    ```
 
@@ -244,7 +242,7 @@ dump_path参数指定的路径下会出现如下目录结构，可以根据需�
 import numpy as np
 import mindspore
 mindspore.set_device("Ascend")
-import mindspore.mint as mint   
+import mindspore.mint as mint
 import mindspore.dataset as ds
 from mindspore import nn
 from msprobe.mindspore import PrecisionDebugger

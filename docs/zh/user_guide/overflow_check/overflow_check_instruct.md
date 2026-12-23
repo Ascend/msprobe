@@ -43,7 +43,7 @@ msprobe overflow_check -i <input_path> -o <output_path>
 
 **使用示例**
 
-```commandline
+```bash
 msprobe overflow_check -i /xxx/dump/step0 -o ./output
 ```
 

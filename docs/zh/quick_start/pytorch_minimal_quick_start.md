@@ -73,7 +73,7 @@ find "$RUN_DIR/compare" -name '*.csv'
 ### 2.5 精度比对结果分析
 
 1. 先看 `Err_message`，排除未匹配、形状或数据类型不一致、Tensor 文件缺失等问题。
-2. 再看 `Result`、`Cosine` 和 `MaxAbsErr` 等指标。本例第二个 Linear 的激活输入应一致，其权重参数和前向输出开始出现差异，随后 loss 和反向数据也会受到影响。
+2. 再看 `Result`、`Cosine` 和 `MaxAbsErr` 等指标。本例第二个 Linear 的激活输入应一致，其权重参数和前向输出开始出现差异，随后 Loss 和反向数据也会受到影响。
 3. 结合该行的 API 名称、`NPU_Stack_Info` 或目标侧 `stack.json` 回到 `train.py`，区分产生差异的位置与后续传播位置。CPU 数据仍沿用结果中的 `NPU Name` / `Bench Name` 列名，它们分别表示目标侧与标杆侧。
 
 本例 `Functional.linear.1.forward.input.0` 的 `MaxAbsErr` 为 `0`，权重所在的 `input.1` 约为 `0.1`，`output.0` 约为 `0.115`。`Result` 是规则筛选结果，即使标为 `pass` 也可能存在非零误差，应结合这些数值判断。

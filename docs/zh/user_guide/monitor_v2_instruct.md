@@ -14,7 +14,7 @@
 
 **工具适用场景**
 
-- 当loss 上扬或出现尖刺时，通过 `module` 观察模块前向输入/输出与反向梯度的数值分布，判断异常是否来自特定层/特定阶段。
+- 当Loss上扬或出现尖刺时，通过 `module` 观察模块前向输入/输出与反向梯度的数值分布，判断异常是否来自特定层/特定阶段。
 - 当grad norm 异常时，通过 `weight_grad` 定位异常参数与异常阶段（`unreduced`：梯度累积期；`reduced`：梯度聚合前）。
 - 当收敛变差或出现震荡时，通过 `optimizer` 观察动量（`exp_avg/exp_avg_sq`）分布是否发生突变。
 - 当分布式训练出现同步/通信异常时，通过 `cc` 聚合通信算子统计，并结合代码行过滤缩小排查范围。
@@ -112,8 +112,8 @@ mon.stop()
 
 为提高定位效率，建议按以下顺序收敛问题空间：
 
-- 若loss 异常但 grad norm 正常：优先启用 `module`，并通过 `targets` 聚焦可疑模块，观察前向与反向的输入输出分布。
-- 若grad norm 异常：优先启用 `weight_grad`，以 `unreduced/reduced` 将异常划分到反向累积期或 step 前。
+- 若Loss异常但grad norm正常：优先启用 `module`，并通过 `targets` 聚焦可疑模块，观察前向与反向的输入输出分布。
+- 若grad norm异常：优先启用 `weight_grad`，以 `unreduced/reduced` 将异常划分到反向累积期或step前。
 - 若怀疑通信相关：尽量在训练早期实例化并 `start()` `TrainerMonitorV2`，以降低加速库缓存原始通信API 导致拦截不生效的风险；同时配合 `cc_codeline` 进行过滤。
 
 ## 功能介绍
@@ -324,7 +324,7 @@ mon.stop()
 
 目录结构如下：
 
-```python
+```text
 <output_dir>/
   rank_<rank_id>/
     module_step0-0.csv

@@ -146,7 +146,7 @@ python train.py \
 | 模式        | 推理阶段                       | 训练阶段                |
 | ----------- | ------------------------------ | ----------------------- |
 | **ckpt**    | 执行推理 → **保存**rollout数据 | 执行训练 → **加载**ckpt |
-| **rollout** | **加载**rollout数据(跳过推理)  | 执行训练 → **保存**ckpt |
+| **rollout** | **加载**rollout数据（跳过推理）  | 执行训练 → **保存**ckpt |
 
 两个训练过程通过共享数据目录进行数据交换，实现训练和推理的分离与交叉验证。
 
@@ -318,7 +318,7 @@ def after_update_policy(share_data, load_func, dump_func):
     share_data._add_ckpt_index()
 ```
 
-### 2. 修改Trainer类
+#### 2. 修改Trainer类
 
 修改文件 `verl/trainer/ppo/ray_trainer.py`:
 
@@ -350,9 +350,7 @@ def after_update_policy(share_data, load_func, dump_func):
 +        )
 ```
 
-### 使用步骤
-
-#### 结果分析
+### 结果分析
 
 交叉验证的定界思路：
 

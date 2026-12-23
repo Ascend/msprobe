@@ -14,11 +14,11 @@ UWC 将完整的权重同步链路解耦为三个相互独立、可单独开关�
 
 > [!NOTE]
 >
-> 下面各阶段中在每个 rank 节点采集的数据内容相同，因此比对时只需保存 rank 0 的数据，以节省存储。
+> 下面各阶段在每个 rank 节点采集的数据内容相同，因此比对时只需保存 rank 0 的数据，以节省存储。
 
 #### 阶段1：训练侧格式转换校验（Bridge）
 
-该阶段是验证 HF 格式与 mcore 格式之间的转换代码是否正确，确保“逻辑等价”。
+该阶段验证 HF 格式与 mcore 格式之间的转换代码是否正确，确保“逻辑等价”。
 
 该阶段包含两层防御机制：
 
@@ -36,7 +36,7 @@ UWC 将完整的权重同步链路解耦为三个相互独立、可单独开关�
 共享内存或 IPC 在某些极端并发或内存对齐情况下可能导致数据截断或错位，此阶段验证传输的完整性。
 
 - 动作：通过共享内存或 IPC（Inter-Process Communication，进程间通信）将权重从训练进程传输到推理进程。
-- 验证点：P2_sender（同步时刻 sender 实际发送的 HF 权重）vs P5（Receiver 收到的 HF 权重）。
+- 验证点：P2_sender（同步时刻 sender 实际发送的 HF 权重）vs P5（receiver 收到的 HF 权重）。
 - 含义：对比 P2_sender 和 P5 是否一致。
 - 目的：确保跨进程、跨节点传输后，权重数值完全一致。确保传输通道没有损坏数据。
 
@@ -135,7 +135,7 @@ if self.vanilla_bridge:
 
 （2）`get_per_tensor_param`：export 物化 + 实时诊断 + 落盘 P2_sender
 
-同步时刻 sender 侧核心改动：把 `export_weights` 返回的 generator **立即物化并 clone**（避免延迟访问读到被 offload/复用的数据）；对前 3 个 tensor 打印统计，并与磁盘 P0 实时对比 `vs_P0_max_diff`（判定 export 是否为 dummy）；`UWC_STAGE2=1` 时把实际发送的权重落盘为 `P2_sender`。
+同步时刻 sender 侧核心改动：把 `export_weights` 返回的 generator **立即物化并 clone**（避免延迟访问读到被 offload/复用的数据）；对前 3 个 Tensor 打印统计，并与磁盘 P0 实时对比 `vs_P0_max_diff`（判定 export 是否为 dummy）；`UWC_STAGE2=1` 时把实际发送的权重落盘为 `P2_sender`。
 
 ```python
 # transformer_impl.py —— get_per_tensor_param（同步时刻，sender 侧）
@@ -192,7 +192,7 @@ def _update_weights(self, weights, peft_config, base_sync_done):
     uwc_stage2 = uwc_enable and os.environ.get("UWC_STAGE2", "1") == "1"
     uwc_stage3 = uwc_enable and os.environ.get("UWC_STAGE3", "1") == "1"
 
-    # UWC 阶段2：采集 P5（Receiver 接收到的 HF 权重）
+    # UWC 阶段2：采集 P5（receiver 接收到的 HF 权重）
     if uwc_stage2:
         from verl.utils.uwc.collectors.stage2_transfer_collector import collect_p5
         uwc_dump_dir = os.environ.get("UWC_DUMP_DIR", "/tmp/uwc_dump")
@@ -261,7 +261,7 @@ async for name, weight in ensure_async_iterator(weights):
 
 ### 4.4 verl/workers/engine_workers.py
 
-`update_weights` send 前打印 `per_tensor_param` 前 3 个 tensor 统计。
+`update_weights` send 前打印 `per_tensor_param` 前 3 个 Tensor 统计。
 
 ```python
 # engine_workers.py —— update_weights 中，get_per_tensor_param 返回后、send 之前
@@ -399,7 +399,7 @@ def collect_p2_sender(weights, dump_dir, step=0):
 
 
 def collect_p5(weights, dump_dir, step=0):
-    """采集 P5：Receiver 接收到的 HF 权重（_update_weights 入口参数）。
+    """采集 P5：receiver 接收到的 HF 权重（_update_weights 入口参数）。
 
     与 collect_p2_sender 一致，仅 rank 0 落盘（每 rank 内容相同，避免多 rank
     重复写盘与存储浪费）。
@@ -604,10 +604,10 @@ $UWC_DUMP_DIR/
 
 ### 7.2 使用约束
 
-- **阶段2 必须用同步时刻的P2_sender**，不能用init时刻的P2——训练后权重已变化，init时刻P2会合法误报
+- **阶段2 必须用同步时刻的P2_sender**，不能用init时刻的P2——训练后权重已变化，init时刻P2会合理误报
 - **阶段1 前向校验约束**（`forward_verify.py`）：FP32跑前向、固定input_ids、TP=1 PP=1、关闭序列并行（SP）、两侧都eval模式关闭 dropout、attention 实现 / RoPE / norm eps / 激活函数两侧对齐（建议从同一份config.json派生）
 - **P0/P2/P2_sender/P5 每 rank 内容相同**，比对只用rank 0，采集也只落盘rank 0
-- **阶段3 推理侧只做指针偏移验证**：data_ptr判定“该层参数是否被load_weights覆盖”（ptr_after==ptr_before → 漏同步），配合dummy vs safetensors差分做行为校验；**不做**分片反向还原的验证与实现
+- **阶段3 推理侧只做指针偏移验证**：data_ptr判定“该层参数是否被load_weights覆盖”（ptr_after == ptr_before → 漏同步），配合dummy vs safetensors差分做行为校验；**不做**分片反向还原的验证与实现
 
 ### 7.3 已知局限
 

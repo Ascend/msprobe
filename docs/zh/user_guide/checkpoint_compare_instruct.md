@@ -22,7 +22,7 @@ Checkpoint比对（ckpt Compare，Checkpoint Compare）可比较两个不同的c
 
 **注意事项**
 
-- Megatron、MindSpeed的ckpt加载依赖megatron，请确保megatron已安装在Python环境中，或将megatron的代码保存在当前路径下。
+- Megatron-LM、MindSpeed的ckpt加载依赖megatron，请确保megatron已安装在Python环境中，或将megatron的代码保存在当前路径下。
 - 在ckpt传给工具加载前，用户需要确保ckpt是安全可信的，若ckpt来源官方有提供SHA256等校验值，用户必须要进行校验，以确保ckpt没有被篡改。
 
 **命令格式**

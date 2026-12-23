@@ -1,6 +1,6 @@
 # Monitor训练状态轻量化监测工具
 
-本文档介绍Monitor训练状态轻量化监测工具，可在较低性能损耗下收集和记录模型训练过程中的激活值、权重梯度、优化器状态和通信算子中间值，并实时呈现训练状态，适用于基于PyTorch或MindSpore框架开展模型训练的开发者。
+本文档介绍Monitor训练状态轻量化监测工具，涵盖使用前准备、配置文件与工具使能方式、各监测对象及异常告警的配置项，并说明输出结果与公开接口；工具可在较低性能损耗下实时呈现训练状态，适用于基于PyTorch或MindSpore框架开展模型训练、需要定位训练异常的开发者。
 
 ## 简介
 
@@ -19,7 +19,7 @@ Monitor训练状态轻量化监测工具，能够在较低性能损耗下收集�
 
 ## 快速入门
 
-根据需求监测相应对象。比如在loss上扬，grad norm正常的异常训练过程中，优先考虑监测模型前向过程；在grad norm异常的训练过程中，监测权重和激活值的梯度。
+根据需求监测相应对象。比如在Loss上扬，grad norm正常的异常训练过程中，优先考虑监测模型前向过程；在grad norm异常的训练过程中，监测权重和激活值的梯度。
 推荐使用方式：权重梯度的监测性能损耗小（20B dense模型全量权重梯度监测，时间增加<1%，内存增加<1%），可以长期开启。激活值监测性能损耗大，在必要时开启或者仅监测部分。
 
 ### 配置文件准备
@@ -40,7 +40,7 @@ Monitor训练状态轻量化监测工具，能够在较低性能损耗下收集�
 
 在实际训练代码中找到模型、优化器定义完成后、训练开始前的位置，加入工具使能代码，不同场景使能方式如下：
 
-- PyTorch使能方式:
+- PyTorch使能方式：
 
 ```diff
 # Megatron-LM(core_r0.6.0)  training.py
@@ -59,7 +59,7 @@ model, optimizer, opt_param_scheduler = setup_model_and_optimizer(model_provider
 +)
 ```
 
-deepspeed与accelerate、transformers同时使用时，optimizer传值方式为`optimizer=optimizer.optimizer`，若未使用deepspeed，单独使用accelerate、transformers，optimizer传值方式为`optimizer=optimizer`。
+DeepSpeed与accelerate、transformers同时使用时，optimizer传值方式为`optimizer=optimizer.optimizer`，若未使用deepspeed，单独使用accelerate、transformers，optimizer传值方式为`optimizer=optimizer`。
 
 同时使用deepspeed和accelerate时，工具使能位置参考如下：
 
@@ -84,7 +84,7 @@ class Trainer:
             ...
 ```
 
-- MindSpore使能方式:
+- MindSpore使能方式：
 
 ```diff
 # Megatron-LM(core_r0.6.0)  training.py
@@ -125,7 +125,7 @@ model, optimizer, opt_param_scheduler = setup_model_and_optimizer(model_provider
 | [l2可解释特征监测](#l2可解释特征监测)                         | 开启模型状态的高阶监测                                        | PyTorch、MindSpore |
 | [mbs粒度梯度监测](#mbs粒度梯度监测)                    | 开启梯度监测时，采集聚合前梯度时支持`micro_batch_size`粒度                 | PyTorch、MindSpore |
 | [异常告警](#异常告警)                    | 监测对象指标异常时自动告警，支持异常数据落盘                  | PyTorch、MindSpore |
-| [csv格式数据转tensorboard可视化显示](#csv格式数据转tensorboard可视化显示) | 将csv转为tensorboard文件显示                                 | PyTorch           |
+| [csv格式数据转tensorboard可视化显示](#csv格式数据转tensorboard可视化显示) | 将csv转为TensorBoard文件显示                                 | PyTorch           |
 | [动态启停](#动态启停)                                        | 训练过程中动态修改配置开启监测                               | PyTorch、MindSpore |
 | [功能重载](#功能重载)                                        | 训练中开启激活值监测。待废弃，请使用动态启停功能代替。           | PyTorch           |
 
@@ -236,7 +236,7 @@ module_name可以通过nn.Module的接口named_modules()获取。
 }
 ```
 
-输出样例:
+输出样例：
 
 ```json
 "0:63.mlp.linear_fc2": {
@@ -482,7 +482,7 @@ csv2tensorboard_by_step(
     - 非首次监测：查看config.json文件时间戳，若时间戳更新且config.json文件中`dynamic_on`字段为`true`则在下一步开启监测。
 - **停止**：
   注意：单独修改config.json文件中`dynamic_on`字段为`false`并不会直接停止。
-  停止需要到达`collect_times`之后自动停止并修改config.json文件中`dynamic_on`字段为`false`，可再通过上述操作重启。
+  停止需要达到`collect_times`之后自动停止并修改config.json文件中`dynamic_on`字段为`false`，可再通过上述操作重启。
 
 **注意事项**：
 
@@ -562,7 +562,7 @@ TrainerMon.__init__(config_file_path, process_group=None, params_have_main_grad=
 | 参数                  | 可选/必选 | 说明                                                         |
 | --------------------- | --------- | ------------------------------------------------------------ |
 | config_file_path      | 必选      | json配置文件路径。                                           |
-| process_group         | 可选      | 传入ProcessGroup对象，用以确定pipeline并行不同rank异常间时序，megatron下通过core.parallel_state.get_pipeline_model_parallel_group()获得。仅在异常时序判断功能中使用。 |
+| process_group         | 可选      | 传入ProcessGroup对象，用以确定pipeline并行不同rank异常间时序，Megatron下通过core.parallel_state.get_pipeline_model_parallel_group()获得。仅在异常时序判断功能中使用。 |
 | params_have_main_grad | 可选      | 权重是否使用main_grad，通常megatron为True，deepspeed为False。默认为True。 |
 | opt_ty（该参数废弃）  | 可选      | 表示优化器类型。                                             |
 
@@ -694,7 +694,7 @@ TrainerMon.monitor_gnorm_with_ad(model, grad_acc_steps, optimizer, dp_group, tp_
 | ----------------------- | -------- |---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | "targets"               | 可选     | 指定需要监测的模型层和监测对象，例如transformer的第0层language_model.encoder.layers.0，可选择监测input、output、input_grad、output_grad。如果不清楚模型结构，可以将 "print_struct" 字段设置为 true，监测工具会打印模型中torch module的名字和详细结构，并在第1个step后退出。未配置时默认为全量监测。                                                                                                                                                                   |
 | "input"                 | 可选     | "tuple[2]:0"的意思是目标module的前向input参数为长度为2的tuple，我们关心的是tuple第0个元素。                                                                                                                                                                                                                                                                                                                |
-| "output"                | 必选     | "tensor"的意思是目标module的前向output参数类型为tensor                                                                                                                                                                                                                                                                                                                                        |
+| "output"                | 必选     | "tensor"的意思是目标module的前向output参数类型为Tensor                                                                                                                                                                                                                                                                                                                                        |
 | "input_grad"            | 可选     | "tuple[2]:0"的意思是目标module的后向input_grad参数是长度为2的tuple，我们关心的是tuple的第0个元素。                                                                                                                                                                                                                                                                                                          |
 | "output_grad"           | 必选     | "tuple[1]:0"的意思是目标module的后向output_grad参数是长度为1的tuple，我们关心的是tuple的第0个元素。                                                                                                                                                                                                                                                                                                        |
 | "dynamic_on"            | 可选     | 在动态启停时使用，true代表打开监测，false代表关闭监测，默认值为false，且达到collect_times之后会自动将该值置为false，待下次修改为true时重启。                                                                                                                                                                                                                                                                                       |
@@ -709,11 +709,11 @@ TrainerMon.monitor_gnorm_with_ad(model, grad_acc_steps, optimizer, dp_group, tp_
 | "forward_only"          | 可选     | 开启xy_distribution后生效，若为true，仅监测指定module的前向，targets中的input_grad、output_grad不生效。默认为false。                                                                                                                                                                                                                                                                                         |
 | "backward_only"         | 可选     | 开启xy_distribution后生效，若为true，仅监测指定module的反向，targets中的input、output不生效。默认为false。                                                                                                                                                                                                                                                                                                   |
 | "mv_distribution"       | 可选     | 若为true则会监测指定模块中的参数的优化器状态，默认为false。                                                                                                                                                                                                                                                                                                 |
-| "wg_distribution"       | 可选     | 若为true则会监测指定模块的参数梯度，默认为false。                                                                                                                                                                                                                                                                                                                                                  |
+| "wg_distribution"       | 可选     | 若为true则会监测指定模块的权重梯度，默认为false。                                                                                                                                                                                                                                                                                                                                                  |
 | "monitor_mbs_grad" | 可选     | 若为true则会监测mbs粒度梯度统计量，默认为false。                                                                                                                                                                                                                                                                                                                                                  |
 | "param_distribution"    | 可选     | 若为true则会监测指定模块的参数，默认为false。                                                                                                                                                                                                                                                                                                                                                    |
 | "alert"                 | 可选     | "rules": 指定自动报警的异常检测机制及其相应的阈值。目前实现的异常检测是AnomalyTurbulence，如果统计标量超出历史均值的指定浮动范围（threshold 0.5意味着上浮或者下浮50%）则在控制台打印报警信息。当"dump"字段配置为true表示异常事件写入文件，默认为false。**仅PyTorch场景支持此参数**。                                                                                                                                                                                                   |
-| "cc_distribution"       | 可选     | 其中"enable"字段控制通信监测模块的开关，仅支持在多卡训练时开启；需要监测通信算子时，务必尽量早地实例化`TrainerMon`，因为监测通过劫持原始func后挂hook实现，部分加速库初始化时会保存原始function，避免监测失效。"cc_codeline"字段指定监测的代码行，如：`train.py\\[23\\]`，默认为空列表，不特别指定；"cc_pre_hook"字段控制是否监测通信输入；模块会在第二个optimize.step之前打印通信日志，包括通信api的调用栈、输入dtype、通信group。"cc_log_only"为true时，仅打印日志，不监测通信的输入输出，并在打印后中断训练。可以根据通信日志设置"cc_codeline"，规避与训练过程不相关的通信，比如一些时间、metrics的同步。 |
+| "cc_distribution"       | 可选     | 其中"enable"字段控制通信监测模块的开关，仅支持在多卡训练时开启；需要监测通信算子时，务必尽量早地实例化`TrainerMon`，因为监测通过劫持原始func后挂hook实现，部分加速库初始化时会保存原始function，避免监测失效。"cc_codeline"字段指定监测的代码行，如：`train.py\\[23\\]`，默认为空列表，不特别指定；"cc_pre_hook"字段控制是否监测通信输入；模块会在第二个optimize.step之前打印通信日志，包括通信API的调用栈、输入dtype、通信group。"cc_log_only"为true时，仅打印日志，不监测通信的输入输出，并在打印后中断训练。可以根据通信日志设置"cc_codeline"，规避与训练过程不相关的通信，比如一些时间、metrics的同步。 |
 | "mg_direction"         | 可选 | 若为true则会计算权重梯度和动量方向一致的比例，默认为false。                                                                                                                                                                                                                                                                                                                                              |
 | "format"                | 可选     | 数据落盘格式，仅支持"csv"（默认值）。                                                                                                                                                                                                                                                                    |
 | "ops"                   | 可选     | 类型为list，与ur_distribution、xy_distribution、mv_distribution、wg_distribution、mg_direction、cc_distribution配合，监测所选张量的统计指标，目前支持"min"、"max"、"norm"、"mean"、"zeros"、"nans"。其中，zeros代表监测所选张量的元素小于eps的比例，nans代表张量中nan的数量。当ops中无有效指标时，默认监测norm指标。                                                                                                                                            |

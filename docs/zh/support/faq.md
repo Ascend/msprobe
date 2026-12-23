@@ -4,7 +4,7 @@
 
 **问题现象**
 
-在模型训练场景下，使用seed_all接口同时固定随机性和开启计算、通信确定性计算，能够保证模型执行两次得到的loss和gnorm结果完全一样。如果使能msProbe工具后loss或者gnorm出现偏差，可能是以下原因导致。
+在模型训练场景下，使用seed_all接口同时固定随机性和开启计算、通信确定性计算，能够保证模型执行两次得到的Loss和gnorm结果完全一样。如果使能msProbe工具后loss或者gnorm出现偏差，可能是以下原因导致。
 
 **原因分析**
 
@@ -16,7 +16,7 @@
 
 **解决方案**
 
-通过Hook机制改变计算结果：
+通过hook机制改变计算结果：
 
 PyTorch或MindSpore的hook机制会导致某些特殊场景下梯度计算的累加顺序产生变化，从而影响模型反向计算的gnorm结果。具体代码示例如下：
 
@@ -99,8 +99,7 @@ if __name__ == "__main__":
 
 3. 如果某个API在dump支持列表support_wrap_ops.yaml中，但没有dump该API的数据，原因是什么？
    - 首先确认API调用是否在采集范围内，即需要在start和stop接口涵盖的范围内。
-   - 其次，由于工具只在被调用时才对API进行patch，从而使得数据可以被dump下来。因此当API是被直接import进行调用时，由于该API的地址已经确定
-   工具无法再对其进行patch，故而该API数据无法被dump下来。如下示例，relu将无法被dump：
+   - 其次，由于工具只在被调用时才对API进行patch，从而使得数据可以被dump下来。因此当API是被直接import进行调用时，由于该API的地址已经确定，工具无法再对其进行patch，故而该API数据无法被dump下来。如下示例，relu将无法被dump：
 
    ```python
    import torch
@@ -309,7 +308,7 @@ npu_scaled_masked_softmax融合算子工具已支持dump，本例仅供参考。
 
     - 将PrecisionDebugger的实例化放在文件的开始位置，即导包后的位置，确保所有API都被封装。
 
-    - 注释`MindStudio-Probe/python/msprobe/pytorch/dump/api_dump/support_wrap_ops.yaml`文件中的`-gelu`或者`-silu`，工具会跳过采集该API。
+    - 注释`MindStudio-Probe/python/msprobe/pytorch/dump/api_dump/support_wrap_ops.yaml`文件中的`- gelu`或者`- silu`，工具会跳过采集该API。
 
     - 可以考虑根据报错堆栈信息注释引发报错的类型检查。
 

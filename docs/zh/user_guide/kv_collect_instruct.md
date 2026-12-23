@@ -12,7 +12,7 @@ KV Collect按步采集每个token的KV Cache统计值（均值和方差）及其
 
 **环境准备**
 
-在启动vLLM的Python环境中执行以下命令，从源码安装msprobe：
+在启动vLLM的Python环境中执行以下命令，从源码安装msProbe：
 
 ```shell
 git clone https://gitcode.com/Ascend/msprobe.git
@@ -34,7 +34,7 @@ pip install --no-deps .
 - 均值（`mean`）和方差（`var`），用于比对P/D两侧或不同步的KV Cache数据。
 - token在请求序列中的全局位置（`pos`）和对应的物理槽位（`slot`），用于将统计值与缓存块、槽位对应起来。
 
-采集结果按rank、请求和步号写入`step{N}.json`；同时在账本`ledger.jsonl`中记录KV Cache写入事件（`prefill`、`decode`、`dummy`）和PD分离下的传输事件（`transfer_kv_cache`），用于还原每个step的写入来源。
+采集结果按rank、请求和步号写入`step{N}.json`；同时在账本`ledger.jsonl`中记录KV Cache写入事件（`prefill`、`decode`、`dummy`）和P/D分离下的传输事件（`transfer_kv_cache`），用于还原每个step的写入来源。
 
 **命令格式**
 
@@ -94,7 +94,7 @@ vllm serve /path/to/model \
 ```
 
 - `rank{N}`：分布式rank
-- `{req_id}`：请求id
+- `{req_id}`：请求ID
 - `step{M}`：该请求的采集步号，从0开始
 
 **step文件结构**
@@ -188,4 +188,4 @@ vllm serve /path/to/model \
 
 ## 性能基线
 
-vLLM KV Cache统计值采集性能膨胀大小，请参见[vLLM KV Cache统计值采集性能基线报告](../baseline/kv_collect_perf_baseline.md)
+vLLM KV Cache统计值采集性能开销，请参见[vLLM KV Cache统计值采集性能基线报告](../baseline/kv_collect_perf_baseline.md)。

@@ -57,7 +57,7 @@ NFS/共享存储。原因：每 rank 的 `.prom` 文件名只含 rank 号（不�
 
 ## 输出
 
-```
+```ColdFusion
 $OUT_ROOT/
 ├── runs/<run_id>/rank_<R>/
 │   ├── meta.json            # 身份：run_id/rank/node_id/dp/pp/tp/拓扑/启用点位

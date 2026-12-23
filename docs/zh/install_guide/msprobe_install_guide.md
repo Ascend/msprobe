@@ -10,7 +10,7 @@
 
 使用离线分析功能（精度比对compare、分级可视化构图比对graph_visualize、趋势可视化data2db及TensorBoard结果查看）无需安装CANN，支持在Linux或Windows环境使用。
 
-如需单独升级本工具或使用最新版本，您可通过以下方式进行安装：
+如需单独升级本工具或使用最新版本，可通过以下方式进行安装：
 
 - Linux：[在线安装](#21-在线安装)、[离线安装](#22-离线安装)、[源码安装](#23-源码安装)。
 - Windows：[Windows环境安装](#3-windows环境安装)。
@@ -117,7 +117,7 @@ python3 build.py [local] [-v <version>] [-e include-mod=<include_mode>] [-e no-c
 
 | 参数              | 可选/必选 | 说明                                                         |
 | ----------------- | :-------: | ------------------------------------------------------------ |
-| local             |   可选    | 本地构建，即复用本地已有依赖，不主动下载第三方依赖 |
+| local             |   可选    | 本地构建，即复用本地已有依赖，不主动下载第三方依赖。 |
 | -v / --version    |   可选    | 指定构建版本号，默认从pyproject.toml读取。                   |
 | -e / --extra      |   可选    | 额外构建选项，KEY=VALUE格式，可多次指定。支持的KEY：<br/>&#8226; include-mod：指定可选模块，可取值：<br/>&emsp;- all：表示安装所有插件，环境必须满足下列各组件的依赖项。<br/>&emsp;- tb_graph_ascend：表示在编译whl包时加入模型分级可视化插件。模型分级可视化构建相关依赖和推荐版本为Node.js v20.19.3、npm v10.8.2。模型分级可视化插件的详细依赖及功能使用说明请参见[PyTorch场景分级可视化构图比对](../user_guide/accuracy_compare/pytorch_visualization_instruct.md)或[MindSpore场景分级可视化构图比对](../user_guide/accuracy_compare/mindspore_visualization_instruct.md)。<br/>&emsp;- trend_analyzer：表示在编译whl包时加入趋势可视化插件。趋势可视化构建相关依赖和推荐版本为Node.js v20.19.3、npm v10.8.2。趋势可视化插件的功能说明请参见[趋势可视化](../user_guide/accuracy_compare/trend_visualization_instruct.md)。<br/>&emsp;- atb_probe：表示在编译whl包时加入atb_probe模块。atb_probe模块用于ATB推理场景下的数据采集。<br/>&emsp;- aclgraph_dump：表示在编译whl包时加入aclgraph_dump模块，用于在aclgraph场景通过acl_save保存.pt文件。<br/>&emsp;- nan_check：表示在编译whl包时加入nan_check模块，用于在nan_check场景下做寄存器溢出状态监测。<br/>&emsp;- xor_checksum：表示在编译whl包时加入XOR校验加速算子，用于PyTorch场景下`summary_mode`配置为`xor`时加速校验值采集，可带来数倍性能提升。<br/>默认未配置该参数，表示编译基础工具包。<br/>指定多个模块时，模块间以","连接，例如tb_graph_ascend,trend_analyzer。<br/>指定atb_probe模块时，编译环境需具备git、curl、GCC 7.5或以上版本、CMake 3.19.3或以上版本等第三方依赖软件。<br/>配置该参数生成的whl包，仅限编译时使用的Python版本和处理器架构可用。<br/>&#8226; no-check：跳过证书校验，值为true或false。include-mod指定可选模块后，会下载所依赖的第三方库包，下载过程会进行证书校验，配置本参数可以跳过证书校验。 |
 
@@ -139,7 +139,7 @@ python3 build.py [local] [-v <version>] [-e include-mod=<include_mode>] [-e no-c
 >   python3 -c "import torch, torch_npu; print('torch:', torch.__version__, 'torch_npu:', torch_npu.__version__)"
 >   ```
 >
-> - torch_npu版本须与编译镜像中的CANN版本配套，配套关系请参见[TorchNPU](https://gitcode.com/Ascend/pytorch)。
+> - TorchNPU版本须与编译镜像中的CANN版本配套，配套关系请参见[TorchNPU](https://gitcode.com/Ascend/pytorch)。
 
 ##### 2.3.2.2 编译命令示例
 
@@ -197,7 +197,7 @@ python3 build.py [local] [-v <version>] [-e include-mod=<include_mode>] [-e no-c
   python3 build.py -e include-mod=xor_checksum
   ```
 
-- 安装带上所有功能的工具包
+- 安装包含所有功能的工具包
 
   ```bash
   python3 build.py -e include-mod=all
@@ -243,7 +243,7 @@ Successfully installed mindstudio-probe-{version}
 | 趋势可视化（data2db，统计数据模式）：精度数据解析和趋势分析功能 | 支持 |
 | 真实数据（task=tensor）、MD5等其他数据模式 | 不支持 |
 | 数据采集（dump）、api_accuracy_checker等训练侧功能 | 不支持（需NPU环境的Linux） |
-| MindSpore框架数据的比对与可视化 | 不支持（依赖mindspore） |
+| MindSpore框架数据的比对与可视化 | 不支持（依赖MindSpore） |
 
 ### 3.2 环境要求
 
@@ -303,7 +303,7 @@ pip show mindstudio-probe
 
 若输出不报错，且能显示工具信息，则表明安装成功。
 
-若 `pip show mindstudio-probe` 提示命令不存在，请确认当前终端使用的是安装 `msProbe` 的 Python 环境。
+若 `pip show mindstudio-probe` 提示命令不存在，请确认当前终端使用的是安装 msProbe 的 Python 环境。
 
 ## 5. 卸载
 

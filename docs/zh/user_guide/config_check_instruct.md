@@ -120,7 +120,7 @@ msprobe config_check -d [<*.sh> <*.yaml>] [-o <output_file_path>]
 
 2. 在模型初始化好之后添加如下代码：
 
-   ```Python
+   ```python
    from msprobe.core.config_check import ConfigChecker
    ConfigChecker(model=model, shell_path="", output_zip_path="", fmk="")
    ```
