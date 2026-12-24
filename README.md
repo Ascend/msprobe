@@ -18,6 +18,7 @@
 
 <span style="font-size:14px;">
 
+🔹 **[2026.12.19]**：[MindStudio Probe 26.3.0 正式发布](https://gitcode.com/Ascend/msprobe/releases/tag_MindStudio_26.3.0.B090_001)：新增 vLLM KV Cache 采集与校验、自定义标签采集与比对能力，并增强整网 NaN 检测、ACLGraph 自定义 API 采集与数据采集稳定性<br>
 🔹 **[2026.10.16]**：[MindStudio Probe 26.2.0 正式发布](https://gitcode.com/Ascend/msprobe/releases/tag_MindStudio_26.2.0.B110_001)：强化 Slime/VeRL 训推一致性分析，新增模块输入 Tensor 覆盖加载、自定义精度比对算法和 ACLGraph 整网采集能力<br>
 🔹 **[2026.07.27]**：[MindStudio Probe 26.1.0 正式发布](https://gitcode.com/Ascend/msprobe/releases/tag_MindStudio_26.1.0.B100_002)：新增整网 NaN 检测、PyTorch Inductor 自动精度比对、服务化推理异常感知，并增强自定义算子采集与 VeRL 超参校验能力<br>
 🔹 **[2026.04.29]**：[MindStudio Probe 26.0.0 正式发布](https://gitcode.com/Ascend/msprobe/releases/tag_MindStudio_26.0.0.B120_0012)：新增 VeRL 训推一致性比对、vLLM/SGLang 推理精度数据采集、vLLM 动态启停 dump 及随机行为检查与固定能力<br>
