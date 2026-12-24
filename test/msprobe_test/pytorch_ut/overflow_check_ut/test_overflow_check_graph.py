@@ -363,6 +363,19 @@ class TestCommunicationNode(unittest.TestCase):
 
         self.assertEqual(node.type, 'link')
 
+    def test_resolve_type_skips_null_input_arg(self):
+        """位置参数 recv(y, 0) 的 dump 中 input_args 首项为 null，应跳过而非 AttributeError"""
+        op_data = {
+            'inputs': [],
+            'input_args': [None, {'type': 'int', 'value': 0}],
+            'input_kwargs': {},
+            'output': {}
+        }
+        data_node = DataNode('Distributed.recv.1.2', 1, op_data)
+        node = CommunicationNode('node1', 1, data_node)
+
+        self.assertEqual(node.type, 'dst')
+
     def test_find_connected_nodes_with_dst(self):
         """测试查找连接节点(有dst)"""
         op_data = {

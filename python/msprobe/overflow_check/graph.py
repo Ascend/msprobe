@@ -15,10 +15,11 @@
 # -------------------------------------------------------------------------
 
 from dataclasses import dataclass
+
 from msprobe.core.common.const import Const
-from msprobe.core.common.log import logger
-from msprobe.overflow_check.utils import FileCache, RankPath, is_ignore_op, check_item_anomaly, OverFlowCheckConst
 from msprobe.core.common.exceptions import MsprobeException
+from msprobe.core.common.log import logger
+from msprobe.overflow_check.utils import FileCache, OverFlowCheckConst, RankPath, check_item_anomaly, is_ignore_op
 
 
 @dataclass
@@ -198,20 +199,20 @@ class CommunicationNode:
 
     def _resolve_type(self):
         for src in [OverFlowCheckConst.SRC, OverFlowCheckConst.SRC_GROUP]:
-            if src in self.data.input_kwargs and self.data.input_kwargs[src]:
+            if self.data.input_kwargs.get(src):
                 if self.data.input_kwargs[src].get('value') == self.rank:
                     return OverFlowCheckConst.SRC
                 else:
                     return OverFlowCheckConst.DST
         for dst in [OverFlowCheckConst.DST, OverFlowCheckConst.DST_GROUP]:
-            if dst in self.data.input_kwargs and self.data.input_kwargs[dst]:
+            if self.data.input_kwargs.get(dst):
                 if self.data.input_kwargs[dst].get('value') == self.rank:
                     return OverFlowCheckConst.DST
                 else:
                     return OverFlowCheckConst.SRC
         if self.api in OverFlowCheckConst.DIRECTED_API:
             for item in self.data.input_args:
-                if item.get(Const.TYPE) == 'int':
+                if isinstance(item, dict) and item.get(Const.TYPE) == 'int':
                     node_type = OverFlowCheckConst.DIRECTED_API[self.api]
                     return node_type if item.get('value') == self.rank else OverFlowCheckConst.OPPOSITE_DIR[node_type]
         return OverFlowCheckConst.LINK
