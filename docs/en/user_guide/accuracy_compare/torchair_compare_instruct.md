@@ -44,14 +44,18 @@ msprobe compare --target_path ${dump_path}/msprobe_ge_dump --golden_path data_du
 
 ## Precision Comparison Between Dump Data in GE Fusion Mode (Default) and in GE Mode with Fusion Disabled
 
+To assess how operator fusion affects precision, pass the GE dump collected with fusion enabled to `--target_path` and the GE dump collected with fusion disabled to `--golden_path`. The tool reads data from the original operators before fusion from the reference dump.
+
+If both GE dumps have fusion enabled, the reference dump may lack the original operator data, causing the comparison to fail. If both dumps have fusion disabled, the tool compares operators with matching names. The results show differences between two inference runs without fusion.
+
 For details about the dump collection methods, examples, and directory structures for GE fusion and non-fusion modes, see [Dumping Data in GE Fusion Mode](../dump/torchair_dump_instruct.md#dumping-data-in-ge-fusion-mode) and [Dumping Data in GE Mode with Fusion Disabled](../dump/torchair_dump_instruct.md#dumping-data-in-ge-mode-with-fusion-disabled).
 
 ### Precision Comparison
 
-Run the `msprobe compare --target_path <GE_dump_data_path> --golden_path <fusion_off_GE_dump_data_path> [--output_path <output_path>] --mode torchair` command to generate the comparison result in CSV format in the path specified by `output_path`. If `--output_path` is not used, the result is saved in the current directory by default.
+Run the `msprobe compare --target_path <fusion_on_GE_dump_data_path> --golden_path <fusion_off_GE_dump_data_path> [--output_path <output_path>] --mode torchair` command to generate the comparison result in CSV format in the path specified by `output_path`. If `--output_path` is not used, the result is saved in the current directory by default.
 
 ```sh
-msprobe compare --target_path ${dump_path in GE dump}/msprobe_ge_dump --golden_path ${dump_path in fusion off GE dump}/msprobe_ge_dump --mode torchair
+msprobe compare --target_path ${fusion_on_GE_dump_path}/msprobe_ge_dump --golden_path ${fusion_off_GE_dump_path}/msprobe_ge_dump --mode torchair
 ```
 
 ## Result Viewing

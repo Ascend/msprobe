@@ -46,14 +46,18 @@ msprobe compare --target_path ${dump_path}/msprobe_ge_dump --golden_path data_du
 
 ## GE融合模式（默认）dump数据与GE关闭融合模式dump数据精度比对
 
+评估算子融合对精度的影响时，将开启融合的 GE dump 作为目标数据（`--target_path`），将关闭融合的 GE dump 作为基准数据（`--golden_path`）。工具从基准侧读取融合前的原始算子数据。
+
+两份 GE dump 均开启融合时，基准侧可能缺少原始算子数据，导致比对失败。两份均关闭融合时，工具按同名算子比对，结果反映两次非融合推理之间的差异。
+
 GE融合与关闭融合的dump采集方法、示例及目录结构参见[GE融合模式dump数据](../dump/torchair_dump_instruct.md#ge融合模式dump数据)与[GE模式关闭融合dump数据](../dump/torchair_dump_instruct.md#ge模式关闭融合dump数据)。
 
 ### compare精度比对
 
-执行 `msprobe compare --target_path <GE_dump_data_path> --golden_path <fusion_off_GE_dump_data_path> [--output_path <output_path>] --mode torchair`，在指定的 `output_path` 路径下输出比对结果csv文件，若不使用 `--output_path` 参数，则默认保存在当前目录下。
+执行 `msprobe compare --target_path <fusion_on_GE_dump_data_path> --golden_path <fusion_off_GE_dump_data_path> [--output_path <output_path>] --mode torchair`，在指定的 `output_path` 路径下输出比对结果csv文件，若不使用 `--output_path` 参数，则默认保存在当前目录下。
 
 ```sh
-msprobe compare --target_path ${GE_dump_path}/msprobe_ge_dump --golden_path ${fusion_off_GE_dump_path}/msprobe_ge_dump --mode torchair
+msprobe compare --target_path ${fusion_on_GE_dump_path}/msprobe_ge_dump --golden_path ${fusion_off_GE_dump_path}/msprobe_ge_dump --mode torchair
 ```
 
 ## 结果查看
