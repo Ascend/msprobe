@@ -32,6 +32,9 @@ class DataNode:
     outputs: dict
     layer: int = 0  # 和communication_node的layer保持一致
     sub_layer: int = 0  # 调用顺序，越小表示越先调用
+    # 所属通信节点的方向（src/dst/link），由 analyze_anomaly_in_group 在筛选候选时写入，
+    # 用于首个异常节点排序时落实"src 节点的异常发生早于 dst 节点"的文档规则
+    node_type = None
 
     def __init__(self, op_name, rank, op_data, **kwargs):
         self.op_name = op_name

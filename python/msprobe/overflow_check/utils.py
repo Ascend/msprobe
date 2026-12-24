@@ -166,11 +166,13 @@ def analyze_anomaly_in_group(nodes_group):
         for comm_node in comm_nodes:
             for op_node in comm_node.compute_ops:
                 op_node.layer = comm_node.layer
+                op_node.node_type = comm_node.type
                 anomaly_nodes.append(op_node)
 
     def get_comm_ops(comm_nodes):
         for node in comm_nodes:
             node.data.layer = node.layer
+            node.data.node_type = node.type
             anomaly_nodes.append(node.data)
 
     # 先看src或link中input是否有异常

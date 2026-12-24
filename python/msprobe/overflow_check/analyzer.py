@@ -33,6 +33,40 @@ from msprobe.overflow_check.utils import (
 )
 
 
+def _anomaly_sort_key(node):
+    """组内候选排序键（方向感知）。
+
+    依据文档《溢出检测工具使用指导》的顺序判定规则：对于相连的有向通信算子，src 节点的异常
+    发生早于 dst 节点。因此方向（src 优先）排在 rank/sub_layer 之前。该规则只适用于同一
+    通信组内相连的节点；组间比较请使用不含方向偏好的 `_anomaly_group_sort_key`。
+
+    sub_layer 是单个 rank 内的局部调用序数，不具备跨 rank 可比性，因此 rank 排在 sub_layer
+    之前——不同 rank 的候选先按 rank 稳定决胜，仅同一 rank 内再用 sub_layer 区分调用先后。
+    末位 op_name 保证同一份 dump 的分析结果确定，不再依赖候选集合的迭代顺序。
+    """
+    return (
+        node.layer,
+        0 if node.node_type == OverFlowCheckConst.SRC else 1,
+        node.rank,
+        node.sub_layer,
+        node.op_name,
+    )
+
+
+def _anomaly_group_sort_key(node):
+    """组间候选排序键（方向中立）。
+
+    "src 早于 dst" 仅在同一通信组内相连的有向算子间成立；跨组比较时不引入方向偏好，
+    以 layer（通信阶段）、rank、sub_layer（rank 内调用序）、op_name 依次决胜。
+    """
+    return (
+        node.layer,
+        node.rank,
+        node.sub_layer,
+        node.op_name,
+    )
+
+
 class OverFlowCheck:
     def __init__(self, input_path, output_path):
         self._input_path = input_path
@@ -297,11 +331,15 @@ class OverFlowCheck:
                     new_group = find_all_members(node)
                     groups.append(new_group)
                     all_ids_in_groups.update(new_group)
+            # 组内先用方向感知键选出局部首个异常（src 早于 dst 仅对相连的有向通信算子成立）；
+            # 组间再用不含方向偏好的确定性键选最终节点，避免无关分支的方向影响归因。
             for group in groups:
                 seen_nodes.update(group)
-                self._anomaly_nodes.extend(analyze_anomaly_in_group([self._get_node_by_id(n_id) for n_id in group]))
+                candidates = analyze_anomaly_in_group([self._get_node_by_id(n_id) for n_id in group])
+                if candidates:
+                    self._anomaly_nodes.append(min(candidates, key=_anomaly_sort_key))
             if self._anomaly_nodes:
-                self._anomaly_nodes = [min(self._anomaly_nodes, key=lambda x: (x.layer, x.sub_layer))]
+                self._anomaly_nodes = [min(self._anomaly_nodes, key=_anomaly_group_sort_key)]
                 return
 
     def _get_node_by_id(self, node_id):
