@@ -24,6 +24,7 @@ import json
 from msprobe.core.common.cli_help import MindStudioArgumentParser
 from msprobe.core.common.exceptions import FileCheckException
 from msprobe.overflow_check.analyzer import OverFlowCheck, _overflow_check_parser
+from msprobe.overflow_check.graph import CommunicationNode, DataNode
 
 
 class TestOverflowCheckHelp(unittest.TestCase):
@@ -495,6 +496,35 @@ class TestOverFlowCheckWithoutExtraInfoFiles(unittest.TestCase):
         self.assertEqual(node_info["op_name"], "conv1")
         self.assertEqual(node_info["construct_info"], ["conv1"])
         self.assertEqual(node_info["stack_info"], {})
+class TestSearchFirstAnomalyGrouping(unittest.TestCase):
+    """回归 #778：_search_first_anomaly 应把不在已有组中的节点建成新组（not in）。"""
+
+    @staticmethod
+    def _allreduce_node(rank, has_anomaly):
+        op_data = {
+            'input_args': [],
+            'input_kwargs': {},
+            'output': [{'shape': [1], 'dtype': 'float32', 'Max': float('inf') if has_anomaly else 1.0, 'Min': -1.0}],
+        }
+        node_id = f'{rank}.Distributed.all_reduce.0.forward'
+        return CommunicationNode(node_id, rank, DataNode('Distributed.all_reduce.0.forward', rank, op_data))
+
+    def test_second_group_is_not_skipped(self):
+        """rank0 正常节点先建组后，rank1 的异常节点（另一组）不应被跳过。"""
+        normal = self._allreduce_node(0, has_anomaly=False)
+        anomaly = self._allreduce_node(1, has_anomaly=True)
+        checker = OverFlowCheck.__new__(OverFlowCheck)
+        checker._anomaly_nodes = []
+        checker._paths = {}
+        checker._rank_comm_nodes_dict = {
+            0: {normal.node_id: normal},
+            1: {anomaly.node_id: anomaly},
+        }
+
+        checker._search_first_anomaly()
+
+        self.assertEqual(len(checker._anomaly_nodes), 1)
+        self.assertEqual(checker._anomaly_nodes[0].rank, 1)
 
 
 if __name__ == '__main__':

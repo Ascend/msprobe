@@ -14,23 +14,23 @@
 # See the Mulan PSL v2 for more details.
 # -------------------------------------------------------------------------
 
+import os
 import time
 from collections import defaultdict
-import os
-from itertools import dropwhile, chain
+from itertools import chain, dropwhile
 
-from msprobe.core.common.file_utils import check_file_or_directory_path, save_json, make_dir, load_json
-from msprobe.core.common.log import logger
 from msprobe.core.common.const import Const
+from msprobe.core.common.file_utils import check_file_or_directory_path, load_json, make_dir, save_json
+from msprobe.core.common.log import logger
+from msprobe.overflow_check.graph import CommunicationNode, DataNode
 from msprobe.overflow_check.utils import (
-    RankPath,
     FileCache,
+    OverFlowCheckConst,
+    RankPath,
+    analyze_anomaly_in_group,
     is_communication_op,
     is_ignore_op,
-    OverFlowCheckConst,
-    analyze_anomaly_in_group,
 )
-from msprobe.overflow_check.graph import DataNode, CommunicationNode
 
 
 class OverFlowCheck:
@@ -93,7 +93,7 @@ class OverFlowCheck:
                 )
 
     def _check_framework(self):
-        for _, rankpath in self._paths.items():
+        for rankpath in self._paths.values():
             data = load_json(rankpath.dump_path)
             if data.get('framework', '') != "pytorch":
                 logger.error(
@@ -196,7 +196,7 @@ class OverFlowCheck:
         """
         comm_index = {}
         for rank, nodes in self._rank_comm_nodes_dict.items():
-            for _, node in nodes.items():
+            for node in nodes.values():
                 api = node.api
                 call_cnt = node.call_cnt
                 if api not in comm_index:
@@ -231,7 +231,7 @@ class OverFlowCheck:
                     continue
                 if connected_rank in comm_index[target_api]:
                     target_nodes = comm_index[target_api][connected_rank]
-                    for call_cnt, search_node in target_nodes.items():
+                    for search_node in target_nodes.values():
                         if search_node.node_id in seen_nodes:
                             continue
                         if search_node.type != conn_info.get('type'):
@@ -260,7 +260,7 @@ class OverFlowCheck:
     def _search_first_anomaly(self):
         nodes_queues = []
         for comm_nodes in self._rank_comm_nodes_dict.values():
-            nodes_queues.append(sorted(list(comm_nodes.values()), key=lambda x: x.layer))
+            nodes_queues.append(sorted(comm_nodes.values(), key=lambda x: x.layer))
         seen_nodes = set()
 
         def get_next_node(node_list):
@@ -293,7 +293,7 @@ class OverFlowCheck:
                 node = get_next_node(nodes)
                 if not node:
                     continue
-                if not groups or node.node_id in all_ids_in_groups:
+                if not groups or node.node_id not in all_ids_in_groups:
                     new_group = find_all_members(node)
                     groups.append(new_group)
                     all_ids_in_groups.update(new_group)
