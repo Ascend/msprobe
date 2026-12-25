@@ -136,6 +136,34 @@ class TestOverFlowCheck(unittest.TestCase):
             self.assertEqual(rank_path.rank, rank)
             self.assertTrue(rank_path.dump_path.endswith("dump.json"))
 
+    def test_resolve_input_path_rejects_dump_root(self):
+        """传入 dump 根目录（只有 step 子目录）应报错并给出 step 路径提示"""
+        step_dir = os.path.join(self.input_path, "step0")
+        rank_dir = os.path.join(step_dir, "rank0")
+        os.makedirs(rank_dir, exist_ok=True)
+        with open(os.path.join(rank_dir, "dump.json"), "w") as f:
+            json.dump(self._create_mock_dump_data(), f)
+
+        with self.assertRaises(RuntimeError) as context:
+            OverFlowCheck(self.input_path, self.output_path)
+
+        message = str(context.exception)
+        self.assertIn("No rank*/proc* directories found", message)
+        self.assertIn(step_dir, message)
+        self.assertIn("step level", message)
+
+    def test_resolve_input_path_rejects_rank_dir(self):
+        """传入单个 rank 目录应报错并提示传其 step 目录"""
+        self._setup_test_directory({0: {'has_anomaly': False, 'has_comm': False}})
+        rank_dir = os.path.join(self.input_path, "rank0")
+
+        with self.assertRaises(RuntimeError) as context:
+            OverFlowCheck(rank_dir, self.output_path)
+
+        message = str(context.exception)
+        self.assertIn("single rank directory", message)
+        self.assertIn("step directory", message)
+
     def test_check_framework_valid(self):
         """测试检查框架有效性（有效情况）"""
         self._setup_test_directory({0: {'has_anomaly': False, 'has_comm': False}})
@@ -207,6 +235,7 @@ class TestOverFlowCheck(unittest.TestCase):
 
     def test_pruning_removes_normal_nodes(self):
         """测试剪枝移除正常节点"""
+        self._setup_test_directory({0: {'has_anomaly': False, 'has_comm': False}})
         # 这里需要模拟通信节点和计算节点
         # 由于代码复杂性，使用mock进行测试
         with patch('msprobe.overflow_check.graph.CommunicationNode') as mock_comm_node:
@@ -238,6 +267,7 @@ class TestOverFlowCheck(unittest.TestCase):
     @patch('msprobe.overflow_check.analyzer.save_json')
     def test_gen_analyze_info(self, mock_save_json):
         """测试生成分析信息"""
+        self._setup_test_directory({0: {'has_anomaly': False, 'has_comm': False}})
 
         # 创建模拟的异常节点
         mock_node = MagicMock()
@@ -326,6 +356,7 @@ class TestOverFlowCheck(unittest.TestCase):
 
     def test_get_node_by_id_valid(self):
         """测试通过有效node_id获取节点"""
+        self._setup_test_directory({0: {'has_anomaly': False, 'has_comm': False}})
         mock_node = MagicMock()
         checker = OverFlowCheck(self.input_path, self.output_path)
         checker._rank_comm_nodes_dict = {
@@ -337,6 +368,7 @@ class TestOverFlowCheck(unittest.TestCase):
 
     def test_get_node_by_id_invalid(self):
         """测试通过无效node_id获取节点"""
+        self._setup_test_directory({0: {'has_anomaly': False, 'has_comm': False}})
         checker = OverFlowCheck(self.input_path, self.output_path)
 
         with self.assertRaises(RuntimeError) as context:

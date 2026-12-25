@@ -108,6 +108,24 @@ class OverFlowCheck:
             stack_path = os.path.join(self._input_path, path, OverFlowCheckConst.STACK_FILE)
             self._paths[rank] = RankPath(rank, dump_path, construct_path, stack_path)
         self._warn_inconsistent_optional_files()
+        if self._paths:
+            return
+        path_hint = ''
+        step_dirs = [
+            name for name in contents if name.startswith('step') and os.path.isdir(os.path.join(self._input_path, name))
+        ]
+        if step_dirs:
+            step_paths = ', '.join(os.path.join(self._input_path, name) for name in sorted(step_dirs))
+            path_hint = f' Found step directory(ies): {step_paths}; please pass the specific step path to -i instead.'
+        elif OverFlowCheckConst.DUMP_FILE in contents:
+            path_hint = (
+                f" '{self._input_path}' looks like a single rank directory;"
+                ' please pass the step directory that contains the rank* subdirectories.'
+            )
+        raise RuntimeError(
+            f'No rank*/proc* directories found under -i ({self._input_path}).'
+            " Please specify the dump data directory at step level, e.g. '<dump>/step0'." + path_hint
+        )
 
     def _warn_inconsistent_optional_files(self):
         """construct.json / stack.json 只在部分 rank 目录缺失时提示 dump 可能不完整。
