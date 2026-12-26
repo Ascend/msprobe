@@ -25,6 +25,8 @@ from msprobe.core.compare.algorithm.builtin_algorithm.alg_max_absolute_error imp
 from msprobe.core.compare.algorithm.builtin_algorithm.alg_max_relative_error import compare as max_rel_compare
 from msprobe.core.compare.algorithm.builtin_algorithm.alg_one_thousand_error import compare as one_thousand_compare
 from msprobe.core.compare.npy_compare import (
+    CompareResult,
+    ValidateTensor,
     compare_ops_apply,
     error_value_process,
     npy_data_check,
@@ -136,6 +138,51 @@ class TestStatisticsDataCheck(unittest.TestCase):
             {"NPU Dtype": "torch.float32", "Bench Dtype": "torch.float16"}
         )
         self.assertTrue(error_flag)
+
+
+class TestValidateTensorScalar(unittest.TestCase):
+    def _validate(self, n_value, b_value):
+        validate_tensor = ValidateTensor()
+        result = validate_tensor.check_tensor(CompareResult(n_value, b_value))
+        results, err_msg = compare_ops_apply(
+            result.n_value, result.b_value, result.error_flag, result.err_msg,
+            column_names=CompareConst.ALL_COMPARE_INDEX,
+        )
+        return result, results, err_msg
+
+    def test_scalar_nan_mismatch_returns_na(self):
+        result, results, err_msg = self._validate(np.array(np.nan), np.array(2.0))
+        self.assertTrue(result.error_flag)
+        self.assertEqual(len(results), len(CompareConst.ALL_COMPARE_INDEX))
+        self.assertEqual(results, [CompareConst.N_A] * len(CompareConst.ALL_COMPARE_INDEX))
+        self.assertIn("positions of inf/nan", err_msg)
+
+    def test_scalar_aligned_inf_has_zero_max_error(self):
+        result, results, _ = self._validate(np.array(np.inf), np.array(np.inf))
+        self.assertFalse(result.error_flag)
+        self.assertIn("0-d", result.err_msg)
+        compare_ops = dict(zip(CompareConst.ALL_COMPARE_INDEX, results))
+        self.assertEqual(compare_ops[CompareConst.MAX_ABS_ERR], 0.0)
+        self.assertEqual(compare_ops[CompareConst.MAX_RELATIVE_ERR], 0.0)
+
+    def test_scalar_aligned_nan_has_zero_max_error(self):
+        result, results, _ = self._validate(np.array(np.nan), np.array(np.nan))
+        self.assertFalse(result.error_flag)
+        self.assertIn("0-d", result.err_msg)
+        compare_ops = dict(zip(CompareConst.ALL_COMPARE_INDEX, results))
+        self.assertEqual(compare_ops[CompareConst.MAX_ABS_ERR], 0.0)
+        self.assertEqual(compare_ops[CompareConst.MAX_RELATIVE_ERR], 0.0)
+
+    def test_scalar_dtype_mismatch_is_reported(self):
+        result, results, err_msg = self._validate(
+            np.array(1.0, dtype=np.float64), np.array(1.0, dtype=np.float32)
+        )
+        self.assertIn("Dtype of NPU and bench tensor do not match.", result.err_msg)
+        self.assertIn("0-d", result.err_msg)
+        self.assertIn("Dtype of NPU and bench tensor do not match.", err_msg)
+        self.assertIn("0-d", err_msg)
+        compare_ops = dict(zip(CompareConst.ALL_COMPARE_INDEX, results))
+        self.assertEqual(compare_ops[CompareConst.MAX_ABS_ERR], 0.0)
 
 
 class TestGetRelativeErr(unittest.TestCase):

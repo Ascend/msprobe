@@ -188,6 +188,8 @@ class ValidateTensor:
                 f"'{CompareConst.ONE_THOUSANDTH_ERR_RATIO}' and "
                 f"'{CompareConst.FIVE_THOUSANDTHS_ERR_RATIO}'. "
             )
+            if result.err_msg:
+                msg = f"{result.err_msg} {msg}"
             # 0-d tensor 最大绝对误差、最大相对误差仍然支持计算，因此error_flag设置为False，不做统一处理
             return CompareResult(n_value, b_value, False, msg)
 
@@ -260,11 +262,11 @@ class ValidateTensor:
         返回:
             CompareResult: 校验后的结果
         """
-        validators = [self._check_empty, self._check_shape, self._check_scalar, self._check_nan_inf, self._check_dtype]
+        validators = [self._check_empty, self._check_shape, self._check_nan_inf, self._check_dtype, self._check_scalar]
 
         for validator in validators:
             result = validator(result)
-            if result.err_msg:
+            if result.error_flag:
                 return result
 
         return result
