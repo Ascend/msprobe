@@ -52,6 +52,10 @@ Only the PyTorch scenario is supported.
 
 Use the command line tool to compare precision data and output the comparison result.
 
+> [!NOTE]
+>
+> - Only data dumped with **task** set to **statistics** or **tensor** is supported for precision comparison.
+
 ### Syntax
 
 ```shell

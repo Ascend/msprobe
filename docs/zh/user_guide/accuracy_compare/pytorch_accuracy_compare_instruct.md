@@ -49,7 +49,9 @@
 
 > [!NOTE]
 >
-> 本功能支持在Linux和Windows环境下执行，且Windows环境与Linux环境操作完全一致，通过命令行方式执行。Windows仅支持统计数据模式的精度比对。
+> - 本功能支持在Linux和Windows环境下执行，且Windows环境与Linux环境操作完全一致，通过命令行方式执行。Windows仅支持统计数据模式的精度比对。
+>
+> - 仅支持精度数据采集时，task 配置为 statistics 或 tensor 的数据进行比对。
 
 ### 命令格式
 

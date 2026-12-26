@@ -18,6 +18,7 @@
 import unittest
 from unittest.mock import patch
 
+from msprobe.core.compare import acc_compare
 from msprobe.core.compare.check import check_dump_json_str, check_json_key_value, valid_key_value, \
     check_stack_json_str, check_consistent_param
 from msprobe.core.common.utils import CompareException
@@ -203,6 +204,24 @@ class TestCheckConsistentParam(unittest.TestCase):
         call_args = mock_logger.error.call_args[0][0]
         self.assertIn("consistent_check", call_args)
         self.assertIn(invalid_backend, call_args)
+
+
+class TestSetupComparisonStructure(unittest.TestCase):
+    @patch.object(acc_compare, "set_dump_path")
+    @patch.object(acc_compare, "get_dump_mode", return_value=Const.STRUCTURE)
+    @patch.object(acc_compare, "get_file_type", return_value=Const.DUMP_JSON_FILE)
+    @patch.object(acc_compare, "set_stack_json_path", return_value=(False, {}))
+    @patch.object(acc_compare, "logger")
+    def test_structure_dump_rejected_in_compare(self, mock_logger, *mocks):
+        with self.assertRaises(CompareException) as context:
+            acc_compare.setup_comparison(
+                {"npu_path": "npu.json", "bench_path": "bench.json"}, "./out"
+            )
+        self.assertEqual(context.exception.code, CompareException.INVALID_TASK_ERROR)
+        self.assertIn(
+            "Compare applies only to task is tensor or statistics",
+            [call.args[0] for call in mock_logger.error.call_args_list],
+        )
 
 
 if __name__ == '__main__':

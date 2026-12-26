@@ -34,7 +34,7 @@ from msprobe.core.compare.utils import ApiItemInfo, _compare_parser, check_and_r
     count_struct, get_accuracy, get_rela_diff_summary_mode, merge_tensor, op_item_parse, read_op, result_item_init, \
     stack_column_process, table_value_is_valid, reorder_op_name_list, gen_op_item, ApiBatch, get_paired_dirs, \
     reorder_index, gen_api_batches, check_input_param_path, check_input_param_path_and_framework, compare_entry, \
-    multi_ranks_compare, mp_logger_init, make_result_table, get_sorted_ranks
+    multi_ranks_compare, mp_logger_init, make_result_table, get_sorted_ranks, compare_distributed_inner
 import json
 import os
 import tempfile
@@ -1639,3 +1639,30 @@ class TestMiscCompareUtils(unittest.TestCase):
             pool.apply_async.return_value.get.side_effect = RuntimeError("boom")
             with self.assertRaises(CompareException):
                 multi_statistics_compare(compare_func, (compare_func, input_param_nr_list, "out", {}))
+
+
+class TestCompareDistributedStructure(unittest.TestCase):
+    def _run_compare_with_task(self, task):
+        with patch("msprobe.core.compare.utils.get_sorted_ranks", return_value=(["rank0"], ["rank0"])), \
+                patch("msprobe.core.compare.utils.logger") as mock_logger:
+            with tempfile.TemporaryDirectory() as tmp:
+                npu_dir = os.path.join(tmp, "npu")
+                bench_dir = os.path.join(tmp, "bench")
+                for base in (npu_dir, bench_dir):
+                    rank_dir = os.path.join(base, "rank0")
+                    os.makedirs(rank_dir)
+                    with open(os.path.join(rank_dir, "dump.json"), "w", encoding="utf-8") as f:
+                        json.dump({"task": task, "data": {}}, f)
+                with self.assertRaises(CompareException) as context:
+                    compare_distributed_inner(npu_dir, bench_dir, os.path.join(tmp, "out"))
+        return context.exception, mock_logger
+
+    def test_unsupported_task_raises_before_rank_compare(self):
+        for task in (Const.STRUCTURE, Const.ACC_CHECK, Const.NAN_CHECK):
+            with self.subTest(task=task):
+                exception, mock_logger = self._run_compare_with_task(task)
+                self.assertEqual(exception.code, CompareException.INVALID_TASK_ERROR)
+                self.assertIn(
+                    "Compare applies only to task is tensor or statistics",
+                    mock_logger.error.call_args[0][0],
+                )

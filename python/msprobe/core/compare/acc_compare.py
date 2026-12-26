@@ -1846,6 +1846,9 @@ def setup_comparison(input_param, output_path, **kwargs) -> ComparisonConfig:
 
         set_dump_path(input_param)
         config.dump_mode = get_dump_mode(input_param)
+        if config.dump_mode == Const.STRUCTURE:
+            logger.error("Compare applies only to task is tensor or statistics")
+            raise CompareException(CompareException.INVALID_TASK_ERROR)
         config.compared_file_type = get_file_type(input_param.get("npu_path", None))
 
         # set stack_mode and set "stack_path" in input_param

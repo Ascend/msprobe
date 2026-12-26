@@ -1064,6 +1064,10 @@ def compare_distributed_inner(npu_dump_dir, bench_dump_dir, output_path, **kwarg
 
     dump_data = load_json(pre_check_dump_path)
 
+    if dump_data.get("task") not in (Const.STATISTICS, Const.TENSOR):
+        logger.error("Compare applies only to task is tensor or statistics")
+        raise CompareException(CompareException.INVALID_TASK_ERROR)
+
     compare_framework = dump_data.get("framework", None)
     if not compare_framework:
         logger.warning(f"Unable to get framework information from dump.json, default setting is {Const.PT_FRAMEWORK}.")
