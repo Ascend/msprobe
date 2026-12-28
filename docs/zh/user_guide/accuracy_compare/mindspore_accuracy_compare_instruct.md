@@ -26,7 +26,7 @@ msProbe精度比对工具主要用于如下场景：
 
 > [!NOTE]
 >
-> - 仅支持精度数据采集时，task 配置为 statistics 或 tensor 的数据进行比对。
+> - 仅支持 task 配置为 statistics 或 tensor 时采集的精度数据进行比对。
 
 ### 命令格式
 

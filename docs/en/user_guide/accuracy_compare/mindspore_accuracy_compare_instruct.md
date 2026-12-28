@@ -26,7 +26,7 @@ Use the command line tool to compare precision data and output the comparison re
 
 > [!NOTE]
 >
-> - Only data dumped with **task** set to **statistics** or **tensor** is supported for precision comparison.
+> - Only precision data dumped when **task** is configured as **statistics** or **tensor** is supported for comparison.
 
 ### Syntax
 
