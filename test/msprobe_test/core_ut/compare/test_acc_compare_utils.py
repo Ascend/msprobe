@@ -752,6 +752,13 @@ class TestUtilsMethods(unittest.TestCase):
         mock_logger.error.assert_called_once()
         self.assertIn("Invalid or missing 'task' in dump.json", mock_logger.error.call_args[0][0])
 
+    @patch("msprobe.core.compare.utils.mp_logger_init")
+    def test_second_rank_failure(self, _init):
+        error = CompareException(CompareException.PERMISSION_ERROR, "not readable", already_logged=True)
+        compare = MagicMock(side_effect=[None, error])
+        failure = multi_ranks_compare(compare, [({}, "rank0"), ({}, "rank1")], "out", {})
+        self.assertEqual(failure, (error.code, f"rank1: {error}", True))
+
     @patch("msprobe.core.compare.utils.compare_entry")
     @patch("msprobe.core.compare.utils.mp_logger_init")
     def test_multi_ranks_compare(self, mock_logger_init, mock_compare_entry):
@@ -1628,6 +1635,7 @@ class TestMiscCompareUtils(unittest.TestCase):
         input_param_nr_list = [({"a": 1}, "rank0")]
         with patch("msprobe.core.compare.utils.multiprocessing.Pool") as pool_cls:
             pool = pool_cls.return_value.__enter__.return_value
+            pool.apply_async.return_value.get.return_value = None
             multi_statistics_compare(compare_func, (compare_func, input_param_nr_list, "out", {}))
         pool.apply_async.assert_called_once()
 

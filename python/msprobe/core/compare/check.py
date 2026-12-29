@@ -14,9 +14,19 @@
 # See the Mulan PSL v2 for more details.
 # -------------------------------------------------------------------------
 
+from msprobe.core.common.exceptions import FileCheckException
 from msprobe.core.common.log import logger
 from msprobe.core.common.utils import check_op_str_pattern_valid, CompareException
 from msprobe.core.common.const import Const
+
+FILE_ERROR_CODE_MAP = {
+    FileCheckException.INVALID_FILE_ERROR: CompareException.INVALID_FILE_ERROR,
+    FileCheckException.FILE_PERMISSION_ERROR: CompareException.PERMISSION_ERROR,
+    FileCheckException.SOFT_LINK_ERROR: CompareException.INVALID_PATH_ERROR,
+    FileCheckException.ILLEGAL_PATH_ERROR: CompareException.INVALID_PATH_ERROR,
+    FileCheckException.ILLEGAL_PARAM_ERROR: CompareException.INVALID_PARAM_ERROR,
+    FileCheckException.FILE_TOO_LARGE_ERROR: CompareException.OVER_SIZE_FILE_ERROR,
+}
 
 cross_dtype_mapping = {
     "Int8": "int",
@@ -112,16 +122,10 @@ def check_configuration_param(config):
     arg_names = ['stack_mode', 'fuzzy_match', 'first_diff_analyze', 'is_print_compare_log']
     for arg, name in zip(arg_list, arg_names):
         if not isinstance(arg, bool):
-            logger.error(f"Invalid input parameter, {name} which should be only bool type.")
-            raise CompareException(CompareException.INVALID_PARAM_ERROR)
+            raise CompareException(CompareException.INVALID_PARAM_ERROR, f"Parameter {name} must be a boolean.")
 
 
 def check_consistent_param(consistent_check: bool, backend: str):
-    if consistent_check:
-        if backend not in [Const.FSDP, Const.MEGATRON]:
-            logger.error(
-                f"If the 'consistent_check' parameter is specified, "
-                f"the 'backend' parameter must be set to '{Const.FSDP}' or '{Const.MEGATRON}'. "
-                f"Current 'backend' parameter is {backend}."
-            )
-            raise CompareException(CompareException.INVALID_PARAM_ERROR)
+    if consistent_check and backend not in (Const.FSDP, Const.MEGATRON):
+        message = f"--consistent_check requires --backend to be '{Const.FSDP}' or '{Const.MEGATRON}', got {backend!r}."
+        raise CompareException(CompareException.INVALID_PARAM_ERROR, message)

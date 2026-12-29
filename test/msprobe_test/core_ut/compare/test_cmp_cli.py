@@ -18,6 +18,7 @@ import unittest
 from unittest.mock import patch, MagicMock
 
 from msprobe.core.compare.auto_compare import mix_compare
+from msprobe.msprobe import compare_cli
 
 
 class TestMixCompare(unittest.TestCase):
@@ -50,3 +51,10 @@ class TestMixCompare(unittest.TestCase):
         result = mix_compare(mock_args, 1)
 
         self.assertFalse(result)
+
+    @patch("msprobe.core.compare.compare_cli.logger")
+    def test_invalid_auto_argument_exits_with_details(self, logger):
+        with self.assertRaises(SystemExit) as caught:
+            compare_cli(MagicMock(mode="auto"), ["compare", "--fusion_rule_file", "rules.json"])
+        self.assertEqual(caught.exception.code, 1)
+        logger.error.assert_called_once_with("Compare failed: Invalid argument '--fusion_rule_file' for mode 'auto'")

@@ -46,6 +46,9 @@ class MsprobeException(CodedException):
 
 
 class FileCheckException(CodedException):
+    # Keep the original exception text for callers that report the log and exception separately.
+    logged_message = ""
+
     INVALID_FILE_ERROR = 0
     FILE_PERMISSION_ERROR = 1
     SOFT_LINK_ERROR = 2

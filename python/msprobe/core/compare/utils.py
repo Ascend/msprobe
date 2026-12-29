@@ -936,7 +936,7 @@ def get_sorted_ranks(npu_dump_dir, bench_dump_dir):
             'Unable to match the ranks. Please use another folder to compare '
             'or use compare() api and manually match the ranks.'
         )
-        raise CompareException(CompareException.INVALID_PATH_ERROR)
+        raise CompareException(CompareException.INVALID_PATH_ERROR, already_logged=True)
     return npu_ranks, bench_ranks
 
 
@@ -966,10 +966,12 @@ def multi_statistics_compare(func, func_args):
 
         for ar in async_results:
             try:
-                ar.get(timeout=3600)
+                failure = ar.get(timeout=3600)
             except Exception as e:
                 logger.error(f"Task failed with exception: {e}")
                 raise CompareException(CompareException.MULTIPROCESS_ERROR) from e
+            if failure is not None:
+                raise CompareException(*failure)
 
 
 def mp_logger_init(ranks_str):
@@ -997,7 +999,12 @@ def multi_ranks_compare(compare_func, input_param_nr_list, output_path, kwargs):
     mp_logger_init(ranks_str)
     for input_param_nr in input_param_nr_list:
         input_param, nr = input_param_nr
-        compare_entry(compare_func, input_param, output_path, nr, kwargs)
+        try:
+            compare_entry(compare_func, input_param, output_path, nr, kwargs)
+        except CompareException as error:
+            # CompareException does not retain its constructor arguments for multiprocessing.
+            return error.code, str(error), error.already_logged
+    return None
 
 
 def compare_entry(compare_func, input_param, output_path, nr, kwargs):
@@ -1006,8 +1013,11 @@ def compare_entry(compare_func, input_param, output_path, nr, kwargs):
     except CompareException as e:
         if e.code == CompareException.INVALID_DATA_ERROR:
             logger.error(f"Invalid or missing 'data' in dump.json. Skipping {nr} comparison.")
-        if e.code == CompareException.INVALID_TASK_ERROR:
+        elif e.code == CompareException.INVALID_TASK_ERROR:
             logger.error(f"Invalid or missing 'task' in dump.json. Skipping {nr} comparison.")
+        else:
+            detail = str(e) or f"comparison failed with error code {e.code}"
+            raise CompareException(e.code, f"{nr}: {detail}", already_logged=e.already_logged) from e
 
 
 def compare_distributed_inner(npu_dump_dir, bench_dump_dir, output_path, **kwargs):

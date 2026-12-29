@@ -112,8 +112,9 @@ class CompareException(MsprobeBaseException):
     Class for Accuracy Compare Exception
     """
 
-    def __init__(self, code, error_info: str = ""):  # pylint: disable=W0246
+    def __init__(self, code, error_info: str = "", already_logged: bool = False):
         super().__init__(code, error_info)
+        self.already_logged = already_logged
 
 
 class DumpException(MsprobeBaseException):
@@ -212,10 +213,10 @@ def is_json_file(file_path):
 def check_compare_param(input_param, output_path, dump_mode, stack_mode):
     if not isinstance(input_param, dict):
         logger.error(f"Invalid input parameter 'input_param', the expected type dict but got {type(input_param)}.")
-        raise CompareException(CompareException.INVALID_PARAM_ERROR)
+        raise CompareException(CompareException.INVALID_PARAM_ERROR, already_logged=True)
     if not isinstance(output_path, str):
         logger.error(f"Invalid input parameter 'output_path', the expected type str but got {type(output_path)}.")
-        raise CompareException(CompareException.INVALID_PARAM_ERROR)
+        raise CompareException(CompareException.INVALID_PARAM_ERROR, already_logged=True)
 
     def check_json_path(json_path_str):
         json_path = input_param.get(json_path_str)
@@ -223,7 +224,7 @@ def check_compare_param(input_param, output_path, dump_mode, stack_mode):
         json_type_check = is_json_file(json_path)
         if not json_type_check:
             logger.error(f"Invalid {json_path_str}: {json_path}, please check!")
-            raise CompareException(CompareException.INVALID_PATH_ERROR)
+            raise CompareException(CompareException.INVALID_PATH_ERROR, already_logged=True)
 
     check_json_path("npu_path")
     check_json_path("bench_path")
@@ -400,7 +401,7 @@ def set_dump_path(input_param):
             f"npu_path and bench_path must both end with dump.json or debug.json. "
             f"npu_path: {npu_path}, bench_path: {bench_path}"
         )
-        raise CompareException(CompareException.INVALID_PATH_ERROR)
+        raise CompareException(CompareException.INVALID_PATH_ERROR, already_logged=True)
     input_param[CompareConst.NPU_DUMP_DATA_DIR] = os.path.join(os.path.dirname(npu_path), Const.DUMP_TENSOR_DATA)
     input_param[CompareConst.BENCH_DUMP_DATA_DIR] = os.path.join(os.path.dirname(bench_path), Const.DUMP_TENSOR_DATA)
 
@@ -408,11 +409,11 @@ def set_dump_path(input_param):
 def get_file_type(file_path):
     if not isinstance(file_path, str):
         logger.error("get_file_type failed, check the type of file_path.")
-        raise CompareException(CompareException.INVALID_PATH_ERROR)
+        raise CompareException(CompareException.INVALID_PATH_ERROR, already_logged=True)
     file_type = file_suffix_to_file_type.get(os.path.basename(file_path))
     if file_type is None:
         logger.error("get_file_type failed, file_path is neither dump.json nor debug.json.")
-        raise CompareException(CompareException.INVALID_PATH_ERROR)
+        raise CompareException(CompareException.INVALID_PATH_ERROR, already_logged=True)
     return file_type
 
 

@@ -235,17 +235,22 @@ def check_link(path):
             )
 
 
+def _file_error(code, message):
+    logger.error(message)
+    error = FileCheckException(code)
+    error.logged_message = message
+    return error
+
+
 def check_path_length(path, name_length=None):
     file_max_name_length = name_length if name_length else FileCheckConst.FILE_NAME_LENGTH
     if len(path) > FileCheckConst.DIRECTORY_LENGTH or len(os.path.basename(path)) > file_max_name_length:
-        logger.error('The file path length exceeds limit.')
-        raise FileCheckException(FileCheckException.ILLEGAL_PATH_ERROR)
+        raise _file_error(FileCheckException.ILLEGAL_PATH_ERROR, f"The file path length exceeds limit: {path}")
 
 
 def check_path_exists(path):
     if not os.path.exists(path):
-        logger.error('The file path %s does not exist.' % path)
-        raise FileCheckException(FileCheckException.ILLEGAL_PATH_ERROR)
+        raise _file_error(FileCheckException.ILLEGAL_PATH_ERROR, f"The file path {path} does not exist.")
 
 
 def check_path_not_exists(path):
@@ -256,37 +261,36 @@ def check_path_not_exists(path):
 
 def check_path_readability(path):
     if not os.access(path, os.R_OK):
-        logger.error('The file path %s is not readable.' % path)
-        raise FileCheckException(FileCheckException.FILE_PERMISSION_ERROR)
+        raise _file_error(FileCheckException.FILE_PERMISSION_ERROR, f"The file path {path} is not readable.")
 
 
 def check_path_writability(path):
     if not os.access(path, os.W_OK):
-        logger.error('The file path %s is not writable.' % path)
-        raise FileCheckException(FileCheckException.FILE_PERMISSION_ERROR)
+        raise _file_error(FileCheckException.FILE_PERMISSION_ERROR, f"The file path {path} is not writable.")
 
 
 def check_path_executable(path):
     if not os.access(path, os.X_OK):
-        logger.error('The file path %s is not executable.' % path)
-        raise FileCheckException(FileCheckException.FILE_PERMISSION_ERROR)
+        raise _file_error(FileCheckException.FILE_PERMISSION_ERROR, f"The file path {path} is not executable.")
 
 
 def check_path_pattern_valid(path):
     if not re.match(FileCheckConst.FILE_VALID_PATTERN, path):
-        logger.error('The file path %s contains special characters.' % (path))
-        raise FileCheckException(FileCheckException.ILLEGAL_PATH_ERROR)
+        raise _file_error(FileCheckException.ILLEGAL_PATH_ERROR, f"The file path {path} contains special characters.")
 
 
 def check_file_size(file_path, max_size):
     try:
         file_size = os.path.getsize(file_path)
     except OSError as os_error:
-        logger.error(f'Failed to open "{file_path}". {str(os_error)}')
-        raise FileCheckException(FileCheckException.INVALID_FILE_ERROR) from os_error
+        raise _file_error(
+            FileCheckException.INVALID_FILE_ERROR, f'Failed to open "{file_path}". {str(os_error)}'
+        ) from os_error
     if file_size >= max_size:
-        logger.error(f'The size ({file_size}) of {file_path} exceeds ({max_size}) bytes, tools not support.')
-        raise FileCheckException(FileCheckException.FILE_TOO_LARGE_ERROR)
+        raise _file_error(
+            FileCheckException.FILE_TOO_LARGE_ERROR,
+            f'The size ({file_size}) of {file_path} exceeds ({max_size}) bytes, tools not support.',
+        )
 
 
 def check_common_file_size(file_path):
@@ -311,19 +315,19 @@ def check_file_suffix(file_path, file_suffix):
 
     if file_suffix:
         if not any(file_path.endswith(suffix) for suffix in file_suffix):
-            logger.error(f"{file_path} should be one of the following types of files: {file_suffix}!")
-            raise FileCheckException(FileCheckException.INVALID_FILE_ERROR)
+            raise _file_error(
+                FileCheckException.INVALID_FILE_ERROR,
+                f"{file_path} should be one of the following types of files: {file_suffix}!",
+            )
 
 
 def check_path_type(file_path, file_type):
     if file_type == FileCheckConst.FILE:
         if not os.path.isfile(file_path):
-            logger.error(f"The {file_path} should be a file!")
-            raise FileCheckException(FileCheckException.INVALID_FILE_ERROR)
+            raise _file_error(FileCheckException.INVALID_FILE_ERROR, f"The {file_path} should be a file!")
     if file_type == FileCheckConst.DIR:
         if not os.path.isdir(file_path):
-            logger.error(f"The {file_path} should be a dictionary!")
-            raise FileCheckException(FileCheckException.INVALID_FILE_ERROR)
+            raise _file_error(FileCheckException.INVALID_FILE_ERROR, f"The {file_path} should be a directory!")
 
 
 def check_group_or_other_writable(file_path):
@@ -377,7 +381,7 @@ def create_directory(dir_path):
 def check_path_before_create(path):
     path = os.path.realpath(os.path.expanduser(path))
     if path_len_exceeds_limit(path):
-        raise FileCheckException(FileCheckException.ILLEGAL_PATH_ERROR, 'The file path length exceeds limit.')
+        raise FileCheckException(FileCheckException.ILLEGAL_PATH_ERROR, f"The file path length exceeds limit: {path}")
     check_path_pattern_valid(path)
 
 
@@ -474,8 +478,7 @@ def check_file_type(path):
     elif os.path.isfile(path):
         return FileCheckConst.FILE
     else:
-        logger.error('path does not exist, please check!')
-        raise FileCheckException(FileCheckException.INVALID_FILE_ERROR)
+        raise _file_error(FileCheckException.INVALID_FILE_ERROR, f"The path {path} does not exist.")
 
 
 def load_yaml(yaml_path):

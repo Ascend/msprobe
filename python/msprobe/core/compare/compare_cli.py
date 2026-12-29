@@ -15,10 +15,12 @@
 # -------------------------------------------------------------------------
 
 
+from msprobe.core.common.exceptions import FileCheckException
 from msprobe.core.common.utils import CompareException
 from msprobe.core.common.log import logger
 from msprobe.core.compare.atb_data_compare import compare_atb_mode
 from msprobe.core.compare.auto_compare import compare_auto_mode
+from msprobe.core.compare.check import FILE_ERROR_CODE_MAP
 from msprobe.core.compare.offline_data_compare import compare_offline_data_mode
 from msprobe.core.compare.torchair_acc_cmp import compare_torchair_mode
 from msprobe.infer.offline.compare.msquickcmp.main import compare_offline_model_mode
@@ -107,8 +109,10 @@ def check_valid_args(sys_argv, mode):
     valid_args = VALID_ARGS_MAP.get(mode)
     for arg in sys_argv:
         if arg.startswith("-") and arg not in valid_args:
-            logger.error(f"Invalid argument '{arg}' for mode '{mode}'")
-            raise CompareException(CompareException.INVALID_PARAM_ERROR)
+            message = f"Invalid argument '{arg}' for mode '{mode}'"
+            if mode != 'auto':
+                logger.error(message)
+            raise CompareException(CompareException.INVALID_PARAM_ERROR, message)
 
 
 def compare_cli(args, sys_argv):
@@ -121,6 +125,21 @@ def compare_cli(args, sys_argv):
     if compare_func is None:
         logger.error(f"Invalid mode '{mode}'. Available modes: {list(MODE_DISPATCHER.keys())}")
         raise CompareException(CompareException.INVALID_COMPARE_MODE)
-    check_valid_args(sys_argv, mode)
-    # Execute the comparison function
-    return compare_func(args)
+
+    try:
+        check_valid_args(sys_argv, mode)
+        return compare_func(args)
+    except (CompareException, FileCheckException) as error:
+        if mode != 'auto':
+            raise
+        # Only handle input validation errors, whether raised directly or converted by setup_comparison.
+        if isinstance(error, FileCheckException):
+            codes, logged = FILE_ERROR_CODE_MAP, bool(error.logged_message)
+        else:
+            codes, logged = FILE_ERROR_CODE_MAP.values(), error.already_logged
+        if error.code not in codes:
+            raise
+        if not logged:
+            detail = str(error) or f"error code {error.code}, see previous log messages"
+            logger.error(f"Compare failed: {detail}")
+        raise SystemExit(1) from None

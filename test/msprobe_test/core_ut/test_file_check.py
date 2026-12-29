@@ -56,21 +56,21 @@ class TestFileCheckUtil(TestCase):
             check_path_length(path)
         self.assertEqual(str(context.exception),
                          FileCheckException.err_strs.get(FileCheckException.ILLEGAL_PATH_ERROR))
-        mock_logger_error.assert_called_with("The file path length exceeds limit.")
+        mock_logger_error.assert_called_with(f"The file path length exceeds limit: {path}")
 
         path = "P" * (FileCheckConst.FILE_NAME_LENGTH + 1)
         with self.assertRaises(FileCheckException) as context:
             check_path_length(path)
         self.assertEqual(str(context.exception),
                          FileCheckException.err_strs.get(FileCheckException.ILLEGAL_PATH_ERROR))
-        mock_logger_error.assert_called_with("The file path length exceeds limit.")
+        mock_logger_error.assert_called_with(f"The file path length exceeds limit: {path}")
 
         path = "P" * (FileCheckConst.FILE_NAME_LENGTH - 5)
         with self.assertRaises(FileCheckException) as context:
             check_path_length(path, name_length=FileCheckConst.FILE_NAME_LENGTH - 6)
         self.assertEqual(str(context.exception),
                          FileCheckException.err_strs.get(FileCheckException.ILLEGAL_PATH_ERROR))
-        mock_logger_error.assert_called_with("The file path length exceeds limit.")
+        mock_logger_error.assert_called_with(f"The file path length exceeds limit: {path}")
 
     @patch.object(logger, "error")
     def test_check_path_exists(self, mock_logger_error):
@@ -190,4 +190,4 @@ class TestFileCheckUtil(TestCase):
                 check_path_type(file_path, FileCheckConst.DIR)
             self.assertEqual(str(context.exception),
                              FileCheckException.err_strs.get(FileCheckException.INVALID_FILE_ERROR))
-        mock_logger_error.assert_called_with(f"The {file_path} should be a dictionary!")
+        mock_logger_error.assert_called_with(f"The {file_path} should be a directory!")

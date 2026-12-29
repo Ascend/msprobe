@@ -28,11 +28,12 @@ import numpy as np
 import pandas as pd
 import torch
 
+from msprobe.core.common.exceptions import FileCheckException
 from msprobe.core.common.file_utils import load_json
 from msprobe.core.common.const import CompareConst, Const
 from msprobe.core.common.utils import CompareException
 from msprobe.core.compare.acc_compare import ModeConfig, MappingConfig, MappingDict, Comparator, ParseData, \
-    ProcessDf, Match, CreateTable, CalcStatsDiff
+    ProcessDf, Match, CreateTable, CalcStatsDiff, setup_comparison
 from msprobe.core.compare.stats_diff_calc import ValType, ALL_TYPES
 import unittest
 
@@ -332,6 +333,21 @@ def generate_pt(base_dir):
     data_path = os.path.join(base_dir, 'Functional.linear.0.forward.input.0.pt')
     data = torch.Tensor([1, 2, 3, 4])
     torch.save(data, data_path)
+
+
+class TestSetupComparisonErrors(unittest.TestCase):
+    def test_setup_preserves_path_errors(self):
+        with tempfile.TemporaryDirectory() as root:
+            dump = os.path.join(root, "dump.json")
+            with open(dump, "w", encoding="utf-8") as stream:
+                json.dump({"task": "tensor", "data": {}}, stream)
+            for output, detail in [("out", "dump_tensor_data"), ("out dir", "out dir")]:
+                with self.subTest(output=output), self.assertRaises(CompareException) as caught:
+                    setup_comparison({"npu_path": dump, "bench_path": dump}, os.path.join(root, output))
+                self.assertEqual(caught.exception.code, CompareException.INVALID_PATH_ERROR)
+                self.assertIsInstance(caught.exception.__cause__, FileCheckException)
+                self.assertIn(detail, caught.exception.error_info)
+                self.assertTrue(caught.exception.already_logged)
 
 
 class TestUtilsMethods(unittest.TestCase):

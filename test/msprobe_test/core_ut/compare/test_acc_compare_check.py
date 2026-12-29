@@ -182,28 +182,14 @@ class TestCheckConsistentParam(unittest.TestCase):
         # 断言
         mock_logger.error.assert_not_called()
 
-    @patch('msprobe.core.compare.check.logger')
-    def test_consistent_check_true_invalid_backend(self, mock_logger):
-        """
-        场景 4: consistent_check 为 True, backend 非法
-        预期：抛出 CompareException，且 logger.error 被调用
-        """
-        invalid_backend = "other"
-
-        # 断言：抛出特定异常
-        with self.assertRaises(CompareException) as context:
-            check_consistent_param(consistent_check=True, backend=invalid_backend)
-
-        # 断言：异常中的错误码正确
-        self.assertEqual(context.exception.code, CompareException.INVALID_PARAM_ERROR)
-
-        # 断言：logger.error 被调用了一次
-        mock_logger.error.assert_called_once()
-
-        # 断言：日志内容包含关键信息 (可选，确保日志内容符合预期)
-        call_args = mock_logger.error.call_args[0][0]
-        self.assertIn("consistent_check", call_args)
-        self.assertIn(invalid_backend, call_args)
+    def test_consistent_check_true_invalid_backend(self):
+        for backend in ("", "other"):
+            with self.subTest(backend=backend), self.assertRaises(CompareException) as caught:
+                check_consistent_param(True, backend)
+            self.assertEqual(caught.exception.code, CompareException.INVALID_PARAM_ERROR)
+            message = str(caught.exception)
+            for value in ("--consistent_check", "--backend", Const.FSDP, Const.MEGATRON, repr(backend)):
+                self.assertIn(value, message)
 
 
 class TestSetupComparisonStructure(unittest.TestCase):

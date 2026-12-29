@@ -49,6 +49,7 @@ from msprobe.core.common.utils import (
     add_time_with_json,
 )
 from msprobe.core.compare.check import (
+    FILE_ERROR_CODE_MAP,
     check_dump_json_str,
     check_stack_json_str,
     cross_dtype_mapping,
@@ -1861,6 +1862,8 @@ def setup_comparison(input_param, output_path, **kwargs) -> ComparisonConfig:
 
         return config
 
-    except (CompareException, FileCheckException) as error:
-        logger.error('Compare failed. Please check the arguments and do it again!')
-        raise CompareException(error.code) from error
+    except FileCheckException as error:
+        code = FILE_ERROR_CODE_MAP.get(error.code, CompareException.UNKNOWN_ERROR)
+        raise CompareException(
+            code, error.logged_message or str(error), already_logged=bool(error.logged_message)
+        ) from error
