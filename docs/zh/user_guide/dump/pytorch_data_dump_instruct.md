@@ -1292,7 +1292,7 @@ debugger.restore_custom_api(module, api)
 **函数原型**
 
 ```python
-seed_all(seed=1234, mode=False, rm_dropout=False, is_enhanced=False)
+seed_all(seed=1234, mode=False, rm_dropout=False, is_enhanced=False, use_cpu=False)
 ```
 
 **参数说明**
@@ -1303,6 +1303,7 @@ seed_all(seed=1234, mode=False, rm_dropout=False, is_enhanced=False)
   该参数设置为True后，工具会自动将`torch.nn.functional.dropout`、`torch.nn.functional.dropout2d`、`torch.nn.functional.dropout3d`、`torch.nn.Dropout`、`torch.nn.Dropout2d`、`torch.nn.Dropout3d`
   的接口参数p置为0，以避免因随机dropout造成的网络随机性。注意：通过rm_dropout控制dropout失效需要在初始化dropout实例前调用才能生效。
 - is_enhanced：增强随机性固定的开关。可配置True或False，默认为False，非必选。参数示例：is_enhanced=True。开启该功能后，将进一步固定PyTorch、NumPy以及Python内置随机数生成器的状态。在同一个进程或不同进程中多次执行相同的随机性API，每次生成的随机值都完全相同。这有助于在更复杂的随机场景下实现严格的可复现性。
+- `use_cpu` 用于跨设备（CPU、GPU 和 NPU）固定随机数，默认为 `False`。设为 `True` 时，先在 CPU 上生成随机张量，再将其传到目标设备。该功能仅固定随机输入，后续算子的计算结果可能因设备或 CPU 架构而异。
 
 **返回值说明**
 

@@ -34,9 +34,11 @@ from msprobe.pytorch.reproducibility.common import (
     get_rank_id,
     rename_csv,
 )
+from msprobe.pytorch.reproducibility.cpu_random import CpuRandom
 
 
 class GlobalRandomApiProcessor:
+    _torch_libraries = ("torch_random", "tensor_random")
     _instance = None
     _has_fixed = False
     _has_saved = False
@@ -56,11 +58,13 @@ class GlobalRandomApiProcessor:
         self.api_dict = load_yaml(self.yaml_path)
         self.reset_state = False
         self.state = None
+        self.cpu_random = None
         self.enable_dump = False
         self.rank = None
         self.csv_path = None
         self.api_count = defaultdict(int)
         self._original_funcs = {}
+        self._wrappers = {}
         self._initialized = True
 
     @staticmethod
@@ -120,51 +124,67 @@ class GlobalRandomApiProcessor:
         logger.debug(f"The {api_name} has been written to {self.csv_path}.")
 
     def _create_wrapper(self, api_name: str, library: str, origin_func: Callable) -> Callable:
-        is_method = library in Const.METHOD_LIST
-        if is_method:
+        @functools.wraps(origin_func)
+        def wrapper(*args, **kwargs):
+            # A debugger can keep calling an old wrapper after we unpatch.
+            if not wrapper._msprobe_active:
+                return origin_func(*args, **kwargs)
+            if self.reset_state:
+                self._set_state(self.state)
+            try:
+                if self.cpu_random is not None and library in self._torch_libraries:
+                    result = self.cpu_random.run(api_name, origin_func, args, kwargs, self.reset_state)
+                else:
+                    result = origin_func(*args, **kwargs)
+            finally:
+                if self.reset_state:
+                    self._set_state(self.state)
+            if self.enable_dump:
+                self._write_stack(api_name, library)
+            return result
 
-            @functools.wraps(origin_func)
-            def wrapper(obj, *args, **kwargs):
-                if self.reset_state:
-                    self._set_state(self.state)
-                result = origin_func(obj, *args, **kwargs)
-                if self.reset_state:
-                    self._set_state(self.state)
-                if self.enable_dump:
-                    self._write_stack(api_name, library)
-                return result
-        else:
-
-            @functools.wraps(origin_func)
-            def wrapper(*args, **kwargs):
-                if self.reset_state:
-                    self._set_state(self.state)
-                result = origin_func(*args, **kwargs)
-                if self.reset_state:
-                    self._set_state(self.state)
-                if self.enable_dump:
-                    self._write_stack(api_name, library)
-                return result
-
+        wrapper._msprobe_active = True
         return wrapper
 
     def _patch_functions(self, library: str, func_names: List[str], module) -> None:
         for name in func_names:
-            if hasattr(module, name):
+            key = (library, name)
+            if key not in self._original_funcs and hasattr(module, name):
                 origin_func = getattr(module, name)
-                self._original_funcs[(library, name)] = origin_func
                 wrapped_func = self._create_wrapper(api_name=name, library=library, origin_func=origin_func)
                 setattr(module, name, wrapped_func)
+                self._original_funcs[key] = origin_func
+                self._wrappers[key] = wrapped_func
 
     def _patch(self) -> None:
-        if GlobalRandomApiProcessor._has_patched:
-            return
+        torch_only = self.cpu_random is not None and not (self.reset_state or self.enable_dump)
         for library_name, func_names in self.api_dict.items():
-            self._patch_functions(library_name, func_names, Const.API_MAPPING[library_name])
+            if torch_only and library_name not in self._torch_libraries:
+                self._unpatch_functions(library_name, func_names, Const.API_MAPPING[library_name])
+            else:
+                self._patch_functions(library_name, func_names, Const.API_MAPPING[library_name])
         GlobalRandomApiProcessor._has_patched = True
 
-    def fix_random_state(self) -> None:
-        if GlobalRandomApiProcessor._has_fixed:
+    @classmethod
+    def configure(cls, seed: int, is_enhanced: bool, use_cpu: bool) -> None:
+        if not (use_cpu or is_enhanced or cls._has_patched):
+            return
+        # A new seed must replace both the per-device streams and the enhanced snapshot.
+        processor = cls()
+        processor.cpu_random = CpuRandom(seed) if use_cpu else None
+        if is_enhanced:
+            processor.fix_random_state(refresh=True)
+        else:
+            processor.unfix_random_state()
+
+    def _sync_patches(self) -> None:
+        if self.reset_state or self.enable_dump or self.cpu_random is not None:
+            self._patch()
+        else:
+            self._unpatch()
+
+    def fix_random_state(self, refresh=False) -> None:
+        if GlobalRandomApiProcessor._has_fixed and not refresh:
             return
         self.reset_state = True
         self.state = self._get_state()
@@ -184,8 +204,12 @@ class GlobalRandomApiProcessor:
         for name in func_names:
             key = (library, name)
             if key in self._original_funcs:
-                setattr(module, name, self._original_funcs[key])
-                del self._original_funcs[key]
+                original = self._original_funcs.pop(key)
+                wrapped = self._wrappers.pop(key)
+                wrapped._msprobe_active = False
+                # Leave wrappers installed by other tools intact.
+                if getattr(module, name, None) is wrapped:
+                    setattr(module, name, original)
 
     def _unpatch(self) -> None:
         if not GlobalRandomApiProcessor._has_patched:
@@ -198,8 +222,7 @@ class GlobalRandomApiProcessor:
         self.reset_state = False
         self.state = None
         GlobalRandomApiProcessor._has_fixed = False
-        if not GlobalRandomApiProcessor._has_saved:
-            self._unpatch()
+        self._sync_patches()
 
     def unsave_random_api(self) -> None:
         self.enable_dump = False
@@ -207,10 +230,10 @@ class GlobalRandomApiProcessor:
         self.csv_path = None
         self.api_count = defaultdict(int)
         GlobalRandomApiProcessor._has_saved = False
-        if not GlobalRandomApiProcessor._has_fixed:
-            self._unpatch()
+        self._sync_patches()
 
     def unpatch(self) -> None:
+        self.cpu_random = None
         self.reset_state = False
         self.state = None
         self.enable_dump = False

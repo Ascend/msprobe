@@ -160,8 +160,9 @@ Parameter description:
 |--|--|--|
 |seed  |Random number seed. The default value is `1234`. |    No |
 |mode  |Deterministic computation mode. The value can be `True` or `False` (default). This mode includes both operator computation determinism and communication determinism. |    No |
-|rm_dropout |Switch for controlling dropout invalidation or validation. After this function is enabled, the dropout probability is automatically set to `0`. The value can be `True` (default) or `False`. |     No |
+|rm_dropout |Switch for controlling dropout invalidation or validation. After this function is enabled, the dropout probability is automatically set to `0`. The value can be `True` or `False` (default). |     No |
 |is_enhanced|(Optional) Switch for enhancing randomness fixing. The value can be `True` or `False` (default), for example, `is_enhanced=True`. After it is enabled, the status of the built-in random number generators of PyTorch, NumPy, and Python is further fixed. When the same random API is executed multiple times in the same process or different processes, the random values generated each time can be the same. This helps achieve strict reproducibility in more complex random scenarios.|No|
+|use_cpu| Set to `True` to reproduce random numbers across CPUs, GPUs, and NPUs (default `False`). The tool generates random tensors on the CPU and transfers them to the target device. This option only controls random inputs. Results of subsequent operations may vary across devices or CPU architectures.| No|
 
 ### 4.3 Selecting Bad Cases
 

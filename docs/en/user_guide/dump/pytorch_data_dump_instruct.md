@@ -1292,7 +1292,7 @@ Controls randomness in the model network. It supports fixed random seeds and ena
 **Prototype**
 
 ```python
-seed_all(seed=1234, mode=False, rm_dropout=False, is_enhanced=False)
+seed_all(seed=1234, mode=False, rm_dropout=False, is_enhanced=False, use_cpu=False)
 ```
 
 **Parameters**
@@ -1303,6 +1303,7 @@ seed_all(seed=1234, mode=False, rm_dropout=False, is_enhanced=False)
   If this parameter is set to **True**, the tool automatically sets the **p** parameter of `torch.nn.functional.dropout`, `torch.nn.functional.dropout2d`, `torch.nn.functional.dropout3d`, `torch.nn.Dropout`, `torch.nn.Dropout2d`, and `torch.nn.Dropout3d` to **0**.
   This avoid network randomness caused by random dropout. Note: **rm_dropout** can be called to control dropout invalidation only before the dropout instance is initialized.
 - **is_enhanced**: (optional) switch for enhanced randomness fixation. The value can be **True** or **False** (default), for example, **is_enhanced=True**. After it is enabled, the status of the built-in random number generators of PyTorch, NumPy, and Python is further fixed. When the same randomness API is executed multiple times in the same process or different processes, the random values generated each time can be the same. This helps achieve strict reproducibility in more complex random scenarios.
+- `use_cpu` lets you reproduce random numbers across CPUs, GPUs, and NPUs (default `False`). When set to `True`, the tool generates random tensors on the CPU and transfers them to the target device. This option only controls random inputs. Results of subsequent operations may vary across devices or CPU architectures.
 
 **Returns**
 

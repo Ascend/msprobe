@@ -133,7 +133,8 @@ seed_all(seed=1234, mode=True, rm_dropout=True)
 | ---  | --- | --- |
 |seed| 可选 | 随机数种子。默认值为`1234`。|
 |mode| 可选 | 确定性计算模式。可配置`True`或`False`，默认值为`False`。该模式同时包含算子计算确定性和通信确定性。|
-|rm_dropout| 可选 | 控制`dropout`失效的开关，开启后会自动将`dropout`概率设置为0。可配置`True` 或 `False`，默认值为`True`。|
+|rm_dropout| 可选 | 控制`dropout`失效的开关，开启后会自动将`dropout`概率设置为0。可配置`True` 或 `False`，默认值为`False`。|
+|use_cpu| 可选 | 用于跨设备（CPU、GPU 和 NPU）固定随机数，默认为 `False`。设为 `True` 时，先在 CPU 上生成随机张量，再将其传到目标设备。该功能仅固定随机输入，后续算子的计算结果可能因设备或 CPU 架构而异。|
 
 **固定随机数范围：**
 `seed_all`函数可固定随机数的范围如下表。

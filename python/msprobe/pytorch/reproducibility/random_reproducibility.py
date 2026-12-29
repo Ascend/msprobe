@@ -27,8 +27,8 @@ from msprobe.pytorch.reproducibility.common import gpu_available, npu_available,
 from msprobe.pytorch.reproducibility.random_api_processor import GlobalRandomApiProcessor
 
 
-def set_reproducibility(seed=1234, is_deterministic=False, is_enhanced=False):
-    check_arguments(seed, is_deterministic, is_enhanced)
+def set_reproducibility(seed=1234, is_deterministic=False, is_enhanced=False, use_cpu=False):
+    check_arguments(seed, is_deterministic, is_enhanced, use_cpu)
 
     # python package
     random.seed(seed)
@@ -62,11 +62,9 @@ def set_reproducibility(seed=1234, is_deterministic=False, is_enhanced=False):
         if cuda_version and version.parse(cuda_version) >= version.parse("10.2"):
             os.environ['CUBLAS_WORKSPACE_CONFIG'] = ":4096:8"
 
-    # fix random state
     if is_enhanced:
         logger.info("The random state fixation function is enabled.")
-        processor = GlobalRandomApiProcessor()
-        processor.fix_random_state()
+    GlobalRandomApiProcessor.configure(seed, is_enhanced, use_cpu)
 
 
 def random_save(output_path="./output"):

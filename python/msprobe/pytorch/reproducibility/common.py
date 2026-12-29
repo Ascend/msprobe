@@ -29,7 +29,6 @@ from msprobe.pytorch.common.log import logger
 
 
 class Const:
-    METHOD_LIST = ["tensor_random"]
     API_MAPPING = {
         "python_random": random,
         "numpy_random": np.random,
@@ -89,7 +88,7 @@ def rename_csv(old_csv_path, rank_id):
     return new_csv_path
 
 
-def check_arguments(seed, is_deterministic, is_enhanced):
+def check_arguments(seed, is_deterministic, is_enhanced, use_cpu=False):
     if is_int(seed):
         if seed < 0 or seed > 2**32 - 1:
             logger.error("The seed must be between 0 and 2**32 - 1.")
@@ -103,3 +102,6 @@ def check_arguments(seed, is_deterministic, is_enhanced):
     if not isinstance(is_enhanced, bool):
         logger.error("The is_enhanced must be bool.")
         raise MsprobeException(MsprobeException.INVALID_PARAM_ERROR, "the is_enhanced must be bool.")
+    if not isinstance(use_cpu, bool):
+        logger.error("The use_cpu parameter must be bool.")
+        raise MsprobeException(MsprobeException.INVALID_PARAM_ERROR, "use_cpu must be bool.")

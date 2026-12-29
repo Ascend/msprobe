@@ -46,12 +46,10 @@ from msprobe.pytorch.reproducibility.common import (
 
 
 class TestConst(unittest.TestCase):
-
-    def test_method_list_contains_tensor_random(self):
-        self.assertIn("tensor_random", Const.METHOD_LIST)
+    TENSOR_RANDOM = "tensor_random"
 
     def test_api_mapping_keys(self):
-        expected_keys = {"python_random", "numpy_random", "torch_random", "tensor_random"}
+        expected_keys = {"python_random", "numpy_random", "torch_random", self.TENSOR_RANDOM}
         self.assertEqual(set(Const.API_MAPPING.keys()), expected_keys)
 
     def test_api_mapping_python_random(self):
@@ -64,7 +62,7 @@ class TestConst(unittest.TestCase):
         self.assertIs(Const.API_MAPPING["torch_random"], torch)
 
     def test_api_mapping_tensor_random(self):
-        self.assertIs(Const.API_MAPPING["tensor_random"], torch.Tensor)
+        self.assertIs(Const.API_MAPPING[self.TENSOR_RANDOM], torch.Tensor)
 
     def test_csv_header(self):
         self.assertEqual(Const.CSV_HEADER, [['api_name', 'stack']])

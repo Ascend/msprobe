@@ -128,55 +128,62 @@ def remove_dropout():
         from torch import _VF
         from torch.overrides import has_torch_function_unary, handle_torch_function
 
+        # Keep PyTorch's public input= keyword on all three replacements.
         def function_dropout(
-            input_tensor: torch.Tensor, p: float = 0.5, training: bool = True, inplace: bool = False
+            input: torch.Tensor,  # pylint: disable=redefined-builtin
+            p: float = 0.5,
+            training: bool = True,
+            inplace: bool = False,
         ) -> torch.Tensor:
-            if has_torch_function_unary(input_tensor):
+            if has_torch_function_unary(input):
                 return handle_torch_function(
-                    function_dropout, (input_tensor,), input_tensor, p=0.0, training=training, inplace=inplace
+                    function_dropout, (input,), input, p=0.0, training=training, inplace=inplace
                 )
             if p < 0.0 or p > 1.0:
                 raise ValueError("dropout probability has to be between 0 and 1, but got {}".format(p))
-            return _VF.dropout_(input_tensor, 0.0, training) if inplace else _VF.dropout(input_tensor, 0.0, training)
+            return _VF.dropout_(input, 0.0, training) if inplace else _VF.dropout(input, 0.0, training)
 
         def function_dropout2d(
-            input_tensor: torch.Tensor, p: float = 0.5, training: bool = True, inplace: bool = False
+            input: torch.Tensor,  # pylint: disable=redefined-builtin
+            p: float = 0.5,
+            training: bool = True,
+            inplace: bool = False,
         ) -> torch.Tensor:
-            if has_torch_function_unary(input_tensor):
+            if has_torch_function_unary(input):
                 return handle_torch_function(
-                    function_dropout2d, (input_tensor,), input_tensor, p=0.0, training=training, inplace=inplace
+                    function_dropout2d, (input,), input, p=0.0, training=training, inplace=inplace
                 )
             if p < 0.0 or p > 1.0:
                 raise ValueError("dropout probability has to be between 0 and 1, but got {}".format(p))
-            return (
-                _VF.feature_dropout_(input_tensor, 0.0, training)
-                if inplace
-                else _VF.feature_dropout(input_tensor, 0.0, training)
-            )
+            return _VF.feature_dropout_(input, 0.0, training) if inplace else _VF.feature_dropout(input, 0.0, training)
 
         def function_dropout3d(
-            input_tensor: torch.Tensor, p: float = 0.5, training: bool = True, inplace: bool = False
+            input: torch.Tensor,  # pylint: disable=redefined-builtin
+            p: float = 0.5,
+            training: bool = True,
+            inplace: bool = False,
         ) -> torch.Tensor:
-            if has_torch_function_unary(input_tensor):
+            if has_torch_function_unary(input):
                 return handle_torch_function(
-                    function_dropout3d, (input_tensor,), input_tensor, p=0.0, training=training, inplace=inplace
+                    function_dropout3d, (input,), input, p=0.0, training=training, inplace=inplace
                 )
             if p < 0.0 or p > 1.0:
                 raise ValueError("dropout probability has to be between 0 and 1, but got {}".format(p))
-            return (
-                _VF.feature_dropout_(input_tensor, 0.0, training)
-                if inplace
-                else _VF.feature_dropout(input_tensor, 0.0, training)
-            )
+            return _VF.feature_dropout_(input, 0.0, training) if inplace else _VF.feature_dropout(input, 0.0, training)
 
         F.dropout = function_dropout
         F.dropout2d = function_dropout2d
         F.dropout3d = function_dropout3d
 
 
-def seed_all(seed=1234, mode=False, rm_dropout=False, is_enhanced=False):
+def seed_all(seed=1234, mode=False, rm_dropout=False, is_enhanced=False, use_cpu=False):
+    """Set the seed and sampling modes for this process.
+
+    Each call applies both is_enhanced and use_cpu anew. Calling seed_all(seed)
+    alone returns to ordinary sampling on the original devices.
+    """
     check_seed_all(seed, mode, rm_dropout)
-    set_reproducibility(seed=seed, is_deterministic=mode, is_enhanced=is_enhanced)
+    set_reproducibility(seed=seed, is_deterministic=mode, is_enhanced=is_enhanced, use_cpu=use_cpu)
     if rm_dropout:
         remove_dropout()
 
