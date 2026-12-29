@@ -334,6 +334,34 @@ class TestTensorCheckers(unittest.TestCase):
 
         self.assertEqual(get_cell(output_row, TENSOR_HEADER, CompareConst.RESULT), ResultLevel.ERROR)
 
+    def test_one_thousandth_checker_reports_output_in_documented_gap(self):
+        """#798: input > 0.9 且 output < 0.6 应标 error（原实现误用 0.1，0.1~0.6 被漏判）。"""
+        input_row = make_row(TENSOR_HEADER, "net.input.0", {
+            CompareConst.ONE_THOUSANDTH_ERR_RATIO: "95.00%",
+        })
+        output_row = make_row(TENSOR_HEADER, "net.output.0", {
+            CompareConst.ONE_THOUSANDTH_ERR_RATIO: "50.00%",
+        })
+        api_data = ApiData(CompareMode.TENSOR.value, [input_row, output_row])
+
+        OneThousandthErrChecker().run(api_data, IgnoreInfo.NO_IGNORE, Const.PT_FRAMEWORK)
+
+        self.assertEqual(get_cell(output_row, TENSOR_HEADER, CompareConst.RESULT), ResultLevel.ERROR)
+
+    def test_one_thousandth_checker_output_at_threshold_stays_pass(self):
+        """#798: 判定为严格小于 0.6，output 正好 0.6 不应标 error。"""
+        input_row = make_row(TENSOR_HEADER, "net.input.0", {
+            CompareConst.ONE_THOUSANDTH_ERR_RATIO: "95.00%",
+        })
+        output_row = make_row(TENSOR_HEADER, "net.output.0", {
+            CompareConst.ONE_THOUSANDTH_ERR_RATIO: "60.00%",
+        })
+        api_data = ApiData(CompareMode.TENSOR.value, [input_row, output_row])
+
+        OneThousandthErrChecker().run(api_data, IgnoreInfo.NO_IGNORE, Const.PT_FRAMEWORK)
+
+        self.assertEqual(get_cell(output_row, TENSOR_HEADER, CompareConst.RESULT), ResultLevel.PASS)
+
     def test_one_thousandth_checker_without_output_does_nothing(self):
         input_row = make_row(TENSOR_HEADER, "net.input.0", {
             CompareConst.ONE_THOUSANDTH_ERR_RATIO: "95.00%",

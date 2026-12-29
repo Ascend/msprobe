@@ -525,7 +525,7 @@ Special scenarios:
 
    If the dump data contains 0 or NaN, it is normal that the maximum relative error in the comparison result is inf or NaN.
 
-5. `One Thousandth Err Ratio` (proportion of elements with a relative error less than 0.1%) and `Five Thousandth Err Ratio` (proportion of elements with a relative error less than 0.5%): percentage of elements in the NPU's tensor for which the relative error, when compared element-wise against the corresponding benchmark data, is less than 0.1% and less than 0.5%, respectively. These two metrics are used only as a reference for the precision degradation trend and are not used to determine whether the precision meets the requirements.
+5. `One Thousandth Err Ratio` (proportion of elements with a relative error less than 0.1%) and `Five Thousandth Err Ratio` (proportion of elements with a relative error less than 0.5%): percentage of elements in the NPU's tensor for which the relative error, when compared element-wise against the corresponding benchmark data, is less than 0.1% and less than 0.5%, respectively. Apart from the error rule above for `One Thousandth Err Ratio` (input/parameters > 0.9 and output < 0.6), these two metrics are used only as a reference for the precision degradation trend.
 
 ## Multi-Rank Data Aggregation
 
