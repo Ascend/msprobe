@@ -10,7 +10,7 @@ KV Trace 记录请求标识、缓存块编号、token 位置和读写槽位，�
 
 **安装 msProbe**
 
-在部署 vLLM 的 Python 环境中执行以下命令，从源码安装 msProbe：
+在 vLLM 服务及各 Worker 使用的 Python 环境中从源码安装 msProbe。vLLM 通过 `vllm.general_plugins` 加载 `msprobe_kv_guard`。如果设置了 `VLLM_PLUGINS`，请保留已有插件并加入 `msprobe_kv_guard`。
 
 ```shell
 git clone https://gitcode.com/Ascend/msprobe.git -b 26.3.0
@@ -20,7 +20,7 @@ pip install --no-deps .
 
 **约束**
 
-- 本功能适用于 vLLM Ascend v0.34.0 及以上版本，支持 Eager 和图模式。
+- 本功能适用于 vLLM Ascend v0.33，支持 Eager 和图模式。暂不支持更高版本。
 - 模型推理采用 Model Runner V2（MRV2），在启动前配置 `VLLM_USE_V2_MODEL_RUNNER=1`。
 
 ## 功能介绍
@@ -149,14 +149,14 @@ grep -F '"req-1"' server.log
 
 按 `kv.bind → kv.write / kv.read → boundary` 阅读同轮记录：
 
-1. 从 `kv.bind` 确认请求、token 预算和所属 KV Cache 组的 `block_ids`。查看持续调度的请求时，将前序块列表与 `scheduled_cached_reqs.new_block_ids` 合并，得到当前块列表；查看 `resumed_req_ids` 中的恢复请求时，使用本轮块列表。
+1. 从 `kv.bind` 确认请求、token 预算和所属 KV Cache 组的 `block_ids`。查看持续调度的请求时，将前序块列表与 `scheduled_cached_reqs.new_block_ids` 合并，得到当前块列表；请求恢复时，使用本轮 `scheduled_new_reqs` 中该请求的 `block_ids`。
 2. 从 `kv.write` 的 `req_ids` 和 `query_start_loc` 找到请求对应的 token 区间，对照 `positions` 与 `slot_mapping`。
 3. 从 `kv.read` 查看同一请求、rank、组号的 `block_table` 和 `seq_lens`。`block_size` 与 `kernel_block_size` 相同时，可直接对照缓存块编号；两者有差异时，先按各自块大小换算。
 4. 从结果 `boundary` 查看请求和输出 token 数。`worker.output` 的 `phase=observed` 表示 Worker 已观察到结果，服务最终状态结合校验日志与异常堆栈判断。
 
 在[日志格式与示例](#kv_trace_log_example)中，单卡的块大小为 16，位置 0、1 位于 block 5，对应 slot 为 `5 × 16 + 0 = 80`、`5 × 16 + 1 = 81`。`seq_lens=[2]` 表示该请求本轮序列长度为 2。
 
-对于两种块大小有差异的单卡场景，例如 `block_size=16`、`kernel_block_size=8`，调度 block 5 对应 `block_table` 中的两个块 10、11，分别覆盖槽位 80～87、88～95。此时将 `block_ids=[[5]]` 与 `block_table=[[10,11]]` 对照，位置 0、1 的写入槽位仍为 80、81。
+分析块大小不同的历史记录时，例如 `block_size=16`、`kernel_block_size=8`，调度 block 5 对应 `block_table` 中的两个块 10、11，分别覆盖槽位 80～87、88～95。此时将 `block_ids=[[5]]` 与 `block_table=[[10,11]]` 对照，位置 0、1 的写入槽位仍为 80、81。
 
 使用滑动窗口（只保留最近一段上下文）时，`block_table` 中超出窗口的旧前缀可用 0 占位；结合当前 `positions` 和校验日志分析这些项。
 
@@ -180,7 +180,7 @@ grep -F '"req-1"' server.log
 
 | 场景 | 分析要点 |
 | --- | --- |
-| 抢占、恢复、复制、清零 | 从 `kv.bind` 查看 `preempted_req_ids`、`resumed_req_ids`、`kv_cache_block_copies`、`new_block_ids_to_zero`，结合前后轮绑定分析 |
+| 抢占、恢复、复制、清零 | 从 `kv.bind` 查看 `preempted_req_ids`、`scheduled_new_reqs`、`kv_cache_block_copies`、`new_block_ids_to_zero`，结合前后轮绑定分析 |
 | DP 陪跑 | 查看 `evidence=dummy_plan` 的 `slot_count`（槽位总数）、`non_pad_slots`（`[索引,值]` 列表，PAD 项省略）。普通陪跑的槽位均为 PAD，`non_pad_slots` 为空 |
 | 空块重定向预热 | 在 `evidence=dummy_plan` 的记录中，`allow_null_block=true` 表示允许将预热写入重定向到保留空块。检查 `non_pad_slots` 中的槽位是否在 `0 <= slot < block_size` 范围内 |
 | 投机解码（生成并验证候选 token） | 对照 `kv.bind` 的 `speculative` 预算与 `evidence=sample_postprocess` 的 `num_sampled`（采样数）、`num_rejected`（拒绝数）、`query_start_loc`。`association=current_step` 表示当前轮结果，`observed_call_only` 表示仅记录本次调用，此时 `trace_id=null` |

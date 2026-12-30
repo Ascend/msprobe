@@ -10,7 +10,7 @@ KV Trace records request identifiers, cache block IDs, token positions, and read
 
 **msProbe Installation**
 
-Run the following commands in the Python environment where vLLM is deployed to install msProbe from source:
+Install msProbe from source in the Python environments used by the vLLM service and its Workers. vLLM loads `msprobe_kv_guard` through `vllm.general_plugins`. If you set `VLLM_PLUGINS`, add `msprobe_kv_guard` and keep the existing plugins.
 
 ```shell
 git clone https://gitcode.com/Ascend/msprobe.git -b 26.3.0
@@ -20,7 +20,7 @@ pip install --no-deps .
 
 **Constraints**
 
-- The feature supports vLLM Ascend v0.34.0 and later in eager and graph modes.
+- The feature supports eager and graph modes with vLLM Ascend v0.33. Later versions are not supported.
 - Use Model Runner V2 (MRV2) for inference. Set `VLLM_USE_V2_MODEL_RUNNER=1` before starting the service.
 
 ## Function
@@ -149,14 +149,14 @@ Logs from multiple processes can interleave; organize records by their correlati
 
 Read records for the same step as `kv.bind → kv.write / kv.read → boundary`:
 
-1. In `kv.bind`, identify the request, token budget, and `block_ids` for its KV Cache group. For continuing requests, combine the previous block list with `scheduled_cached_reqs.new_block_ids` to obtain the current list. For requests in `resumed_req_ids`, use the current step's block list.
+1. In `kv.bind`, identify the request, token budget, and `block_ids` for its KV Cache group. For continuing requests, combine the previous block list with `scheduled_cached_reqs.new_block_ids` to obtain the current list. For a resumed request, use its `block_ids` in `scheduled_new_reqs` for the current step.
 2. In `kv.write`, use `req_ids` and `query_start_loc` to locate the request's token range, then compare `positions` and `slot_mapping`.
 3. In `kv.read`, inspect `block_table` and `seq_lens` for the same request, rank, and group. When `block_size` equals `kernel_block_size`, compare block IDs directly; when they differ, first convert using the respective block sizes.
 4. In result `boundary` records, inspect requests and output token counts. `phase=observed` at `worker.output` means the Worker has observed a result; assess the final service status together with check logs and exception stacks.
 
 In the single-card [log example](#kv_trace_log_example), the block size is 16 and positions 0 and 1 use block 5. Their slots are `5 × 16 + 0 = 80` and `5 × 16 + 1 = 81`. `seq_lens=[2]` gives a sequence length of 2 for this request in this step.
 
-For a single-card case with different block sizes, such as `block_size=16` and `kernel_block_size=8`, scheduled block 5 corresponds to blocks 10 and 11 in `block_table`, covering slots 80–87 and 88–95. Compare `block_ids=[[5]]` with `block_table=[[10,11]]`; positions 0 and 1 still use write slots 80 and 81.
+For historical records with different block sizes, such as `block_size=16` and `kernel_block_size=8`, scheduled block 5 corresponds to blocks 10 and 11 in `block_table`, covering slots 80–87 and 88–95. Compare `block_ids=[[5]]` with `block_table=[[10,11]]`. Positions 0 and 1 still use write slots 80 and 81.
 
 With a sliding window, which retains only recent context, `block_table` can use 0 for older prefix entries outside the window. Analyze these entries together with the current `positions` and check logs.
 
@@ -180,7 +180,7 @@ Context parallelism distributes long-sequence computation or cache storage acros
 
 | Scenario | Analysis |
 | --- | --- |
-| Preemption, resumption, copying, zeroing | Inspect `preempted_req_ids`, `resumed_req_ids`, `kv_cache_block_copies`, and `new_block_ids_to_zero` in `kv.bind`, together with bindings from surrounding steps |
+| Preemption, resumption, copying, zeroing | Inspect `preempted_req_ids`, `scheduled_new_reqs`, `kv_cache_block_copies`, and `new_block_ids_to_zero` in `kv.bind`, together with bindings from surrounding steps |
 | DP dummy execution | In `evidence=dummy_plan` records, inspect `slot_count` (total slots) and `non_pad_slots` (`[index,value]` entries with PAD entries omitted). Ordinary dummy execution uses PAD slots, leaving `non_pad_slots` empty |
 | Warmup with null-block redirection | In `evidence=dummy_plan` records, `allow_null_block=true` permits warmup writes to be redirected to the reserved null block. Check that the slots in `non_pad_slots` satisfy `0 <= slot < block_size` |
 | Speculative decoding (generate and verify candidate tokens) | Compare `speculative` budgets in `kv.bind` with `num_sampled` (sampled count), `num_rejected` (rejected count), and `query_start_loc` in `evidence=sample_postprocess` records. `association=current_step` identifies current-step results. `observed_call_only` records just this call, with `trace_id=null` |
