@@ -154,7 +154,10 @@ def compare_ops_apply(n_value, b_value, error_flag, err_msg, column_names=None):
         err_msg += msg
         return result_list, err_msg
     results, err_msgs = AlgorithmScheduler.get_instance().compare(n_value, b_value, column_names=column_names)
-    return results, err_msg + "".join(err_msgs)
+    for msg in err_msgs:
+        if CompareConst.ERR_SCALAR_INPUT not in msg or CompareConst.ERR_SCALAR_INPUT not in err_msg:
+            err_msg += msg
+    return results, err_msg
 
 
 class ValidateTensor:

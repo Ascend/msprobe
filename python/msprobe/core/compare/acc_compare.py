@@ -1799,10 +1799,15 @@ class CalcStatsDiff:
 
     def calc_accuracy(self, result_df, header):
         # bench name N/A represents no bench data, err_msg adds "No bench data matched."
-        condition_no_bench = result_df[CompareConst.BENCH_NAME] == CompareConst.N_A
+        bench_names = result_df[CompareConst.BENCH_NAME]
+        condition_no_bench = bench_names == CompareConst.N_A
+        if self.mode_config.dump_mode == Const.SUMMARY:
+            condition_no_bench = bench_names.isna() | bench_names.isin(CompareConst.BENCH_NAME_MISSING_VALUES)
         result_df[condition_no_bench] = result_df[condition_no_bench].fillna(CompareConst.N_A)
         result_df.loc[condition_no_bench, CompareConst.ERROR_MESSAGE] = CompareConst.NO_BENCH
-        condition_req_grad_consist = result_df[CompareConst.NPU_REQ_GRAD] == result_df[CompareConst.BENCH_REQ_GRAD]
+        grad_mismatch = ~condition_no_bench & (
+            result_df[CompareConst.NPU_REQ_GRAD] != result_df[CompareConst.BENCH_REQ_GRAD]
+        )
 
         if self.mode_config.dump_mode == Const.MD5:
             condition_md5_equal = result_df[CompareConst.NPU_MD5] == result_df[CompareConst.BENCH_MD5]
@@ -1812,14 +1817,14 @@ class CalcStatsDiff:
             for stats_index in ['max', 'min', 'mean', 'l2norm']:
                 self.calc_summary_diff(result_df, stats_index)
             result_df.loc[~condition_no_bench, [CompareConst.RESULT, CompareConst.ERROR_MESSAGE]] = ''
-            result_df.loc[~condition_req_grad_consist, CompareConst.ERROR_MESSAGE] += 'Requires_grad inconsistent. '
+            result_df.loc[grad_mismatch, CompareConst.ERROR_MESSAGE] += CompareConst.ERR_REQ_GRAD
         else:
             fill_cols = CompareConst.ALL_COMPARE_INDEX.copy()
             fill_cols.append(CompareConst.ERROR_MESSAGE)
             result_df.loc[~condition_no_bench, fill_cols] = (
                 ''  # 默认填充'', df默认省缺值为nan，不便后续处理，容易出现意外情况
             )
-            result_df.loc[~condition_req_grad_consist, CompareConst.ERROR_MESSAGE] = 'Requires_grad inconsistent. '
+            result_df.loc[grad_mismatch, CompareConst.ERROR_MESSAGE] = CompareConst.ERR_REQ_GRAD
 
         return result_df[header]
 

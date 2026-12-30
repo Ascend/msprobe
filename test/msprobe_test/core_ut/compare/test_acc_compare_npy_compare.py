@@ -15,6 +15,7 @@
 # -------------------------------------------------------------------------
 
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from msprobe.core.common.const import CompareConst
@@ -229,6 +230,15 @@ class TestErrorValueProcess(unittest.TestCase):
 
 
 class TestCompareOpsApply(unittest.TestCase):
+    def test_scalar_hint_is_not_repeated_per_metric(self):
+        hint = CompareConst.ERR_SCALAR_INPUT + " 'Cosine', 'EucDist'. "
+        x = np.array(1.)
+        self.assertEqual(compare_ops_apply(x, x, False, hint)[1], hint)
+        self.assertEqual(compare_ops_apply(x, x, False, "upstream ")[1], "upstream " + CompareConst.ERR_SCALAR_INPUT)
+        with patch("msprobe.core.compare.npy_compare.AlgorithmScheduler.get_instance") as scheduler:
+            scheduler.return_value.compare.return_value = ([], [hint, hint, "other"])
+            self.assertEqual(compare_ops_apply(x, x, False, "")[1], hint + "other")
+
     def test_compare_ops_apply_normal(self):
         n_value = np.array([1.0, 1.0])
         b_value = np.array([1.0, 1.0])

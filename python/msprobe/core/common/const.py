@@ -849,6 +849,7 @@ class CompareConst:
 
     # dtype match
 
+    NON_TENSOR_DTYPES = frozenset(('torch.Size', 'slice', 'ellipsis', 'torch.ProcessGroup'))
     DTYPE_MATCH_GROUPS = [
         {Const.FLOAT16, Const.FLOAT32, Const.FLOAT64, Const.BFLOAT16},
         {Const.TORCH_FLOAT16, Const.TORCH_FLOAT32, Const.TORCH_FLOAT64, Const.TORCH_BFLOAT16},
@@ -899,6 +900,8 @@ class CompareConst:
     FALSE = 'FALSE'
     SKIP = 'SKIP'
     N_A = 'N/A'
+    BENCH_NAME_MISSING_VALUES = ('', N_A, NAN, 'nan')
+    MISSING_VALUES = (*BENCH_NAME_MISSING_VALUES, 'None')
     INF = 'inf'
     NEG_INF = '-inf'
     BFLOAT16_MIN = -3.3895313892515355e38
@@ -916,7 +919,9 @@ class CompareConst:
     ACCURACY_CHECK_UNMATCH = "Unmatched"
 
     # error message
+    ERR_REQ_GRAD = "Requires_grad inconsistent. "
     NO_BENCH = "No bench data matched."
+    NO_MATCHING_TENSOR = "No matching tensor data found between NPU and Bench."
 
     # tag compare (compare by user-defined dump tags)
     TAG = "Tag"

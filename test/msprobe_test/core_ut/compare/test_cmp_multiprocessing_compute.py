@@ -20,6 +20,7 @@ import os
 import shutil
 import threading
 import unittest
+from unittest import mock
 
 import pandas as pd
 
@@ -40,7 +41,7 @@ o_data = [['Functional.linear.0.forward.input.0', 'Functional.linear.0.forward.i
            'torch.float32', 'torch.float32', [2, 2], [2, 2], True, True,
            'unsupported', 'unsupported', 'unsupported', 'unsupported', 'unsupported', 'unsupported',
            1, 1, 1, 1, 1, 1, 1, 1,
-           True, 'None', 'NPU does not have data file.', ['-1', '-1'],
+           True, 'None', 'Neither NPU nor Bench has a data file.', ['-1', '-1'],
            [-1, -1]]]
 columns = CompareConst.COMPARE_RESULT_HEADER + [CompareConst.DATA_NAME, CompareConst.DIRTY_VALID_LEN]
 result_df = pd.DataFrame(data, columns=columns)
@@ -199,6 +200,14 @@ class TestCompareRealData(unittest.TestCase):
         self.assertEqual(result, ['unsupported', 'unsupported', 'unsupported', 'unsupported', 'unsupported',
                                   'unsupported', 'NPU does not have data file.'])
 
+    def test_non_tensor_args_do_not_read_files(self):
+        reader = mock.Mock()
+        compare = CompareRealData(reader, ModeConfig(dump_mode=Const.ALL), False)
+        for dtype in ("<class 'bool'>", "int", "None", "slice", "ellipsis", "torch.Size", "torch.ProcessGroup"):
+            info = CompareInfo("Torch.add.0.forward.input.0", "-1", -1, dtype)
+            self.assertEqual(compare.compare_by_op(info, info, {})[-1], "")
+        reader.assert_not_called()
+
     def test_compare_ops(self):
         generate_dump_json(base_dir3)
         generate_stack_json(base_dir3)
@@ -235,7 +244,7 @@ class TestCompareRealData(unittest.TestCase):
         o_data = [['Functional.linear.0.forward.input.0', 'Functional.linear.0.forward.input.0',
                    'torch.float32', 'torch.float32', [2, 2], [2, 2], True, True,
                    'unsupported', 'unsupported', 'unsupported', 'unsupported', 'unsupported', 'unsupported',
-                   1, 1, 1, 1, 1, 1, 1, 1, True, 'None', 'NPU does not have data file.', ['-1', '-1'],
+                   1, 1, 1, 1, 1, 1, 1, 1, True, 'None', 'Neither NPU nor Bench has a data file.', ['-1', '-1'],
                    [21, 21]
                    ]]
         columns = CompareConst.COMPARE_RESULT_HEADER + [CompareConst.DATA_NAME, CompareConst.DIRTY_VALID_LEN]

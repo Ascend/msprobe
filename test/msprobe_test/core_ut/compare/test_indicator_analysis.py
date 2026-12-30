@@ -1,3 +1,4 @@
+import json
 import unittest
 from types import SimpleNamespace
 
@@ -21,6 +22,7 @@ from msprobe.core.compare.indicator_analysis.algorithm import (
 )
 
 from msprobe.core.compare.indicator_analysis.api_data import ApiData
+from msprobe.core.compare.indicator_analysis.calculator import ApiIndicatorCalculator
 
 from msprobe.core.compare.indicator_analysis.utils import (
     AlgorithmResult,
@@ -103,6 +105,45 @@ class TestApiData(unittest.TestCase):
         self.assertEqual(api_data.output_data, [output_row])
         self.assertEqual(get_cell(input_row, SUMMARY_HEADER, CompareConst.RESULT), ResultLevel.PASS)
         self.assertEqual(get_cell(input_row, SUMMARY_HEADER, CompareConst.ERROR_MESSAGE), [])
+
+    def test_missing_bench_variants_skip_grad_check(self):
+        calculator = ApiIndicatorCalculator(Const.SUMMARY, Const.PT_FRAMEWORK)
+        for missing in (None, "", CompareConst.N_A, CompareConst.NAN, "nan", float("nan")):
+            row = make_row(SUMMARY_HEADER, "net.output.0", {
+                CompareConst.BENCH_NAME: missing,
+                CompareConst.NPU_REQ_GRAD: 'True', CompareConst.BENCH_REQ_GRAD: 'False',
+            })
+            self.assertEqual(calculator.calculate([row]), CompareConst.WARNING)
+            self.assertEqual(json.loads(row[SUMMARY_HEADER.index(CompareConst.ERROR_MESSAGE)]), [CompareConst.NO_BENCH])
+
+    def test_tensor_preserves_upstream_message(self):
+        msg = "This is empty data, can not compare."
+        row = make_row(TENSOR_HEADER, "net.output.0", {CompareConst.ERROR_MESSAGE: msg})
+        ApiData(CompareMode.TENSOR.value, [row])
+        self.assertEqual(get_cell(row, TENSOR_HEADER, CompareConst.ERROR_MESSAGE), [msg])
+
+    def test_missing_file_warning_respects_input_ignore(self):
+        values = dict.fromkeys(CompareConst.ALL_COMPARE_INDEX, CompareConst.UNSUPPORTED)
+        values[CompareConst.RESULT] = CompareConst.WARNING
+        values[CompareConst.ERROR_MESSAGE] = "Bench does not have data file."
+        rows = [make_row(TENSOR_HEADER, f"Torch._all_gather_base.0.forward.{k}.0", values) for k in ("input", "output")]
+        self.assertEqual(ApiIndicatorCalculator(Const.ALL, Const.PT_FRAMEWORK).calculate(rows), "warning")
+        self.assertEqual([get_cell(r, TENSOR_HEADER, CompareConst.RESULT) for r in rows], ["pass", "warning"])
+
+    def test_repeated_calculation_preserves_flat_messages(self):
+        calculator = ApiIndicatorCalculator(Const.SUMMARY, Const.PT_FRAMEWORK)
+        for original, expected in (
+            ("[]", []), (None, []), (float("nan"), []), (CompareConst.N_A, []), ("[invalid]", ["[invalid]"]),
+            ("upstream", ["upstream"]), (["upstream"], ["upstream"]), ('["upstream"]', ["upstream"]),
+        ):
+            row = make_row(SUMMARY_HEADER, "Torch.add.0.forward.output.0", {
+                CompareConst.ERROR_MESSAGE: original, CompareConst.BENCH_NAME: "bench",
+                CompareConst.NPU_REQ_GRAD: 'True', CompareConst.BENCH_REQ_GRAD: 'False',
+            })
+            for _ in range(2):
+                self.assertEqual(calculator.calculate([row]), CompareConst.ERROR)
+                messages = json.loads(get_cell(row, SUMMARY_HEADER, CompareConst.ERROR_MESSAGE))
+                self.assertEqual(messages, expected + [RequiresGradErrChecker().err_msg])
 
     def test_header_index_mapping_is_cached_by_mode(self):
         api_data = make_statistics_data([])

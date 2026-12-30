@@ -500,11 +500,14 @@ warning标记情况：
 1. 一个API或模块的output的norm值相对误差是 input/parameters 的norm值相对误差的10倍（统计数据模式）（仅标记output）（使用输入进行计算）。
 2. 一个API或模块的Cosine的input/parameters > 0.9且input/parameters - output > 0.1（真实数据模式）（仅标记output）（使用输入进行计算）。
 3. 一个API或模块的参数未匹配（md5模式）。
+4. 统计数据模式下，未匹配到对应的Bench数据。
+5. 真实数据模式下，已匹配到Bench且NPU侧有文件名，但Bench侧的 `data_name` 为空或对应的 `.pt` 文件不存在。
 
 特殊场景：
 
 1. 输入存在占位的API，涉及到使用输入进行计算的指标规则不适用，包括：['_reduce_scatter_base', '_all_gather_base', 'all_to_all_single', 'batch_isend_irecv']
 2. 冗余API，所有指标不适用，包括：['empty', 'empty_like', 'numpy', 'to', 'setitem', 'empty_with_format', 'new_empty_strided', 'new_empty', 'empty_strided']
+3. 真实数据模式下，若只有一侧的 `data_name` 为 `N/A`，则提示 `No matching tensor data found between NPU and Bench.`。该提示表示数据项未匹配，不代表磁盘上的文件缺失。
 
 #### 计算精度评价指标分析
 

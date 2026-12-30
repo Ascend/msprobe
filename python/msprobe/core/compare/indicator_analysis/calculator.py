@@ -21,6 +21,7 @@ from typing import List
 from msprobe.core.common.const import Const, CompareConst
 from msprobe.core.common.log import logger
 from msprobe.core.compare.indicator_analysis.utils import CompareMode, ResultLevel, divide_result_df, IgnoreInfo
+from msprobe.core.compare.indicator_analysis import utils
 from msprobe.core.compare.indicator_analysis.algorithm import (
     BaseAlgorithm,
     TENSOR_CHECKERS,
@@ -36,9 +37,7 @@ from msprobe.core.compare.indicator_analysis.api_data import ApiData
 # 此常量即该场景下追加到 Err_message 列的说明文案，由 _mark_linear_backward_weight_missing_as_pass 写入。
 LINEAR_BACKWARD_VIEW_HINT = 'When the input dimension of linear is greater than 2 and there is no bias, torch invokes output = input.matmul(weight.t()), so the backward gradient of the linear layer weight is not available.'
 
-# bench 侧同名 api 未匹配/未采集时，Bench Name 列的缺失取值有三种形态：
-# 显式 'N/A'、项目统一缺失标记 'Nan'（CompareConst.NAN）、以及 merge 未命中时 float('nan') 经 str() 后的小写 'nan'
-BENCH_NAME_MISSING_VALUES = (CompareConst.N_A, CompareConst.NAN, 'nan')
+BENCH_NAME_MISSING_VALUES = CompareConst.BENCH_NAME_MISSING_VALUES
 
 
 class ApiIndicatorCalculator:
@@ -92,9 +91,10 @@ class ApiIndicatorCalculator:
         """
         api是否需要忽略判断规则的情况
         """
-        if not api_data.input_data:
+        rows = api_data.input_data or api_data.output_data
+        if not rows:
             return IgnoreInfo.NO_IGNORE
-        npu_param_name = api_data.get_data_by_header(CompareConst.NPU_NAME, api_data.input_data[0])
+        npu_param_name = api_data.get_data_by_header(CompareConst.NPU_NAME, rows[0])
         name_split = npu_param_name.split(Const.SEP)
         if len(name_split) < 2:
             return IgnoreInfo.NO_IGNORE
@@ -114,6 +114,7 @@ class ApiIndicatorCalculator:
 
         ignore_info = self.get_api_ignore_info(api_data)
 
+        self._check_comparison_status(api_data, ignore_info)
         self.execute_all(api_data, ignore_info, self.backend)
 
         return self.get_api_indicator_and_msg(api_data)
@@ -133,6 +134,22 @@ class ApiIndicatorCalculator:
                 msg = 'Run algorithm failed.'
                 logger.error(msg)
                 raise RuntimeError(msg) from e
+
+    def _check_comparison_status(self, api_data, ignore_info):
+        if ignore_info != IgnoreInfo.NO_IGNORE:
+            ignored = api_data.input_data
+            if ignore_info == IgnoreInfo.ALL_IGNORE:
+                ignored = ignored + api_data.output_data
+            for row in ignored:
+                api_data.set_data_by_header(CompareConst.RESULT, row, ResultLevel.PASS)
+                api_data.set_err_msg(row, init_msg=True)
+        if self.mode == CompareMode.STATISTICS.value:
+            for row in utils.get_data_list_by_ignore_info(api_data, ignore_info):
+                name = api_data.get_data_by_header(CompareConst.BENCH_NAME, row)
+                if name is None or str(name).strip() in BENCH_NAME_MISSING_VALUES:
+                    api_data.set_data_by_header(CompareConst.BENCH_NAME, row, CompareConst.N_A)
+                    api_data.set_result(row, ResultLevel.WARNING)
+                    api_data.set_err_msg(row, CompareConst.NO_BENCH)
 
     def _add_algorithm(self):
         if self.mode == CompareMode.STATISTICS.value:

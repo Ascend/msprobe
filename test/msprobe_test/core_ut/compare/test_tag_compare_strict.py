@@ -14,6 +14,7 @@
 # -------------------------------------------------------------------------
 
 # coding=utf-8
+import json
 import unittest
 from unittest import mock
 
@@ -395,15 +396,14 @@ class TestTagCompareStrict(unittest.TestCase):
         self.assertEqual(len(row), 1)
         self.assertEqual(row.iloc[0]['Bench Name'], CompareConst.N_A)
         self.assertEqual(row.iloc[0]['Bench Dtype'], CompareConst.N_A)
-        self.assertEqual(row.iloc[0]['Result'], 'pass')
-        self.assertEqual(row.iloc[0]['Err_message'], '[]')
+        self.assertEqual(row.iloc[0]['Result'], 'warning')
+        self.assertEqual(json.loads(row.iloc[0]['Err_message']), [CompareConst.NO_BENCH])
 
     def test_cross_group_tensor_pair_nas_bench_columns_like_native(self):
         """A tensor-tensor pair whose dtypes cross the dtype match groups
         (float32 vs int64) keeps the pair; the native dtype condition N/As
         the bench columns of the pair - the same branch a tensor-vs-scalar
-        slot takes - and no alarm is raised, so the row reads exactly like
-        the native display."""
+        slot takes - and warns that no bench data was compared."""
         npu = {'data': {
             'Op.DtypeGroup.forward.0': {
                 'alias': 'dgroup',
@@ -429,8 +429,8 @@ class TestTagCompareStrict(unittest.TestCase):
         self.assertIn('(dgroup)', in_row.iloc[0]['NPU Name'])
         self.assertEqual(in_row.iloc[0]['Bench Name'], CompareConst.N_A)
         self.assertEqual(in_row.iloc[0]['Bench Dtype'], CompareConst.N_A)
-        self.assertEqual(in_row.iloc[0]['Result'], 'pass')
-        self.assertEqual(in_row.iloc[0]['Err_message'], '[]')
+        self.assertEqual(in_row.iloc[0]['Result'], 'warning')
+        self.assertEqual(json.loads(in_row.iloc[0]['Err_message']), [CompareConst.NO_BENCH])
         # the same-dtype output slot of the same entry pairs and computes
         out_row = result[result['NPU Name'].str.contains('DtypeGroup.forward.0.output', regex=False)]
         self.assertEqual(len(out_row), 1)

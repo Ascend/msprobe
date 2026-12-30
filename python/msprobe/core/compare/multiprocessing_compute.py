@@ -15,6 +15,7 @@
 # -------------------------------------------------------------------------
 
 import multiprocessing
+import os
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Dict, List
@@ -24,7 +25,7 @@ from tqdm import tqdm
 
 from msprobe.core.common.log import logger
 from msprobe.core.common.utils import CompareException
-from msprobe.core.common.const import CompareConst
+from msprobe.core.common.const import CompareConst, Const
 from msprobe.core.common.exceptions import FileCheckException
 from msprobe.core.common.output_postprocess import clean_single_tensor
 from msprobe.core.compare.npy_compare import CompareResult, ValidateTensor, compare_ops_apply
@@ -48,6 +49,7 @@ class CompareInfo:
     op_name: str
     data_name: Any
     dirty_valid_len: Any
+    dtype: str = ""
 
 
 # pylint: disable=consider-using-with
@@ -102,6 +104,8 @@ def check_accuracy(cos, max_abs_err):
 
 
 class CompareRealData:
+    _FILELESS_DTYPES = CompareConst.NON_TENSOR_DTYPES.union(("int", CompareConst.NONE, CompareConst.N_A))
+
     def __init__(self, file_reader, mode_config: ModeConfig, cross_frame):
         self.file_reader = file_reader
         self.mode_config = mode_config
@@ -193,15 +197,19 @@ class CompareRealData:
                 对比结果列表，包含：余弦相似度、欧氏距离、最大绝对误差、最大相对误差、千分之一误差率、千分之五误差率、错误信息
         """
 
+        result = self._prepare_comparison(npu_info, bench_info, input_param)
+        return self.build_result(result, npu_info, bench_info)
+
+    def _prepare_comparison(self, npu_info, bench_info, input_param):
         # 1. 根据算子名定位 dump 文件
         dump_result = self.locate_dump_file(npu_info, bench_info)
-        if dump_result.err_msg:
-            return self.build_result(dump_result, npu_info, bench_info)
+        if dump_result.error_flag:
+            return dump_result
 
         # 2. 读取 tensor 数据
         read_result = self.read_tensor(dump_result, input_param, npu_info, bench_info)
         if read_result.err_msg:
-            return self.build_result(read_result, npu_info, bench_info)
+            return read_result
 
         # 2.5 tensor 后处理
         read_result.n_value, read_result.b_value = self._tensor_postprocess_manager.process(
@@ -210,8 +218,7 @@ class CompareRealData:
 
         # 3. 校验 tensor 数据合法性
         validate_tensor = ValidateTensor()
-        validate_result = validate_tensor.check_tensor(read_result)
-        return self.build_result(validate_result, npu_info, bench_info)
+        return validate_tensor.check_tensor(read_result)
 
     @staticmethod
     def locate_dump_file(npu_info, bench_info):
@@ -226,20 +233,26 @@ class CompareRealData:
         """
         npu_data_name = npu_info.data_name
         bench_data_name = bench_info.data_name
+        bench_missing = str(bench_data_name) == CompareConst.NO_REAL_DATA_FLAG
 
         if str(npu_data_name) == CompareConst.NO_REAL_DATA_FLAG:
-            return CompareResult(
-                CompareConst.NO_REAL_DATA, CompareConst.NO_REAL_DATA, True, "NPU does not have data file."
-            )
+            # Scalar arguments and tensors with missing files share the same data_name placeholder.
+            dtype = str(npu_info.dtype)
+            msg = "NPU does not have data file."
+            if dtype.startswith("<class") or dtype in CompareRealData._FILELESS_DTYPES:
+                msg = ""
+            elif dtype and bench_missing and bench_info.op_name != CompareConst.N_A:
+                msg = "Neither NPU nor Bench has a data file."
+            return CompareResult(CompareConst.NO_REAL_DATA, CompareConst.NO_REAL_DATA, True, msg)
 
-        if str(bench_data_name) == CompareConst.NO_REAL_DATA_FLAG:
+        if bench_missing:
             return CompareResult(
                 CompareConst.NO_REAL_DATA, CompareConst.NO_REAL_DATA, True, "Bench does not have data file."
             )
 
         if (str(npu_data_name) == CompareConst.N_A) ^ (str(bench_data_name) == CompareConst.N_A):
             return CompareResult(
-                CompareConst.API_UNMATCH, CompareConst.API_UNMATCH, True, "Bench api/module unmatched."
+                CompareConst.API_UNMATCH, CompareConst.API_UNMATCH, True, CompareConst.NO_MATCHING_TENSOR
             )
 
         return CompareResult(npu_data_name, bench_data_name, False, "")
@@ -302,6 +315,19 @@ class CompareRealData:
         result_list.append(err_msg)
         return result_list
 
+    @staticmethod
+    def _missing_bench_file(result, npu_info, bench_info, input_param):
+        if result.n_value == CompareConst.NO_REAL_DATA:
+            return str(npu_info.data_name) != CompareConst.NO_REAL_DATA_FLAG
+        # The reader reports both sides together. Check only after a failed read.
+        bench_dir = input_param.get(CompareConst.BENCH_DUMP_DATA_DIR)
+        if result.n_value != CompareConst.READ_NONE or not bench_dir:
+            return False
+        return any(
+            name.endswith(Const.PT_SUFFIX) and not os.path.isfile(os.path.join(bench_dir, name))
+            for name in str(bench_info.data_name).split(';')
+        )
+
     def compare_ops(self, idx, dump_path_dict, result_df, lock, input_param):
         columns_names = CompareConst.ALL_COMPARE_INDEX
         size = len(result_df)
@@ -322,18 +348,23 @@ class CompareRealData:
                 dirty_valid_len_pair = current_row[CompareConst.DIRTY_VALID_LEN]
                 npu_dirty_valid_len, bench_dirty_valid_len = dirty_valid_len_pair  # 固定结构为 [npu len, bench len]
 
-            npu_info = CompareInfo(npu_op_name, npu_data_name, npu_dirty_valid_len)
+            npu_info = CompareInfo(
+                npu_op_name, npu_data_name, npu_dirty_valid_len, current_row.get(CompareConst.NPU_DTYPE, "")
+            )
             bench_info = CompareInfo(bench_op_name, bench_data_name, bench_dirty_valid_len)
 
             if is_print_compare_log:
                 logger.info("start compare: {}".format(npu_op_name))
 
-            compare_result = self.compare_by_op(npu_info, bench_info, input_param)
+            result = self._prepare_comparison(npu_info, bench_info, input_param)
+            if result.error_flag and self._missing_bench_file(result, npu_info, bench_info, input_param):
+                result_df.at[current_row.name, CompareConst.RESULT] = CompareConst.WARNING
+            compare_result = self.build_result(result, npu_info, bench_info)
             err_msg = compare_result[-1]
             if is_print_compare_log:
                 if "does not have data file" in err_msg:
                     logger.info(f"[{npu_op_name}] Compare result: {err_msg} ")
-                elif "Bench api/module unmatched" in err_msg:
+                elif CompareConst.NO_MATCHING_TENSOR in err_msg:
                     logger.info(f"[{npu_op_name}] Compare result: {err_msg} ")
                 else:
                     log_parts = []

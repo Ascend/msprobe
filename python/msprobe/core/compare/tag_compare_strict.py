@@ -74,9 +74,6 @@ EXTRACT_NAME = 'name'
 EXTRACT_UNPAIRED = 'unpaired'
 EXTRACT_CONFIG = 'config'
 
-# dtypes dumped like tensors but never part of the tensor ports
-_NON_TENSOR_DTYPES = frozenset(('torch.Size', 'slice', 'ellipsis', 'torch.ProcessGroup'))
-
 
 def _param_grad_module_base(name):
     """``Module.blk.Linear.parameters_grad.0`` -> ``Module.blk.Linear``."""
@@ -151,7 +148,7 @@ class _StrictSide:
         if idx is None:
             return False
         dtype = self.dtypes[idx]
-        if not isinstance(dtype, str) or dtype.startswith('<class') or dtype in _NON_TENSOR_DTYPES:
+        if not isinstance(dtype, str) or dtype.startswith('<class') or dtype in CompareConst.NON_TENSOR_DTYPES:
             return False
         summary = self.summaries[idx]
         if not isinstance(summary, (list, tuple)) or len(summary) != len(Const.SUMMARY_METRICS_LIST):

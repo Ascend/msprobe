@@ -507,11 +507,14 @@ Warnings:
 1. (Statistics mode) The relative error of the norm value of an API or module's `output` is 10 times that of `input` or `parameters`. (Only the output is marked, and the input is used for calculation.)
 2. (Real data mode) The cosine of an API or module's `input`/`parameters` is greater than 0.9 and the difference between `input`/`parameters` and `output` is greater than 0.1. (Only the output is marked, and the input is used for calculation.)
 3. (MD5 mode) The parameters of an API or module do not match.
+4. (Statistics mode) No matching Bench data is found.
+5. (Real data mode) A Bench entry is matched and the NPU file name is available, but the Bench `data_name` is empty or the corresponding `.pt` file is missing.
 
 Special scenarios:
 
 1. The metric rules that involve using the input for calculation are not applicable to API inputs with placeholders, including `['_reduce_scatter_base', '_all_gather_base', 'all_to_all_single', 'batch_isend_irecv']`.
 2. All metrics are not applicable to redundant APIs, including `['empty', 'empty_like', 'numpy', 'to', 'setitem', 'empty_with_format', 'new_empty_strided', 'new_empty', 'empty_strided']`.
+3. In real data mode, if only one side has `data_name` set to `N/A`, the message `No matching tensor data found between NPU and Bench.` indicates an unmatched entry. It does not indicate a missing file on disk.
 
 #### Precision Evaluation Metrics Analysis
 

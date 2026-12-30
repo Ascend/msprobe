@@ -14,6 +14,8 @@
 # See the Mulan PSL v2 for more details.
 # -------------------------------------------------------------------------
 
+import json
+from contextlib import suppress
 from typing import List
 
 from msprobe.core.compare.indicator_analysis.utils import CompareMode, ResultLevel, str2float
@@ -81,9 +83,9 @@ class ApiData:
             else:
                 current_msg = data_list[index]
                 if not isinstance(current_msg, list):
-                    current_msg = [current_msg] if current_msg else []
+                    current_msg = self._normalize_messages(current_msg)
                     data_list[index] = current_msg
-                if msg:
+                if msg and msg not in current_msg:
                     current_msg.append(msg)
         except Exception as e:
             logger.error(f'Unable to set err msg from the data list based on the header: {e}')
@@ -118,10 +120,24 @@ class ApiData:
         elif self.mode == CompareMode.MD5.value:
             return CompareConst.MD5_COMPARE_RESULT_HEADER
         else:
-            logger.error(f'The parameter "mode" error, '
-                         f'expected {CompareMode.STATISTICS.value}/{CompareMode.TENSOR.value}/{CompareMode.MD5.value}, '
-                         f'actually {self.mode}.')
+            logger.error(
+                f'The parameter "mode" error, '
+                f'expected {CompareMode.STATISTICS.value}/{CompareMode.TENSOR.value}/{CompareMode.MD5.value}, '
+                f'actually {self.mode}.'
+            )
             raise MsprobeException(MsprobeException.INVALID_PARAM_ERROR)
+
+    @staticmethod
+    def _normalize_messages(message):
+        if not isinstance(message, str) or message.strip() in CompareConst.MISSING_VALUES:
+            return []
+        # Repeated calculations read the previously serialized list.
+        if message.lstrip().startswith('['):
+            with suppress(ValueError, RecursionError):
+                items = json.loads(message)
+                if isinstance(items, list) and all(isinstance(item, str) for item in items):
+                    return items
+        return [message]
 
     def _init_data(self):
         for data_list in self.data_lists:
@@ -131,9 +147,12 @@ class ApiData:
             if len(data_list) < len(self.header):
                 data_list = data_list + [''] * (len(self.header) - len(data_list))
 
-            # 初始化result为pass，error message为list
-            self.set_result(data_list)
-            self.set_err_msg(data_list, init_msg=True)
+            self.set_err_msg(data_list, init_msg=self.mode == CompareMode.MD5.value)
+            file_warning = (
+                self.mode == CompareMode.TENSOR.value
+                and self.get_data_by_header(CompareConst.RESULT, data_list) == CompareConst.WARNING
+            )
+            self.set_result(data_list, ResultLevel.WARNING if file_warning else ResultLevel.PASS)
 
             if f'{Const.SEP}{Const.OUTPUT}{Const.SEP}' in data_list[0]:
                 self.output_data.append(data_list)
