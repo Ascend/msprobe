@@ -34,6 +34,7 @@ def read_real_data(data_path_dict: dict, cross_frame, backend) -> tuple:
     n_value = read_npy_data(npu_dir, npu_data_name)
     if cross_frame:
         from msprobe.pytorch.compare.utils import read_pt_data
+
         b_value = read_pt_data(bench_dir, bench_data_name)
     else:
         b_value = read_npy_data(bench_dir, bench_data_name)
@@ -51,9 +52,10 @@ def ms_compare(input_param, output_path, **kwargs):
     config_dict = {
         'stack_mode': config.stack_mode,
         'fuzzy_match': config.fuzzy_match,
+        'first_diff_analyze': config.first_diff_analyze,
         'xlsx': config.xlsx,
         'dump_mode': config.dump_mode,
-        'compared_file_type': config.compared_file_type
+        'compared_file_type': config.compared_file_type,
     }
     mode_config = ModeConfig(**config_dict)
     mapping_config = MappingConfig(config.cell_mapping, config.api_mapping, config.data_mapping)

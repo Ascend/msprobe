@@ -279,3 +279,24 @@ class TestUtilsMethods(unittest.TestCase):
         with self.assertRaises(CompareException) as context:
             ms_compare(input_param2, output_path)
         self.assertEqual(context.exception.code, 1)
+
+    @patch('msprobe.mindspore.compare.ms_compare.Comparator')
+    @patch('msprobe.mindspore.compare.ms_compare.MappingConfig')
+    @patch('msprobe.mindspore.compare.ms_compare.ModeConfig')
+    def test_ms_compare_forwards_first_diff_analyze_to_mode_config(
+            self, mock_mode_config, mock_mapping_config, mock_comparator):
+        generate_dump_json(base_dir1)
+        dump_path = os.path.join(base_dir1, 'dump.json')
+
+        input_param = {
+            'npu_path': dump_path,
+            'bench_path': dump_path,
+            'is_print_compare_log': False
+        }
+        output_path = base_dir1
+
+        ms_compare(input_param, output_path, first_diff_analyze=True)
+
+        _, mode_config_kwargs = mock_mode_config.call_args
+        self.assertTrue(mode_config_kwargs.get('first_diff_analyze'))
+        self.assertIs(mock_comparator.call_args[0][1], mock_mode_config.return_value)

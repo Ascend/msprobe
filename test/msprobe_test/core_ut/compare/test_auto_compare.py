@@ -77,7 +77,7 @@ class TestCompareAutoMode(unittest.TestCase):
         self, mock_get_framework, mock_check_type, mock_check_path, mock_pt_compare
     ):
 
-        args = _build_args()
+        args = _build_args(diff_analyze=True)
         mock_check_type.return_value = FileCheckConst.FILE
         mock_get_framework.return_value = Const.PT_FRAMEWORK
 
@@ -96,7 +96,7 @@ class TestCompareAutoMode(unittest.TestCase):
         self.assertEqual(output_path_arg, args.output_path)
         self.assertIn("fuzzy_match", call_kwargs)
         self.assertIn("data_mapping", call_kwargs)
-        self.assertIn("diff_analyze", call_kwargs)
+        self.assertTrue(call_kwargs.get("first_diff_analyze"))
 
     @patch("msprobe.core.compare.auto_compare.logger")
     @patch("msprobe.core.compare.auto_compare.check_file_or_directory_path")
@@ -132,6 +132,7 @@ class TestCompareAutoMode(unittest.TestCase):
             cell_mapping={"c": "m"},
             api_mapping={"a": "m"},
             layer_mapping={"l": "m"},
+            diff_analyze=True,
         )
         mock_check_type.return_value = FileCheckConst.FILE
         mock_get_framework.return_value = Const.MS_FRAMEWORK
@@ -152,6 +153,7 @@ class TestCompareAutoMode(unittest.TestCase):
         self.assertEqual(call_kwargs["cell_mapping"], args.cell_mapping)
         self.assertEqual(call_kwargs["api_mapping"], args.api_mapping)
         self.assertEqual(call_kwargs["layer_mapping"], args.layer_mapping)
+        self.assertTrue(call_kwargs.get("first_diff_analyze"))
 
     @patch("msprobe.core.compare.auto_compare.compare_distributed_inner")
     @patch("msprobe.core.compare.auto_compare.mix_compare", return_value=True)

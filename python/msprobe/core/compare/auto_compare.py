@@ -37,7 +37,7 @@ def compare_auto_mode(args, depth=1):
     common_kwargs = {
         "fuzzy_match": args.fuzzy_match,
         "data_mapping": args.data_mapping,
-        "diff_analyze": args.diff_analyze,
+        "first_diff_analyze": args.diff_analyze,
         "is_print_compare_log": args.is_print_compare_log,
         "xlsx": args.xlsx,
         "cell_mapping": args.cell_mapping,
@@ -97,7 +97,7 @@ def compare_auto_mode(args, depth=1):
             return
 
         # diff_analyze 首差异节点模式
-        if common_kwargs.get('diff_analyze', False):
+        if common_kwargs.get('first_diff_analyze', False):
             logger.info("Start finding first diff node......")
             from msprobe.core.compare.find_first.analyzer import DiffAnalyzer
 
