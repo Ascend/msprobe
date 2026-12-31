@@ -350,7 +350,7 @@ For the data collection capability, the msProbe tool provided by the MindStudio 
 **Features**
 
 * **Multi-granularity data collection**: Supports data collection at different granularities: L0 (module level), L1 (API level), and mix (L0+L1).
-* **Multiple dump modes**: Provides various collection modes such as statistics, tensor, acc_check, structure, and overflow_check.
+* **Multiple dump modes**: Provides various collection modes such as statistics, tensor, acc_check, and structure.
 * **Flexible configuration options**: Precisely control the collection scope through the `config.json` file.
 
 **Usage Instructions**

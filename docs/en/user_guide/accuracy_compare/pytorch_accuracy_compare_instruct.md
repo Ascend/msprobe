@@ -254,7 +254,7 @@ Three matrix multiplication modes are supported:
 
 Configuration method:
 
-1. Create a calibration configuration file (in yaml format, for example named matmul_sample.yaml), referring to the [matmul.yaml](../../../../python/msprobe/core/compare/tensor_postprocess/matmul.yaml) template. The calibration Tensor file supports the `.pt` and `.npy` formats, and the path can be absolute or relative.
+1. Create a calibration configuration file (in yaml format, for example named matmul_sample.yaml), referring to the [matmul.yaml](../../../../python/msprobe/core/compare/tensor_postprocess/matmul.yaml) template. YAML configuration files can also be generated automatically. For details about the implementation, see the `msprobe-postprocess-yaml` skill under [Quantization Skills](https://gitcode.com/Ascend/msagent/tree/pre-research/skills#23-%E9%87%8F%E5%8C%96-skills) in MindStudio-Agent. The calibration Tensor file supports the `.pt` and `.npy` formats, and the path can be absolute or relative.
 
    Configuration example (right multiplication mode):
 
@@ -718,7 +718,7 @@ The following uses an API dump file as an example:
   }
 ```
 
-The initial name is `Functional.max_pool2d.0.forward. input_args` is a list with a length of 5. The 0th item is followed by `Tensor`, and the naming ends. The 1st to 4th items are followed by `int`, and the naming ends. According to the naming rules, the following names can be obtained:
+The initial name is `Functional.max_pool2d.0.forward`. `input_args` is a list with a length of 5. The 0th item is followed by `Tensor`, and the naming ends. The 1st to 4th items are followed by `int`, and the naming ends. According to the naming rules, the following names can be obtained:
 
 ```ColdFusion
 Functional.max_pool2d.0.forward.input.0

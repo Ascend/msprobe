@@ -94,7 +94,7 @@ The involved operations are as follows:
 - Disable the `dropout` layer.
 - Disable `shuffle` during data loading (`shuffle` = `False`).
 
-It is recommended to use the tool to automatically conduct these operations seeds. For details, see [seed_all Interface](#223-seed_all-interface).
+It is recommended to use the tool to automatically conduct these operations. For details, see [seed_all Interface](#223-seed_all-interface).
 
 #### 2.2.2 Enabling Determinism
 

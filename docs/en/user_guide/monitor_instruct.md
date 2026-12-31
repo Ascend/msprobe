@@ -450,9 +450,9 @@ from msprobe.pytorch.monitor.csv2tb import csv2tensorboard_by_step
 #     ["actv", "actv_grad", "exp_avg", "exp_avg_sq", "grad_unreduced", "grad_reduced", "param_origin", "param_updated"]
 # output_dirpath specifies the output directory. By default, the result is saved to the {curtime}_csv2tensorboard_by_step folder. curtime is the current timestamp that is automatically obtained.
 csv2tensorboard_by_step(
-    monitor_path="~/monitor_output,"  # Mandatory
-    time_start="Dec03_21-34-40,"  # Mandatory
-    time_end="Dec03_21-34-42,"  # Mandatory
+    monitor_path="~/monitor_output",  # Mandatory
+    time_start="Dec03_21-34-40",  # Mandatory
+    time_end="Dec03_21-34-42",  # Mandatory
     process_num=8,
     data_type_list=["param_origin"]
 )

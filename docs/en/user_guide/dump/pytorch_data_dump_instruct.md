@@ -7,7 +7,7 @@ msProbe collects the precision data of a model during running by adding the `Pre
 **Features**
 
 - **Multi-granularity data collection**: Support data collection at different granularities, including L0 (module-level), L1 (API-level), and mix (L0+L1).
-- **Multiple dump modes**: Provide multiple collection modes, including statistics, tensor, acc_check, structure, and overflow_check, and nan_check.
+- **Multiple dump modes**: Provide multiple collection modes, including statistics, tensor, acc_check, structure, and nan_check.
 - **Flexible configurations**: The collection scope can be precisely controlled using the **config.json** file.
 
 ## Preparations
@@ -1298,7 +1298,7 @@ seed_all(seed=1234, mode=False, rm_dropout=False, is_enhanced=False)
 
 **Parameters**
 
-- **seed**: (optional) random seed, for example, **seed=1000**. The default value is 1**234**.
+- **seed**: (optional) random seed, for example, **seed=1000**. The default value is **1234**.
 - **mode**: (optional) deterministic computing mode. The value can be **True** or **False**, for example, **mode=True**. The default value is **False**. Note: Deterministic computing deteriorates API execution performance. You are advised to enable it when multiple execution results of your model are found to be different.
 - **rm_dropout**: (optional) dropout invalidation switch. The value can be **True** or **False** (default), for example, **rm_dropout=True**.
   If this parameter is set to **True**, the tool automatically sets the **p** parameter of `torch.nn.functional.dropout`, `torch.nn.functional.dropout2d`, `torch.nn.functional.dropout3d`, `torch.nn.Dropout`, `torch.nn.Dropout2d`, and `torch.nn.Dropout3d` to **0**.

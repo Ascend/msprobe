@@ -177,7 +177,7 @@ In model inference, reproducible single-case accuracy issues typically refer to 
 
 Fixed input: A specific prompt is given (for example, "What is the capital of China?").
 
-Fixed parameters: `Temperature=0`, `Top_p=1`, fixed `Seed` fixed, and consistent `Max Tokens`
+Fixed parameters: `Temperature=0`, `Top_p=1`, fixed `Seed`, and consistent `Max Tokens`
 
 Incorrect output: For example, the model consistently answers "Shanghai" instead of the correct answer, "Beijing".
 

@@ -350,7 +350,7 @@ Routing Replay有R2/R3两种变体。
 **功能特点**
 
 * **多粒度数据采集**：支持L0(模块级)、L1（API级）以及mix(L0+L1)的不同粒度的数据采集。
-* **多种dump模式**：提供statistics、tensor、acc_check、structure、overflow_check等多种采集模式。
+* **多种dump模式**：提供statistics、tensor、acc_check、structure等多种采集模式。
 * ​**灵活的配置选项**：通过config.json文件可以精确控制采集范围。
 
 **使用说明**

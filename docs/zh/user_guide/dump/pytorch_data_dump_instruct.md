@@ -7,7 +7,7 @@ msProbe工具通过在训练脚本中添加`PrecisionDebugger`接口并启动训
 **功能特点**
 
 - **多粒度数据采集**：支持L0（模块级）、L1（API级）以及mix（L0+L1）的不同粒度的数据采集
-- **多种dump模式**：提供statistics、tensor、acc_check、structure、overflow_check、nan_check等多种采集模式
+- **多种dump模式**：提供statistics、tensor、acc_check、structure、nan_check等多种采集模式
 - **灵活的配置选项**：通过config.json文件可以精确控制采集范围
 
 ## 使用前准备
