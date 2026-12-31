@@ -22,6 +22,15 @@ endif()
 
 find_package(Torch REQUIRED)
 
+if (NOT TORCH_INSTALL_PREFIX)
+    message(FATAL_ERROR "TORCH_INSTALL_PREFIX is not set by find_package(Torch).")
+endif()
+
+find_library(TORCH_PYTHON_LIBRARY torch_python PATHS "${TORCH_INSTALL_PREFIX}/lib" NO_DEFAULT_PATH)
+if (NOT TORCH_PYTHON_LIBRARY)
+    message(FATAL_ERROR "libtorch_python not found in ${TORCH_INSTALL_PREFIX}/lib.")
+endif()
+
 execute_process(
     COMMAND ${Python3_EXECUTABLE} -c "import os, torch_npu; print(os.path.dirname(torch_npu.__file__))"
     RESULT_VARIABLE TORCH_NPU_RESULT
@@ -75,6 +84,7 @@ target_sources(aclgraph_dump_ext PRIVATE ${SOURCES})
 
 target_link_libraries(aclgraph_dump_ext PRIVATE
     ${TORCH_LIBRARIES}
+    ${TORCH_PYTHON_LIBRARY}
     torch_npu
     ascendcl
 )
@@ -82,6 +92,7 @@ target_link_libraries(aclgraph_dump_ext PRIVATE
 target_link_options(aclgraph_dump_ext PRIVATE
     "-Wl,-rpath,${ACL_LIB}"
     "-Wl,-rpath,${TORCH_NPU_LIB_DIR}"
+    "-Wl,-rpath,${TORCH_INSTALL_PREFIX}/lib"
 )
 
 set(ACLGRAPH_DUMP_LIB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../python/msprobe/lib/)
