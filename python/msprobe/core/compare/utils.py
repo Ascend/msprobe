@@ -1011,13 +1011,40 @@ def compare_entry(compare_func, input_param, output_path, nr, kwargs):
     try:
         compare_func(input_param=input_param, output_path=output_path, suffix=f'_{nr}', **kwargs)
     except CompareException as e:
-        if e.code == CompareException.INVALID_DATA_ERROR:
-            logger.error(f"Invalid or missing 'data' in dump.json. Skipping {nr} comparison.")
-        elif e.code == CompareException.INVALID_TASK_ERROR:
-            logger.error(f"Invalid or missing 'task' in dump.json. Skipping {nr} comparison.")
+        if e.code == CompareException.INVALID_DATA_MISSING_ERROR:
+            logger.error(f"Missing 'data' in dump.json. Skipping {nr} comparison.")
+        elif e.code == CompareException.INVALID_TASK_MISSING_ERROR:
+            logger.error(f"Missing 'task' in dump.json. Skipping {nr} comparison.")
         else:
             detail = str(e) or f"comparison failed with error code {e.code}"
             raise CompareException(e.code, f"{nr}: {detail}", already_logged=e.already_logged) from e
+
+
+def _load_pre_check_data(npu_dump_dir, ranks):
+    """
+    预检兜底：按顺序加载首个 task 为 statistics/tensor 的 rank 的 dump 数据。
+    缺 task 的 rank 记 warning 后跳过，与其在 compare_entry 中被跳过（INVALID_TASK_MISSING_ERROR）
+    的语义保持一致；task 非空但非法时保持 INVALID_TASK_ERROR 的整体失败语义；全部无效时返回 None。
+    """
+    for rank in ranks:
+        dir_path = os.path.join(npu_dump_dir, rank)
+        dump_file = os.path.join(dir_path, 'dump.json')
+        debug_file = os.path.join(dir_path, 'debug.json')
+        if os.path.exists(dump_file):
+            candidate_path = dump_file
+        elif os.path.exists(debug_file):
+            candidate_path = debug_file
+        else:
+            continue
+        data = load_json(candidate_path)
+        if data.get("task") in (Const.STATISTICS, Const.TENSOR):
+            return data
+        if not data.get("task"):
+            logger.warning(f"Missing 'task' in {candidate_path}, use the next valid rank for pre-check.")
+            continue
+        logger.error("Compare applies only to task is tensor or statistics")
+        raise CompareException(CompareException.INVALID_TASK_ERROR)
+    return None
 
 
 def compare_distributed_inner(npu_dump_dir, bench_dump_dir, output_path, **kwargs):
@@ -1074,7 +1101,16 @@ def compare_distributed_inner(npu_dump_dir, bench_dump_dir, output_path, **kwarg
 
     dump_data = load_json(pre_check_dump_path)
 
-    if dump_data.get("task") not in (Const.STATISTICS, Const.TENSOR):
+    if not dump_data.get("task"):
+        # 预检rank缺task时不再整体失败：与rank1+缺task在compare_entry中被跳过
+        # （INVALID_TASK_MISSING_ERROR）的语义保持一致，改用首个task合法的rank完成预检；
+        # 缺task的rank本身稍后会因check_dump_json_key抛INVALID_TASK_MISSING_ERROR被跳过。
+        logger.warning(f"Missing 'task' in {pre_check_dump_path}, use the next valid rank for pre-check.")
+        dump_data = _load_pre_check_data(npu_dump_dir, npu_ranks[1:])
+        if dump_data is None:
+            logger.error("No valid 'task' found in dump.json of any rank, unable to compare.")
+            raise CompareException(CompareException.INVALID_TASK_ERROR)
+    elif dump_data.get("task") not in (Const.STATISTICS, Const.TENSOR):
         logger.error("Compare applies only to task is tensor or statistics")
         raise CompareException(CompareException.INVALID_TASK_ERROR)
 

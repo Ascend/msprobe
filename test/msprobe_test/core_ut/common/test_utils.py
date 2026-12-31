@@ -598,7 +598,7 @@ class TestCheckDumpJsonKey(unittest.TestCase):
         }
         with self.assertRaises(CompareException) as context:
             check_dump_json_key(json_data, "bench")
-        self.assertEqual(context.exception.code, CompareException.INVALID_TASK_ERROR)
+        self.assertEqual(context.exception.code, CompareException.INVALID_TASK_MISSING_ERROR)
         mock_logger.error.assert_called_once_with(
             "Task for bench is empty, please check."
         )
@@ -610,7 +610,7 @@ class TestCheckDumpJsonKey(unittest.TestCase):
         }
         with self.assertRaises(CompareException) as context:
             check_dump_json_key(json_data, "npu")
-        self.assertEqual(context.exception.code, CompareException.INVALID_DATA_ERROR)
+        self.assertEqual(context.exception.code, CompareException.INVALID_DATA_MISSING_ERROR)
         mock_logger.error.assert_called_once_with(
             "Missing 'data' in dump.json, please check dump.json of npu."
         )

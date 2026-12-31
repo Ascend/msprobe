@@ -18,6 +18,7 @@
 import argparse
 import json
 import os
+import pickle
 import shutil
 import unittest
 from unittest.mock import patch, MagicMock
@@ -714,12 +715,12 @@ class TestUtilsMethods(unittest.TestCase):
 
     @patch("msprobe.core.compare.utils.logger")
     def test_compare_entry_invalid_data(self, mock_logger):
-        """compare_func 抛 INVALID_DATA_ERROR 时，应记录对应错误日志"""
+        """compare_func 抛 INVALID_DATA_MISSING_ERROR（缺 'data' 字段）时，应记录跳过日志"""
 
-        def raise_invalid_data(*args, **kwargs):
-            raise CompareException(CompareException.INVALID_DATA_ERROR)
+        def raise_missing_data(*args, **kwargs):
+            raise CompareException(CompareException.INVALID_DATA_MISSING_ERROR)
 
-        mock_compare = MagicMock(side_effect=raise_invalid_data)
+        mock_compare = MagicMock(side_effect=raise_missing_data)
 
         compare_entry(
             compare_func=mock_compare,
@@ -730,16 +731,17 @@ class TestUtilsMethods(unittest.TestCase):
         )
 
         mock_logger.error.assert_called_once()
-        self.assertIn("Invalid or missing 'data' in dump.json", mock_logger.error.call_args[0][0])
+        self.assertIn("Missing 'data' in dump.json", mock_logger.error.call_args[0][0])
+        self.assertIn("Skipping 2 comparison.", mock_logger.error.call_args[0][0])
 
     @patch("msprobe.core.compare.utils.logger")
     def test_compare_entry_invalid_task(self, mock_logger):
-        """compare_func 抛 INVALID_TASK_ERROR 时，应记录对应错误日志"""
+        """compare_func 抛 INVALID_TASK_MISSING_ERROR（缺 'task' 字段）时，应记录跳过日志"""
 
-        def raise_invalid_task(*args, **kwargs):
-            raise CompareException(CompareException.INVALID_TASK_ERROR)
+        def raise_missing_task(*args, **kwargs):
+            raise CompareException(CompareException.INVALID_TASK_MISSING_ERROR)
 
-        mock_compare = MagicMock(side_effect=raise_invalid_task)
+        mock_compare = MagicMock(side_effect=raise_missing_task)
 
         compare_entry(
             compare_func=mock_compare,
@@ -750,7 +752,63 @@ class TestUtilsMethods(unittest.TestCase):
         )
 
         mock_logger.error.assert_called_once()
-        self.assertIn("Invalid or missing 'task' in dump.json", mock_logger.error.call_args[0][0])
+        self.assertIn("Missing 'task' in dump.json", mock_logger.error.call_args[0][0])
+        self.assertIn("Skipping 3 comparison.", mock_logger.error.call_args[0][0])
+
+    @patch("msprobe.core.compare.utils.logger")
+    def test_compare_entry_corrupt_data_reraise(self, mock_logger):
+        """INVALID_DATA_ERROR(10) 表示数据损坏（如 'data' 非 dict），应重新抛出（带 rank 前缀），而非静默跳过"""
+
+        def raise_corrupt_data(*args, **kwargs):
+            raise CompareException(CompareException.INVALID_DATA_ERROR)
+
+        mock_compare = MagicMock(side_effect=raise_corrupt_data)
+
+        with self.assertRaises(CompareException) as cm:
+            compare_entry(
+                compare_func=mock_compare,
+                input_param={"a": 1},
+                output_path="/tmp",
+                nr=5,
+                kwargs={}
+            )
+
+        self.assertIn("5: comparison failed with error code", str(cm.exception))
+        self.assertEqual(cm.exception.code, CompareException.INVALID_DATA_ERROR)
+        mock_logger.error.assert_not_called()
+
+    @patch("msprobe.core.compare.utils.logger")
+    def test_compare_entry_task_mismatch_reraise(self, mock_logger):
+        """INVALID_TASK_ERROR(20) 表示任务非法/不一致，应重新抛出（带 rank 前缀），而非静默跳过"""
+
+        def raise_task_mismatch(*args, **kwargs):
+            raise CompareException(CompareException.INVALID_TASK_ERROR)
+
+        mock_compare = MagicMock(side_effect=raise_task_mismatch)
+
+        with self.assertRaises(CompareException) as cm:
+            compare_entry(
+                compare_func=mock_compare,
+                input_param={"a": 1},
+                output_path="/tmp",
+                nr=6,
+                kwargs={}
+            )
+
+        self.assertIn("6: comparison failed with error code", str(cm.exception))
+        self.assertEqual(cm.exception.code, CompareException.INVALID_TASK_ERROR)
+        mock_logger.error.assert_not_called()
+
+    def test_msprobe_base_exception_pickle_roundtrip(self):
+        """CompareException 必须可 pickle 往返：multiprocessing.Pool 依赖 cls(*e.args) 反序列化回传子进程异常"""
+
+        e = CompareException(CompareException.INVALID_CHAR_ERROR, 'boom')
+        restored = pickle.loads(pickle.dumps(e))
+
+        self.assertIsInstance(restored, CompareException)
+        self.assertEqual(restored.args, (CompareException.INVALID_CHAR_ERROR, 'boom'))
+        self.assertEqual(restored.code, CompareException.INVALID_CHAR_ERROR)
+        self.assertEqual(restored.error_info, 'boom')
 
     @patch("msprobe.core.compare.utils.mp_logger_init")
     def test_second_rank_failure(self, _init):
@@ -758,6 +816,27 @@ class TestUtilsMethods(unittest.TestCase):
         compare = MagicMock(side_effect=[None, error])
         failure = multi_ranks_compare(compare, [({}, "rank0"), ({}, "rank1")], "out", {})
         self.assertEqual(failure, (error.code, f"rank1: {error}", True))
+
+    @patch("msprobe.core.compare.utils.logger")
+    def test_compare_entry_other_error_reraise(self, mock_logger):
+        """compare_func 抛其他 CompareException 时，应重新抛出（带 rank 前缀），而不是静默跳过"""
+
+        def raise_invalid_char(*args, **kwargs):
+            raise CompareException(CompareException.INVALID_CHAR_ERROR)
+
+        mock_compare = MagicMock(side_effect=raise_invalid_char)
+
+        with self.assertRaises(CompareException) as cm:
+            compare_entry(
+                compare_func=mock_compare,
+                input_param={"a": 1},
+                output_path="/tmp",
+                nr=4,
+                kwargs={}
+            )
+
+        self.assertIn("4: comparison failed with error code", str(cm.exception))
+        mock_logger.error.assert_not_called()
 
     @patch("msprobe.core.compare.utils.compare_entry")
     @patch("msprobe.core.compare.utils.mp_logger_init")
@@ -1674,3 +1753,94 @@ class TestCompareDistributedStructure(unittest.TestCase):
                     "Compare applies only to task is tensor or statistics",
                     mock_logger.error.call_args[0][0],
                 )
+
+    @staticmethod
+    def _make_rank_dirs(tmp, npu_contents):
+        """按 {rank: json_content} 在 tmp/npu 与 tmp/bench 下生成两侧一致的 rank 目录"""
+        npu_dir = os.path.join(tmp, "npu")
+        bench_dir = os.path.join(tmp, "bench")
+        for base in (npu_dir, bench_dir):
+            for rank, content in npu_contents.items():
+                rank_dir = os.path.join(base, rank)
+                os.makedirs(rank_dir)
+                with open(os.path.join(rank_dir, "dump.json"), "w", encoding="utf-8") as f:
+                    json.dump(content, f)
+        return npu_dir, bench_dir
+
+    @staticmethod
+    def _read_json(path):
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+
+    @patch("msprobe.core.compare.utils.multi_statistics_compare")
+    @patch("msprobe.core.compare.utils.logger")
+    def test_rank0_missing_task_falls_back_to_next_rank(self, mock_logger, mock_multi):
+        """预检rank0缺task不应整体失败：回退到首个task合法的rank完成预检，
+        rank0仍进入比对列表（稍后在compare_entry中因INVALID_TASK_MISSING_ERROR被跳过）"""
+        valid = {"task": Const.STATISTICS, "framework": Const.PT_FRAMEWORK, "data": {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            npu_dir, bench_dir = self._make_rank_dirs(tmp, {"rank0": {"task": "", "data": {}}, "rank1": valid})
+            with patch("msprobe.core.compare.utils.get_sorted_ranks",
+                       return_value=(["rank0", "rank1"], ["rank0", "rank1"])):
+                compare_distributed_inner(npu_dir, bench_dir, os.path.join(tmp, "out"))
+
+        mock_multi.assert_called_once()
+        input_param_nr_list = mock_multi.call_args[0][1][1]
+        self.assertEqual([nr for _, nr in input_param_nr_list], ["rank0", "rank1"])
+        self.assertTrue(input_param_nr_list[0][0]["npu_path"].endswith(os.path.join("rank0", "dump.json")))
+        warnings = " ".join(str(c.args[0]) for c in mock_logger.warning.call_args_list)
+        self.assertIn("use the next valid rank for pre-check", warnings)
+        errors = " ".join(str(c.args[0]) for c in mock_logger.error.call_args_list)
+        self.assertNotIn("Compare applies only to task is tensor or statistics", errors)
+
+    @patch("msprobe.core.compare.utils.multi_statistics_compare")
+    @patch("msprobe.core.compare.utils.mp_logger_init")
+    @patch("msprobe.core.compare.utils.logger")
+    def test_rank0_missing_task_skipped_and_next_rank_compared(self, mock_logger, _mock_mp_init, mock_multi):
+        """rank0缺task整链路：预检回退rank1，rank0在compare_entry中因42被跳过，rank1正常比对不失败"""
+
+        def fake_pt_compare(input_param, output_path, suffix, **kwargs):
+            if not self._read_json(input_param["npu_path"]).get("task"):
+                raise CompareException(CompareException.INVALID_TASK_MISSING_ERROR)
+            return True
+
+        valid = {"task": Const.STATISTICS, "framework": Const.PT_FRAMEWORK, "data": {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            npu_dir, bench_dir = self._make_rank_dirs(tmp, {"rank0": {"task": "", "data": {}}, "rank1": valid})
+            with patch("msprobe.core.compare.utils.get_sorted_ranks",
+                       return_value=(["rank0", "rank1"], ["rank0", "rank1"])), \
+                    patch("msprobe.pytorch.compare.pt_compare.pt_compare", side_effect=fake_pt_compare):
+                compare_distributed_inner(npu_dir, bench_dir, os.path.join(tmp, "out"))
+                compare_func, input_param_nr_list, output_path, kwargs = mock_multi.call_args[0][1]
+                multi_ranks_compare(compare_func, input_param_nr_list, output_path, kwargs)
+
+        errors = " ".join(str(c.args[0]) for c in mock_logger.error.call_args_list)
+        self.assertIn("Missing 'task' in dump.json. Skipping rank0 comparison.", errors)
+        self.assertNotIn("Skipping rank1 comparison.", errors)
+
+    @patch("msprobe.core.compare.utils.logger")
+    def test_all_ranks_missing_task_raises(self, mock_logger):
+        """所有rank都缺task时无合法预检来源：明确失败（INVALID_TASK_ERROR），不静默产出空结果"""
+        with tempfile.TemporaryDirectory() as tmp:
+            npu_dir, bench_dir = self._make_rank_dirs(tmp, {"rank0": {"task": "", "data": {}}, "rank1": {"data": {}}})
+            with patch("msprobe.core.compare.utils.get_sorted_ranks",
+                       return_value=(["rank0", "rank1"], ["rank0", "rank1"])):
+                with self.assertRaises(CompareException) as context:
+                    compare_distributed_inner(npu_dir, bench_dir, os.path.join(tmp, "out"))
+        self.assertEqual(context.exception.code, CompareException.INVALID_TASK_ERROR)
+        errors = " ".join(str(c.args[0]) for c in mock_logger.error.call_args_list)
+        self.assertIn("No valid 'task' found in dump.json of any rank", errors)
+
+    @patch("msprobe.core.compare.utils.logger")
+    def test_fallback_rank_invalid_task_raises(self, mock_logger):
+        """回退rank的task非空但非法（如structure）：保持INVALID_TASK_ERROR整体失败语义不变"""
+        with tempfile.TemporaryDirectory() as tmp:
+            npu_dir, bench_dir = self._make_rank_dirs(
+                tmp, {"rank0": {"task": "", "data": {}}, "rank1": {"task": Const.STRUCTURE, "data": {}}})
+            with patch("msprobe.core.compare.utils.get_sorted_ranks",
+                       return_value=(["rank0", "rank1"], ["rank0", "rank1"])):
+                with self.assertRaises(CompareException) as context:
+                    compare_distributed_inner(npu_dir, bench_dir, os.path.join(tmp, "out"))
+        self.assertEqual(context.exception.code, CompareException.INVALID_TASK_ERROR)
+        errors = " ".join(str(c.args[0]) for c in mock_logger.error.call_args_list)
+        self.assertIn("Compare applies only to task is tensor or statistics", errors)

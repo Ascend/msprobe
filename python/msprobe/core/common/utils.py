@@ -97,9 +97,14 @@ class MsprobeBaseException(Exception):
     MISSING_THRESHOLD_ERROR = 38
     WRONG_THRESHOLD_ERROR = 39
     MULTIPROCESS_ERROR = 40
+    INVALID_DATA_MISSING_ERROR = 41
+    INVALID_TASK_MISSING_ERROR = 42
 
     def __init__(self, code, error_info: str = ""):
-        super().__init__()
+        # pass args to the base class so the exception stays picklable:
+        # multiprocessing.Pool sends worker exceptions back to the parent by
+        # pickling them, and unpickling reconstructs cls(*self.args)
+        super().__init__(code, error_info)
         self.code = code
         self.error_info = error_info
 
@@ -421,10 +426,10 @@ def check_dump_json_key(json_data, device_type):
     task = json_data.get('task', None)
     if not task:
         logger.error(f"Task for {device_type} is empty, please check.")
-        raise CompareException(CompareException.INVALID_TASK_ERROR)
+        raise CompareException(CompareException.INVALID_TASK_MISSING_ERROR)
     if 'data' not in json_data:
         logger.error(f"Missing 'data' in dump.json, please check dump.json of {device_type}.")
-        raise CompareException(CompareException.INVALID_DATA_ERROR)
+        raise CompareException(CompareException.INVALID_DATA_MISSING_ERROR)
     api_data = json_data.get('data')
     if not isinstance(api_data, dict):
         logger.error(f"Invalid type for 'data': expected a dict. Please check dump.json of {device_type}.")
